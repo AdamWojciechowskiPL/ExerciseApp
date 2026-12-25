@@ -28,6 +28,7 @@
     "pg": "^8.20.0"
   },
   "devDependencies": {
+    "eslint": "^10.17.0",
     "netlify-cli": "^12.14.0",
     "stylelint": "^16.26.1",
     "stylelint-config-standard": "^39.0.1"

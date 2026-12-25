@@ -1,49 +1,60 @@
 // service-worker.js
 
-// ⚠️ WAŻNE: Zmieniaj ten numer wersji przy KAŻDYM wdrożeniu (deployu) na produkcję!
-// To sygnał dla przeglądarki, że są nowe pliki.
-const STATIC_CACHE_NAME = 'static-assets-v27.2.0'; // BUMPED VERSION FOR S.A.F.E. UPDATE
-const DYNAMIC_CACHE_NAME = 'dynamic-content-v1';
+// Wersja cache jest powiązana z wersją aplikacji (package.json).
+// Dzięki temu nowy deploy zawsze dostaje świeży cache shella.
+const APP_VERSION = '5.1.0';
+const STATIC_CACHE_NAME = `static-assets-v${APP_VERSION}`;
+const DYNAMIC_CACHE_NAME = `dynamic-content-v${APP_VERSION}`;
+const LEGACY_CACHE_PREFIXES = ['static-assets-v', 'dynamic-content-v'];
 
+// Minimalny app shell; pozostałe assety są cache'owane runtime podczas fetch.
 const APP_SHELL_ASSETS = [
     '/',
     '/index.html',
     '/style.css',
     '/app.js',
-    '/auth.js',
-    '/dataStore.js',
-    '/state.js',
-    '/ui.js',
-    '/utils.js',
-    '/timer.js',
-    '/training.js',
-    '/tts.js',
-    '/icons/icon-192x192.png',
-    '/icons/icon-512x512.png'
+    '/manifest.json',
+    '/icons/sprite.svg',
+    '/package.json'
 ];
 
 self.addEventListener('install', (event) => {
-    console.log('[Service Worker] Instalacja nowej wersji:', STATIC_CACHE_NAME);
+    console.log('[Service Worker] Instalacja nowej wersji cache:', STATIC_CACHE_NAME);
     event.waitUntil(
         caches.open(STATIC_CACHE_NAME).then((cache) => {
-            return cache.addAll(APP_SHELL_ASSETS);
+            return cache.addAll(APP_SHELL_ASSETS).catch(err => {
+                console.error("[Service Worker] Błąd cache\'owania plików:", err);
+            });
         })
     );
+    self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
     console.log('[Service Worker] Aktywacja...');
     event.waitUntil(
         caches.keys().then((keys) => {
-            return Promise.all(keys
-                .filter(key => key !== STATIC_CACHE_NAME && key !== DYNAMIC_CACHE_NAME)
-                .map(key => caches.delete(key))
+            return Promise.all(
+                keys
+                    .filter((key) => {
+                        if (key === STATIC_CACHE_NAME || key === DYNAMIC_CACHE_NAME) {
+                            return false;
+                        }
+
+                        // Sprzątanie legacy cache z ręcznie utrzymywaną wersją.
+                        if (LEGACY_CACHE_PREFIXES.some(prefix => key.startsWith(prefix))) {
+                            return true;
+                        }
+
+                        // Usuwaj pozostałe cache niezarządzane przez aktualny SW.
+                        return true;
+                    })
+                    .map((key) => caches.delete(key))
             );
-        })
+        }).then(() => self.clients.claim())
     );
 });
 
-// --- NOWOŚĆ: Obsługa wymuszenia aktualizacji ---
 self.addEventListener('message', (event) => {
     if (event.data && event.data.type === 'SKIP_WAITING') {
         self.skipWaiting();
@@ -53,31 +64,63 @@ self.addEventListener('message', (event) => {
 self.addEventListener('fetch', (event) => {
     const url = new URL(event.request.url);
 
+    // Ignoruj żądania spoza domeny (np. Google Fonts, Auth0, CDN)
     if (url.origin !== self.location.origin) return;
 
+    // Strategia dla API (Network First)
     if (url.pathname.startsWith('/.netlify/functions/')) {
         if (event.request.method !== 'GET') {
-            event.respondWith(fetch(event.request));
             return;
         }
         event.respondWith(
-            caches.open(DYNAMIC_CACHE_NAME).then((cache) => {
-                return fetch(event.request)
-                    .then((networkResponse) => {
+            fetch(event.request)
+                .then((networkResponse) => {
+                    return caches.open(DYNAMIC_CACHE_NAME).then((cache) => {
                         cache.put(event.request, networkResponse.clone());
                         return networkResponse;
-                    })
-                    .catch(() => {
-                        return cache.match(event.request);
                     });
-            })
+                })
+                .catch(() => {
+                    return caches.match(event.request);
+                })
         );
-    } else {
-        // Cache First, Network Fallback
-        event.respondWith(
-            caches.match(event.request).then((cachedResponse) => {
-                return cachedResponse || fetch(event.request);
-            })
-        );
+        return;
     }
+
+    // Dla nawigacji (HTML): Network First, aby po deployu szybciej łapać nowe assety.
+    if (event.request.mode === 'navigate') {
+        event.respondWith(
+            fetch(event.request)
+                .then((networkResponse) => {
+                    const responseToCache = networkResponse.clone();
+                    caches.open(STATIC_CACHE_NAME).then((cache) => {
+                        cache.put(event.request, responseToCache);
+                    });
+                    return networkResponse;
+                })
+                .catch(() => caches.match(event.request).then((cached) => cached || caches.match('/index.html')))
+        );
+        return;
+    }
+
+    // Dla statycznych assetów: Cache First + runtime update.
+    event.respondWith(
+        caches.match(event.request).then((cachedResponse) => {
+            if (cachedResponse) {
+                return cachedResponse;
+            }
+
+            return fetch(event.request).then((response) => {
+                if (!response || response.status !== 200 || response.type !== 'basic') {
+                    return response;
+                }
+
+                const responseToCache = response.clone();
+                caches.open(STATIC_CACHE_NAME).then((cache) => {
+                    cache.put(event.request, responseToCache);
+                });
+                return response;
+            });
+        })
+    );
 });

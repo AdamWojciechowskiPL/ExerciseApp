@@ -1,6 +1,6 @@
 import { state } from './state.js';
-import { checkExerciseAvailability, buildClinicalContext } from './clinicalEngine.js';
-import { getISODate } from './utils.js';
+import { checkExerciseAvailability } from './clinicalEngine.js';
+import { getUserClinicalContext } from './clinicalContext.js';
 
 // --- Task F2: Symulacja Pacing Engine dla protokołów klienckich ---
 const calculateLocalTiming = (ex, mode) => {
@@ -9,7 +9,7 @@ const calculateLocalTiming = (ex, mode) => {
     const load = parseInt(ex.difficultyLevel || 1, 10);
 
     // Nadpisania specyficzne dla trybów
-    if (mode === 'sos' || mode === 'calm') baseRest = 20; // Wolniejsze tempo, ale nie siłowe
+    if (mode === 'calm') baseRest = 20; // Wolniejsze tempo, ale nie siłowe
     else if (mode === 'booster' || mode === 'burn') baseRest = 15; // Krótkie przerwy
     else if (cat.includes('neuro')) baseRest = 35;
     else if (load >= 4) baseRest = 60;
@@ -36,7 +36,7 @@ const ZONE_MAP = {
     'sciatica': { type: 'zone', keys: ['sciatica', 'piriformis', 'nerve_flossing', 'lumbar_radiculopathy'] },
     'hips': { type: 'cat', keys: ['hip_mobility', 'glute_activation', 'femoral_nerve'] },
     'legs': { type: 'cat', keys: ['stretching', 'nerve_flossing'] },
-    'knee': { type: 'mixed', keys: ['knee', 'knee_anterior', 'knee_stability', 'vmo_activation', 'terminal_knee_extension', 'eccentric_control'] },
+    'knee': { type: 'mixed', keys: ['knee', 'knee_anterior', 'knee_stability', 'vmo_activation', 'patellofemoral_control', 'terminal_knee_extension', 'eccentric_control'] },
     'office': { type: 'mixed', keys: ['thoracic', 'hip_mobility', 'neck'] },
     'sleep': { type: 'cat', keys: ['breathing', 'muscle_relaxation', 'stretching'] },
     'core': { type: 'cat', keys: ['core_anti_extension', 'core_anti_rotation', 'core_anti_flexion', 'core_anti_lateral_flexion'] },
@@ -47,7 +47,6 @@ const ZONE_MAP = {
 
 // Mapowanie Tryb Protokołu -> Kolumna w Bazie (CamelCase w Frontendzie)
 const TEMPO_COLUMN_MAP = {
-    'sos': 'tempoRehab',
     'neuro': 'tempoRehab',
     'calm': 'tempoControl',
     'flow': 'tempoMobility',
@@ -58,7 +57,6 @@ const TEMPO_COLUMN_MAP = {
 };
 
 const TIMING_CONFIG = {
-    'sos': { work: 60, rest: 15 },
     'reset': { work: 45, rest: 10 },
     'booster': { work: 40, rest: 20 },
     'calm': { work: 120, rest: 10 },
@@ -86,13 +84,13 @@ export function generateBioProtocol({ mode, focusZone, durationMin, userContext,
             console.warn(`[ProtocolGenerator] 🛡️ CRITICAL FATIGUE (${fatigueScore}). Forcing CALM.`);
             actualMode = 'calm';
             focusZone = 'sleep';
-            safetyMessage = `🚨 ALARM PRZETRENOWANIA (Score: ${fatigueScore})\nTwój układ nerwowy jest przeciążony. Wymuszono tryb regeneracji (Calm), aby zapobiec kontuzji.`;
+            safetyMessage = `Ostatnie treningi mocno Cię obciążyły (wskaźnik zmęczenia ${fatigueScore}/120). Zamiast tej sesji proponujemy spokojny oddech i rozluźnienie.`;
         }
         else if (fatigueScore >= 50) {
-            safetyMessage = `⚠️ OSTRZEŻENIE (HIGH RISK)\nTwoje skumulowane zmęczenie wynosi ${fatigueScore}/120. Zalecamy zmianę na tryb "Flow" lub "Reset", jeśli nie czujesz się w pełni sił.`;
+            safetyMessage = `Wskaźnik zmęczenia wynosi ${fatigueScore}/120. Jeżeli czujesz się słabiej niż zwykle, wybierz lżejszą sesję „Mobility Flow”.`;
         }
         else if (fatigueScore >= 35) {
-            safetyMessage = `ℹ️ INFO: Narastające zmęczenie (${fatigueScore}). Pamiętaj o technice i nie forsuj tempa ponad siły.`;
+            safetyMessage = `Zmęczenie rośnie (${fatigueScore}/120). Pilnuj techniki i nie przyspieszaj.`;
         }
     }
     // --- SAFETY INTERVENTION END ---
@@ -101,14 +99,10 @@ export function generateBioProtocol({ mode, focusZone, durationMin, userContext,
     const config = TIMING_CONFIG[actualMode] || TIMING_CONFIG['reset'];
     const globalRestFactor = state.settings.restTimeFactor || 1.0;
 
-    const clinicalCtx = buildClinicalContext(userContext);
-    clinicalCtx.blockedIds = new Set(state.blacklist || []);
-
-    let candidates = getCandidates(actualMode, focusZone, { ignoreEquipment: false, clinicalCtx });
-
-    if (candidates.length === 0) candidates = getCandidates(actualMode, focusZone, { ignoreEquipment: true, clinicalCtx });
-    if (candidates.length === 0) candidates = getCandidatesSafeFallback(actualMode, clinicalCtx);
-    if (candidates.length === 0) throw new Error("Brak bezpiecznych ćwiczeń.");
+    const candidates = getCandidates(actualMode, focusZone, getUserClinicalContext());
+    if (candidates.length === 0) {
+        throw new Error('Żadne ćwiczenie z tej sesji nie pasuje do Twojego sprzętu i ograniczeń. Wybierz inną sesję.');
+    }
 
     // Wzbogacamy kandydatów o lokalny timing
     candidates.forEach(c => {
@@ -130,10 +124,9 @@ export function generateBioProtocol({ mode, focusZone, durationMin, userContext,
     const realTotalDuration = flatExercises.reduce((sum, step) => {
         const sets = parseInt(step.sets) || 1;
         const duration = step.duration || 0;
-        const intraSetRest = Math.round((step.restBetweenSets || 15) * globalRestFactor);
 
         if (step.isWork) {
-            return sum + (duration * sets) + ((sets - 1) * intraSetRest);
+            return sum + (duration * sets) + ((sets - 1) * (step.restBetweenSets || 0));
         }
         return sum + duration;
     }, 0);
@@ -145,7 +138,7 @@ export function generateBioProtocol({ mode, focusZone, durationMin, userContext,
 
     return {
         id: `proto_${actualMode}_${focusZone}_${Date.now()}`,
-        title: generateTitle(actualMode, focusZone) + (actualMode !== mode ? " (Safety Override)" : ""),
+        title: generateTitle(actualMode, focusZone) + (actualMode !== mode ? " (lżejsza sesja)" : ""),
         description: finalDescription,
         type: 'protocol',
         mode: actualMode,
@@ -155,6 +148,51 @@ export function generateBioProtocol({ mode, focusZone, durationMin, userContext,
         resilienceBonus: calculateResilienceBonus(actualMode),
         flatExercises: flatExercises
     };
+}
+
+// Ekran startowy pokazuje jedną kartę na ćwiczenie; w treningu każda seria jest osobnym krokiem z przerwą.
+export function expandProtocolSets(steps) {
+    return steps.flatMap((step) => {
+        const sets = step.isWork ? parseInt(step.sets, 10) || 1 : 1;
+        if (sets === 1) return [step];
+        return Array.from({ length: sets }, (_, index) => {
+            const set = { ...step, currentSet: index + 1, totalSets: sets, uniqueId: `${step.uniqueId}_s${index + 1}` };
+            const rest = {
+                name: 'Odpoczynek', isWork: false, isRest: true, duration: step.restBetweenSets || 15, sectionName: 'Przerwa między seriami',
+                description: `Następnie: ${step.name}, seria ${index + 2} z ${sets}`
+            };
+            return index < sets - 1 ? [set, rest] : [set];
+        }).flat();
+    });
+}
+
+// Suwak czasu nie może przekroczyć limitu z bazy ćwiczeń.
+export function scaleProtocol(protocol, timeFactor) {
+    const scaled = JSON.parse(JSON.stringify(protocol));
+    let savedSeconds = 0;
+
+    scaled.flatExercises.forEach((step) => {
+        if (!step.duration) return;
+        const target = Math.round(step.duration * timeFactor);
+        if (!step.isWork) { step.duration = target; return; }
+
+        if (step.restBetweenSets) step.restBetweenSets = Math.round(step.restBetweenSets * timeFactor);
+        const amount = String(step.reps_or_time || '').toLowerCase();
+        const isTimeBased = /s|min/.test(amount);
+        if (isTimeBased) {
+            step.duration = Math.min(target, step.maxDuration || DEFAULT_MAX_DURATION);
+            step.reps_or_time = `${step.duration} s`;
+        } else {
+            const baseReps = parseInt(amount, 10) || 1;
+            const reps = Math.min(Math.max(1, Math.round(baseReps * timeFactor)), step.maxReps || DEFAULT_MAX_REPS);
+            step.reps_or_time = `${reps}`;
+            step.duration = Math.round(step.duration * reps / baseReps);
+        }
+        savedSeconds += (target - step.duration) * (parseInt(step.sets, 10) || 1);
+    });
+
+    scaled.totalDuration = Math.max(0, Math.round(protocol.totalDuration * timeFactor) - savedSeconds);
+    return scaled;
 }
 
 function selectExercisesByMode(candidates, mode, targetSeconds, config, timeFactor, globalRestFactor) {
@@ -195,7 +233,7 @@ function selectExercisesByMode(candidates, mode, targetSeconds, config, timeFact
     };
 
     if (mode === 'calm') {
-        const breathing = candidates.filter(ex => ['breathing_control', 'breathing'].includes(ex.categoryId));
+        const breathing = candidates.filter(ex => ['breathing'].includes(ex.categoryId));
         const relax = candidates.filter(ex => ex.categoryId === 'muscle_relaxation');
         runStrategy([...breathing, ...relax], candidates);
     }
@@ -296,7 +334,7 @@ function buildSteps(exercises, config, mode, timeFactor, globalRestFactor) {
             const maxReps = ex.maxReps || ex.max_recommended_reps || DEFAULT_MAX_REPS;
 
             sets = Math.ceil(totalReps / maxReps);
-            const repsPerSet = Math.max(4, Math.round(totalReps / sets));
+            const repsPerSet = Math.min(maxReps, Math.max(4, Math.round(totalReps / sets)));
 
             displayValue = `${repsPerSet}`;
             durationPerSet = Math.round(repsPerSet * SECONDS_PER_REP_ESTIMATE * 1.1);
@@ -305,7 +343,7 @@ function buildSteps(exercises, config, mode, timeFactor, globalRestFactor) {
             const maxDuration = ex.maxDuration || ex.max_recommended_duration || DEFAULT_MAX_DURATION;
 
             sets = Math.ceil(totalSeconds / maxDuration);
-            const secondsPerSet = Math.round(totalSeconds / sets / 5) * 5;
+            const secondsPerSet = Math.min(maxDuration, Math.round(totalSeconds / sets / 5) * 5);
 
             displayValue = `${secondsPerSet} s`;
             durationPerSet = secondsPerSet;
@@ -356,19 +394,14 @@ function buildSteps(exercises, config, mode, timeFactor, globalRestFactor) {
     return steps;
 }
 
-function getCandidates(mode, focusZone, ctx = {}) {
-    const { ignoreEquipment, clinicalCtx } = ctx;
+function getCandidates(mode, focusZone, clinicalCtx) {
     const library = Object.entries(state.exerciseLibrary).map(([id, data]) => ({ id, ...data }));
     const zoneConfig = ZONE_MAP[focusZone];
 
     if (!zoneConfig) return [];
 
     return library.filter(ex => {
-        const result = checkExerciseAvailability(ex, clinicalCtx, { ignoreEquipment });
-        if (!result.allowed) {
-            if (ignoreEquipment && result.reason === 'missing_equipment') { /* pass */ }
-            else return false;
-        }
+        if (!checkExerciseAvailability(ex, clinicalCtx).allowed) return false;
 
         const difficulty = parseInt(ex.difficultyLevel || 1, 10);
 
@@ -380,19 +413,12 @@ function getCandidates(mode, focusZone, ctx = {}) {
             return true;
         }
 
-        if (mode === 'sos' && difficulty > 2) return false;
         if (mode === 'booster' && difficulty < 2) return false;
         if (mode === 'reset' && difficulty > 3) return false;
 
-        if (focusZone === 'knee') {
-            if (mode === 'sos') {
-                if (ex.kneeLoadLevel === 'high' || ex.kneeLoadLevel === 'medium') return false;
-            }
-        }
-
         if (mode === 'calm') {
             if (difficulty > 2) return false;
-            if (!['breathing_control', 'breathing', 'muscle_relaxation'].includes(ex.categoryId)) return false;
+            if (!['breathing', 'muscle_relaxation'].includes(ex.categoryId)) return false;
             if (ex.position && !['supine', 'sitting', 'side_lying'].includes(ex.position)) return false;
         }
         if (mode === 'flow') {
@@ -417,19 +443,6 @@ function getCandidates(mode, focusZone, ctx = {}) {
         else if (zoneConfig.type === 'all') return true;
         return false;
     });
-}
-
-function getCandidatesSafeFallback(mode, clinicalCtx) {
-    const library = Object.entries(state.exerciseLibrary).map(([id, data]) => ({ id, ...data }));
-    return library.filter(ex => {
-        const result = checkExerciseAvailability(ex, clinicalCtx, { ignoreEquipment: true, ignoreDifficulty: true });
-        if (!result.allowed) return false;
-
-        const difficulty = parseInt(ex.difficultyLevel || 1, 10);
-        if (mode === 'sos' && difficulty > 2) return false;
-        if (mode === 'calm' && difficulty > 2) return false;
-        return true;
-    }).slice(0, 15);
 }
 
 function scoreCandidates(candidates, mode, userContext) {
@@ -460,25 +473,23 @@ function generateTitle(mode, zone) {
         'metabolic': 'Kondycja'
     }[zone] || 'Bio-Protokół';
     const suffix = {
-        'sos': 'Ratunkowy', 'booster': 'Power', 'reset': 'Flow',
+        'booster': 'Power', 'reset': 'Flow',
         'calm': 'Wyciszenie', 'flow': 'Mobility Flow', 'neuro': 'Neuro-Ślizgi', 'ladder': 'Progresja',
-        'burn': 'Fat Burner'
+        'burn': 'Lekka'
     }[mode] || '';
     return `${zoneName}: ${suffix}`;
 }
 
 function generateDescription(mode, duration) {
-    if (mode === 'sos') return `Sesja ratunkowa (${duration} min). Ruchy powolne, bezbólowe.`;
-    if (mode === 'calm') return `Głęboki relaks (${duration} min). Regulacja układu nerwowego.`;
+    if (mode === 'calm') return `Głęboki relaks (${duration} min). Spokojny oddech i rozluźnienie.`;
     if (mode === 'neuro') return `Praca z układem nerwowym (${duration} min). Delikatne zakresy.`;
     if (mode === 'ladder') return `Budowanie techniki (${duration} min). Stopniowanie trudności.`;
     if (mode === 'booster') return `Intensywny trening (${duration} min). Utrzymuj technikę.`;
-    if (mode === 'burn') return `Kondycja Low-Impact (${duration} min). Spalanie bez skoków.`;
+    if (mode === 'burn') return `Lekka kondycja (${duration} min). Wyższe tętno, bez skoków.`;
     return `Regeneracja (${duration} min). Skup się na oddechu.`;
 }
 
 function mapModeToSectionName(mode) {
-    if (mode === 'sos') return 'Terapia';
     if (mode === 'calm') return 'Wyciszenie';
     if (mode === 'booster') return 'Ogień';
     if (mode === 'ladder') return 'Wyzwanie';
@@ -504,7 +515,7 @@ function calculateXP(mode, minutes) {
 }
 
 function calculateResilienceBonus(mode) {
-    if (mode === 'sos' || mode === 'reset') return 5;
+    if (mode === 'reset') return 5;
     if (mode === 'calm') return 7;
     if (mode === 'neuro') return 6;
     if (mode === 'burn') return 8;

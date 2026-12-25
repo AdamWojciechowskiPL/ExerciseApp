@@ -1,23 +1,25 @@
+import { formatEquipmentList } from './equipmentLabels.js';
 import { state } from '../state.js';
 import { extractYoutubeId, calculateSystemLoad, calculateClinicalProfile, getSessionFocus, getISODate } from '../utils.js';
+import { BADGES_CONFIG } from '../gamification.js';
 
 // --- HELPERY (WEWNĘTRZNE) ---
 
 const PHASE_NAMES = {
     'control': 'Kontrola',
     'mobility': 'Mobilność',
-    'capacity': 'Pojemność',
+    'capacity': 'Wytrzymałość',
     'strength': 'Siła',
-    'metabolic': 'Metabolizm',
-    'deload': 'Deload',
-    'rehab': 'Rehab'
+    'metabolic': 'Kondycja',
+    'deload': 'Lżejszy tydzień',
+    'rehab': 'Tryb ochronny'
 };
 
 const GOAL_NAMES = {
     'pain_relief': 'Redukcja Bólu',
     'fat_loss': 'Redukcja Tłuszczu',
-    'strength': 'Siła & Hipertrofia',
-    'prevention': 'Zdrowie & Prewencja',
+    'strength': 'Siła',
+    'prevention': 'Zapobieganie',
     'mobility': 'Sprawność',
     'sport_return': 'Powrót do Sportu',
     'default': 'Ogólnorozwojowy'
@@ -50,6 +52,12 @@ const formatFeedback = (session) => {
             if (value === 0) return { label: 'Stabilnie', icon: '⚖️', class: 'neutral', bg: '#f3f4f6' };
             if (value === -1) return { label: 'Gorzej', icon: '⚡', class: 'danger', bg: '#fef2f2' };
         }
+        else if (type === 'pain_monitoring') {
+            const during = Number(session.feedback?.during?.max_nprs || 0);
+            if (during >= 7) return { label: `Ból wysoki: ${during}/10`, icon: '🚨', class: 'danger', bg: '#fef2f2' };
+            if (during >= 4) return { label: `Ból umiarkowany: ${during}/10`, icon: '⚠️', class: 'warning', bg: '#fffbeb' };
+            return { label: `Ból niski: ${during}/10`, icon: '✅', class: 'success', bg: '#ecfdf5' };
+        }
     }
     if (session.pain_during !== undefined && session.pain_during !== null) {
         return { label: `Ból: ${session.pain_during}`, icon: '🤕', class: 'neutral', bg: '#f3f4f6' };
@@ -70,8 +78,6 @@ function getCurrentWeekDays() {
     }
     return weekDays;
 }
-
-// getISODate is now imported from utils.js
 
 export const getAffinityBadge = (exerciseId) => {
     const pref = state.userPreferences[exerciseId] || { score: 0 };
@@ -100,7 +106,7 @@ export const getAffinityBadge = (exerciseId) => {
     `;
 };
 
-// --- PHASE WIDGET GENERATOR (KOMPAKTOWY) ---
+// --- PHASE WIDGET GENERATOR ---
 function generatePhaseWidget(phaseData) {
     if (!phaseData) return '';
 
@@ -109,6 +115,7 @@ function generatePhaseWidget(phaseData) {
     let target = phaseData.current_phase_stats?.target_sessions || 12;
     let isOverride = false;
     let overrideLabel = '';
+    let educationalMessage = '';
 
     const goalId = phaseData.template_id || 'default';
     const goalName = GOAL_NAMES[goalId] || 'Plan Treningowy';
@@ -118,8 +125,15 @@ function generatePhaseWidget(phaseData) {
         activePhaseId = phaseData.override.mode;
         sessionsDone = phaseData.override.stats.sessions_completed;
         target = 0;
-        if (activePhaseId === 'rehab') overrideLabel = '🚑 REHAB';
-        if (activePhaseId === 'deload') overrideLabel = '🔋 DELOAD';
+
+        if (activePhaseId === 'rehab') {
+            overrideLabel = 'Po nasileniu bólu';
+            educationalMessage = "Treningi są krótsze i lżejsze, bo ból się nasilił.";
+        }
+        else if (activePhaseId === 'deload') {
+            overrideLabel = 'Mniej serii';
+            educationalMessage = "Mniej serii, bo wzrósł ból lub zmęczenie.";
+        }
     }
 
     const phaseName = PHASE_NAMES[activePhaseId] || activePhaseId.toUpperCase();
@@ -133,7 +147,7 @@ function generatePhaseWidget(phaseData) {
     const barClass = isOverride ? 'phase-progress-fill override' : 'phase-progress-fill';
 
     let progressText = `${sessionsDone}/${target}`;
-    if (isOverride) progressText = `${sessionsDone}`;
+    if (isOverride) progressText = `${sessionsDone} wykonanych`;
 
     return `
         <div class="${widgetClass}">
@@ -161,7 +175,7 @@ function generatePhaseWidget(phaseData) {
                 </div>
             ` : `
                 <div class="phase-override-info compact">
-                    Tryb bezpieczny aktywny.
+                    ${educationalMessage}
                 </div>
             `}
         </div>
@@ -201,10 +215,12 @@ export function generateHeroDashboardHTML(stats) {
     <div class="hero-top-row">
         <div class="hero-avatar-wrapper"><div class="progress-ring" style="--progress-deg: ${progressDegrees}deg;"></div><img src="${stats.iconPath || '/icons/badge-level-1.svg'}" class="hero-avatar" alt="Ranga"><div class="level-badge">LVL ${stats.level || 1}</div></div>
         <div class="hero-content">
-            <h3 class="hero-rank-title ${loadingClass}">${stats.tierName || 'Ładowanie...'}</h3>
+            <div style="display:flex; align-items:center; justify-content:space-between; width:100%;">
+                <h3 class="hero-rank-title ${loadingClass}">${stats.tierName || 'Ładowanie...'}</h3>
+            </div>
             <div class="hero-metrics-grid">
                 <div class="metric-item" title="Twoja aktualna seria"><svg class="metric-icon" width="16" height="16"><use href="#icon-streak-fire"/></svg><div class="metric-text"><span class="metric-label">Seria</span><span class="metric-value ${loadingClass}">${stats.streak !== undefined ? stats.streak : '-'} Dni</span></div></div>
-                <div class="metric-item" title="Wskaźnik odporności"><svg class="metric-icon" width="16" height="16"><use href="#icon-shield-check"/></svg><div class="metric-text"><span class="metric-label">Tarcza</span><span class="metric-value shield-score ${shieldClass} ${loadingClass}">${resilienceScore}${isLoading ? '' : '%'}</span></div></div>
+                <div class="metric-item" title="Regularność treningów"><svg class="metric-icon" width="16" height="16"><use href="#icon-shield-check"/></svg><div class="metric-text"><span class="metric-label">Tarcza</span><span class="metric-value shield-score ${shieldClass} ${loadingClass}">${resilienceScore}${isLoading ? '' : '%'}</span></div></div>
                 <div class="metric-item" title="Poziom zmęczenia"><svg class="metric-icon" width="16" height="16"><use href="#icon-battery"/></svg><div class="metric-text"><span class="metric-label">Zmęczenie</span><span class="metric-value fatigue-score ${fatigueClass} ${loadingClass}">${fatigueLabel}</span></div></div>
             </div>
         </div>
@@ -227,25 +243,21 @@ export function generateSkeletonDashboardHTML() {
     </div>`;
 }
 
+// Samopoczucie tylko zmniejsza obciążenie. O ból pytamy osobno, w skali 0–10.
+export const WELLNESS_OPTIONS = [
+    { level: 0, icon: '🚀', label: 'Świetnie' },
+    { level: 3, icon: '🙂', label: 'Dobrze' },
+    { level: 5, icon: '😐', label: 'Średnio' },
+    { level: 7, icon: '😞', label: 'Źle' }
+];
+export const DEFAULT_WELLNESS = 3;
+
 export function generateCalendarPageHTML(dayData, estimatedMinutes, dateObj, wizardData = null) {
     const dayName = dateObj.toLocaleDateString('pl-PL', { weekday: 'long' });
     const dayNumber = dateObj.getDate();
     const monthYear = dateObj.toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' });
 
-    const equipmentSet = new Set();
-    [...(dayData.warmup || []), ...(dayData.main || []), ...(dayData.cooldown || [])].forEach(ex => {
-        if (Array.isArray(ex.equipment)) {
-            ex.equipment.forEach(item => equipmentSet.add(item.trim().toLowerCase()));
-        } else if (ex.equipment) {
-            ex.equipment.split(',').forEach(item => equipmentSet.add(item.trim().toLowerCase()));
-        }
-    });
-    const ignoreList = ['brak', 'none', 'brak sprzętu', 'masa własna', 'bodyweight', ''];
-    const filteredEquipment = [...equipmentSet].filter(item => !ignoreList.includes(item));
-
-    const equipmentText = filteredEquipment.length > 0
-        ? filteredEquipment.map(item => item.charAt(0).toUpperCase() + item.slice(1)).join(', ')
-        : 'Bodyweight';
+    const equipmentText = formatEquipmentList([...(dayData.warmup || []), ...(dayData.main || []), ...(dayData.cooldown || [])]);
 
     const systemLoad = calculateSystemLoad(dayData, false);
     const clinicalTags = calculateClinicalProfile(dayData);
@@ -365,11 +377,7 @@ export function generateCalendarPageHTML(dayData, estimatedMinutes, dateObj, wiz
                 <div class="sheet-wellness">
                     <div class="sheet-wellness-label">Jak się czujesz?</div>
                     <div class="pain-selector">
-                        <div class="pain-option" data-level="0">🚀 <span>Świetnie</span></div>
-                        <div class="pain-option selected" data-level="3">🙂 <span>Dobrze</span></div>
-                        <div class="pain-option" data-level="5">😐 <span>Średnio</span></div>
-                        <div class="pain-option" data-level="7">🤕 <span>Boli</span></div>
-                        <div class="pain-option" data-level="9">🛑 <span>Źle</span></div>
+                        ${WELLNESS_OPTIONS.map(({ level, icon, label }) => `<div class="pain-option ${level === DEFAULT_WELLNESS ? 'selected' : ''}" data-level="${level}">${icon} <span>${label}</span></div>`).join('')}
                     </div>
                 </div>
 
@@ -411,43 +419,37 @@ export function generateRestCalendarPageHTML(dateObj) {
         </div>
     </div>`;
 }
-// --- SHARED HELPER DLA WIERSZY ĆWICZEŃ (POPRAWIONY) ---
-function renderExerciseRow(item, sessionRatings, sessionId = null) {
-    const id = item.exerciseId || item.id;
-    const uniqueId = item.uniqueId || `${id}-${item.currentSet}`;
-    const displayName = item.name.replace(/\s*\((Lewa|Prawa)\)/gi, '').trim();
-    const pref = state.userPreferences[id] || { score: 0, difficulty: 0 };
+
+// --- NOWA WERSJA FUNKCJI RENDERUJĄCEJ POJEDYNCZY WIERSZ ĆWICZENIA (GRUPOWANIE) ---
+function renderGroupedExerciseRow(exerciseGroup, sessionRatings, sessionId = null) {
+    const { id, exerciseId, name, sets } = exerciseGroup;
+    const realId = exerciseId || id;
+    const pref = state.userPreferences[realId] || { score: 0, difficulty: 0 };
     const score = pref.score || 0;
+    const displayName = name.replace(/\s*\((Lewa|Prawa)\)/gi, '').trim();
 
     let scoreText = score > 0 ? `+${score}` : `${score}`;
     let scoreColor = '#6b7280';
     if (score > 0) scoreColor = '#10b981';
     if (score < 0) scoreColor = '#ef4444';
 
-    let actualTimeBadge = '';
-    if (item.duration && item.duration > 0) {
-        const dm = Math.floor(item.duration / 60);
-        const ds = item.duration % 60;
-        const dStr = dm > 0 ? `${dm}m ${ds}s` : `${ds}s`;
-        actualTimeBadge = `<span class="time-badge" style="font-size:0.65rem; padding:1px 4px;">⏱ ${dStr}</span>`;
-    }
+    const scoreContent = score !== 0 ? `[${scoreText}]` : '';
 
-    // User-friendly difficulty indicator (hide technical T/RIR)
+    // Pobieramy status z pierwszej serii (zakładamy, że user ocenia ćwiczenie globalnie)
+    const representativeSet = sets[0];
+    const difficultyDeviation = representativeSet.difficultyDeviation;
+    const rir = representativeSet.rir;
+    const rating = representativeSet.rating;
+
     let difficultyIndicator = '';
     let difficultyClass = '';
 
-    if (item.difficultyDeviation === 'easy' || (item.rir !== undefined && item.rir >= 4)) {
+    if (difficultyDeviation === 'easy' || (rir !== undefined && rir >= 4)) {
         difficultyIndicator = '⬆️ Łatwe';
         difficultyClass = 'easy';
-    } else if (item.difficultyDeviation === 'hard' || item.rating === 'hard' || (item.rir !== undefined && item.rir <= 0)) {
+    } else if (difficultyDeviation === 'hard' || rating === 'hard' || (rir !== undefined && rir <= 0)) {
         difficultyIndicator = '⬇️ Trudne';
         difficultyClass = 'hard';
-    } else if (item.inferred) {
-        difficultyIndicator = '👌 OK';
-        difficultyClass = 'ok';
-    } else if (item.rating === 'good' || item.rating === 'ok') {
-        difficultyIndicator = '👌 OK';
-        difficultyClass = 'ok';
     }
 
     const difficultyBadgeStyle = difficultyClass === 'easy'
@@ -457,46 +459,74 @@ function renderExerciseRow(item, sessionRatings, sessionId = null) {
             : 'background:#f8fafc; color:#64748b; border:1px solid #e2e8f0;';
 
     const difficultyBadge = difficultyIndicator
-        ? `<span class="difficulty-indicator" style="${difficultyBadgeStyle} padding:2px 8px; border-radius:4px; font-size:0.7rem; font-weight:600; cursor:pointer;" data-unique-id="${uniqueId}" data-current="${difficultyClass}" title="Kliknij aby zmienić">${difficultyIndicator}</span>`
+        ? `<span class="difficulty-indicator" style="${difficultyBadgeStyle} padding:2px 8px; border-radius:4px; font-size:0.7rem; font-weight:600; cursor:pointer;" data-id="${realId}" data-current="${difficultyClass}" title="Kliknij aby zmienić">${difficultyIndicator}</span>`
         : '';
 
-    const sessionAction = sessionRatings[id];
+    const sessionAction = sessionRatings[realId];
     const isLikeActive = sessionAction === 'like' ? 'active' : '';
     const isDislikeActive = sessionAction === 'dislike' ? 'active' : '';
 
-    const scoreContent = score !== 0 ? `[${scoreText}]` : '';
+    const isEasyActive = difficultyClass === 'easy' ? 'active' : '';
+    const isHardActive = difficultyClass === 'hard' ? 'active' : '';
 
-    // Deviation toggle buttons for history modification
-    const isEasyActive = item.difficultyDeviation === 'easy' ? 'active' : '';
-    const isHardActive = item.difficultyDeviation === 'hard' ? 'active' : '';
+    let romInfo = '';
+    if (representativeSet.romConstraint) {
+        const label = representativeSet.romConstraint.instruction || `${representativeSet.romConstraint.limitDegrees}°`;
+        romInfo = `<span class="history-rom-badge">📏 ${label}</span>`;
+    }
+
+    // --- TABELA SERII ---
+    const setsHtml = sets.map((set, idx) => {
+        const duration = set.duration || 0;
+        let timeStr = '-';
+        if (duration > 0) {
+            const m = Math.floor(duration / 60);
+            const s = duration % 60;
+            timeStr = m > 0 ? `${m}m ${s}s` : `${s}s`;
+        }
+        const isUnilateral = set.name.includes('(Lewa)') || set.name.includes('(Prawa)');
+        const setLabel = isUnilateral
+            ? (set.name.includes('Lewa') ? 'L' : 'P')
+            : (idx + 1);
+
+        return `
+            <div class="set-chip">
+                <span class="set-chip-label">${setLabel}</span>
+                <span class="set-chip-target">${set.reps_or_time}</span>
+                <span class="set-chip-time">${timeStr}</span>
+            </div>
+        `;
+    }).join('');
 
     return `
-    <div class="rating-card history-mode" data-id="${id}" data-unique-id="${uniqueId}" data-session-id="${sessionId || ''}">
+    <div class="rating-card history-mode" data-id="${realId}" data-session-id="${sessionId || ''}">
         <div class="rating-card-main">
             <div class="rating-info">
-                <div style="line-height:1.2;">
-                    <span class="rating-name">${displayName}</span>
+                <div class="rating-heading">
+                    <span class="rating-name" title="${displayName}">${displayName}</span>
+                    ${romInfo}
                     ${difficultyBadge}
                 </div>
                 <div class="history-meta-row">
-                    <span class="time-badge" style="background:#f1f5f9; color:#64748b; border:1px solid #e2e8f0; font-size:0.65rem; padding:1px 4px;">
-                        Cel: ${item.reps_or_time}
+                    <span class="history-set-count">
+                        ${sets.length} ${sets.length === 1 ? 'seria' : (sets.length < 5 ? 'serie' : 'serii')}
                     </span>
-                    ${actualTimeBadge}
-                    <span style="font-size:0.65rem; color:#94a3b8;">S ${item.currentSet}/${item.totalSets}</span>
-                    <span class="dynamic-score-val" style="font-size:0.65rem; font-weight:700; color:${scoreColor}; transition: color 0.2s;">${scoreContent}</span>
+                    <span class="dynamic-score-val" style="color:${scoreColor};">${scoreContent}</span>
                 </div>
             </div>
             <div class="rating-actions-group">
-                <div class="difficulty-deviation-group history-mode" style="gap:2px;">
-                    <button class="deviation-btn-hist easy ${isEasyActive}" data-id="${id}" data-unique-id="${uniqueId}" data-type="easy" title="Oznacz jako łatwe">⬆️</button>
-                    <button class="deviation-btn-hist hard ${isHardActive}" data-id="${id}" data-unique-id="${uniqueId}" data-type="hard" title="Oznacz jako trudne">⬇️</button>
+                <div class="difficulty-deviation-group history-mode" aria-label="Ocena trudności">
+                    <button class="deviation-btn-hist easy ${isEasyActive}" data-id="${realId}" data-type="easy" title="Oznacz jako łatwe">⬆️</button>
+                    <button class="deviation-btn-hist hard ${isHardActive}" data-id="${realId}" data-type="hard" title="Oznacz jako trudne">⬇️</button>
                 </div>
-                <div class="btn-group-affinity">
-                    <button class="rate-btn-hist affinity-btn ${isLikeActive}" data-id="${id}" data-action="like">👍</button>
-                    <button class="rate-btn-hist affinity-btn ${isDislikeActive}" data-id="${id}" data-action="dislike">👎</button>
+                <div class="btn-group-affinity" aria-label="Ocena ćwiczenia">
+                    <button class="rate-btn-hist affinity-btn ${isLikeActive}" data-id="${realId}" data-action="like">👍</button>
+                    <button class="rate-btn-hist affinity-btn ${isDislikeActive}" data-id="${realId}" data-action="dislike">👎</button>
                 </div>
             </div>
+        </div>
+        <div class="set-breakdown-container">
+            ${setsHtml}
         </div>
     </div>`;
 }
@@ -521,8 +551,6 @@ export function generateSessionCardHTML(session) {
     }
     const mins = Math.floor(durationNetto / 60);
 
-    const fb = formatFeedback(session);
-
     let sessionLoad = 0;
     if (session.sessionLog) sessionLoad = calculateSystemLoad(session.sessionLog, true);
     if (sessionLoad === 0) sessionLoad = 50;
@@ -536,9 +564,20 @@ export function generateSessionCardHTML(session) {
         session.exerciseRatings.forEach(r => sessionRatings[r.exerciseId] = r.action);
     }
 
-    const exercisesHtml = (session.sessionLog || [])
-        .filter(l => l.status === 'completed' && !l.isRest)
-        .map(item => renderExerciseRow(item, sessionRatings, session.sessionId))
+    // --- LOGIKA GRUPOWANIA ---
+    const completedLogs = (session.sessionLog || []).filter(l => l.status === 'completed' && !l.isRest);
+    const groupedExercises = completedLogs.reduce((acc, log) => {
+        const id = log.exerciseId || log.id;
+        if (!acc[id]) {
+            acc[id] = { ...log, sets: [] };
+        }
+        acc[id].sets.push(log);
+        return acc;
+    }, {});
+    const groupedArray = Object.values(groupedExercises);
+
+    const exercisesHtml = groupedArray
+        .map(item => renderGroupedExerciseRow(item, sessionRatings, session.sessionId))
         .join('');
 
     const notesHtml = session.notes ? `
@@ -547,54 +586,43 @@ export function generateSessionCardHTML(session) {
         </div>
     ` : '';
 
-    const gridItemStyle = `
-        background: rgba(255,255,255,0.6); padding: 4px; border-radius: 6px; text-align: center;
-        border: 1px solid rgba(0,0,0,0.05); display: flex; flex-direction: column;
-        align-items: center; justify-content: center; min-height: 50px;
-    `;
-
     return `
-    <div class="calendar-sheet completed-mode" style="border:none; box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 1.5rem;">
-        <div class="workout-context-card" style="background: linear-gradient(135deg, #ffffff 0%, #f0fdf4 100%); border: 1px solid var(--success-color); border-radius: 12px; padding: 0; overflow:hidden;">
-            <div style="padding: 1rem; border-bottom: 1px solid rgba(0,0,0,0.05);">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-                    <div style="display:flex; align-items:center; gap:8px;">
-                        <div style="font-size:1.5rem;">🏆</div>
+    <div class="calendar-sheet completed-mode history-session-sheet">
+        <div class="workout-context-card history-session-card">
+            <div class="history-session-header">
+                <div class="history-session-topline">
+                    <div class="history-session-title-wrap">
+                        <div class="history-session-icon">🏆</div>
                         <div>
-                            <h3 style="margin:0; font-size:1rem; color:#166534; line-height:1.2;">${title}</h3>
-                            <div style="font-size:0.7rem; color:#666;">${dateStr}</div>
+                            <h3 class="history-session-title">${title}</h3>
+                            <div class="history-session-date">${dateStr}</div>
                         </div>
                     </div>
                     ${statusBadge}
                 </div>
 
-                <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:6px; margin-top:10px;">
-                    <div style="${gridItemStyle}">
-                        <div style="font-size:1rem; margin-bottom:2px;">⏱️</div>
-                        <div style="font-weight:800; font-size:0.9rem; color:#333;">${mins}m</div>
-                        <div style="font-size:0.6rem; color:#888; text-transform:uppercase;">Czas Netto</div>
+                <div class="history-session-kpis">
+                    <div class="history-kpi-card">
+                        <div class="history-kpi-icon">⏱️</div>
+                        <div class="history-kpi-value">${mins}m</div>
+                        <div class="history-kpi-label">Czas Netto</div>
                     </div>
-                    <div style="${gridItemStyle} background:${fb.bg};">
-                        <div style="font-size:1rem; margin-bottom:2px;">${fb.icon}</div>
-                        <div style="font-weight:800; font-size:0.9rem; color:#333;">${fb.label}</div>
-                        <div style="font-size:0.6rem; color:#888; text-transform:uppercase;">Odczucie</div>
-                    </div>
-                    <div style="${gridItemStyle}">
-                        <div style="font-size:1rem; margin-bottom:2px;">📊</div>
-                        <div style="width:80%; height:4px; background:#e5e7eb; border-radius:2px; margin-bottom:2px; overflow:hidden;">
-                            <div style="width:${sessionLoad}%; height:100%; background:${loadColor};"></div>
+                    <div class="history-kpi-card">
+                        <div class="history-kpi-icon">📊</div>
+                        <div class="history-load-track">
+                            <div class="history-load-fill" style="width:${sessionLoad}%; background:${loadColor};"></div>
                         </div>
-                        <div style="font-weight:800; font-size:0.9rem; color:#333;">${sessionLoad}%</div>
-                        <div style="font-size:0.6rem; color:#888; text-transform:uppercase;">Obciążenie</div>
+                        <div class="history-kpi-value">${sessionLoad}%</div>
+                        <div class="history-kpi-label">Obciążenie</div>
                     </div>
                 </div>
                 ${notesHtml}
             </div>
-            <div class="history-exercise-list" style="background:#fff; padding: 2px 0;">
+            <div class="history-exercise-list">
                 ${exercisesHtml}
             </div>
-            <div style="padding: 8px; background:#f9fafb; border-top:1px solid #f3f4f6; display:flex; justify-content:flex-end;">
-                <button class="delete-session-btn" data-session-id="${session.sessionId}" style="background:transparent; border:none; color:#ef4444; font-size:0.75rem; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:4px; opacity:0.6; transition:opacity 0.2s;">
+            <div class="history-session-footer">
+                <button class="delete-session-btn" data-session-id="${session.sessionId}">
                     <svg width="14" height="14"><use href="#icon-trash"/></svg> Usuń
                 </button>
             </div>
@@ -602,25 +630,14 @@ export function generateSessionCardHTML(session) {
     </div>`;
 }
 
-// ... (generatePreTrainingCardHTML i generateCompletedMissionCardHTML - ta druga używa teraz renderExerciseRow, więc jest spójna) ...
 export function generatePreTrainingCardHTML(ex, index) {
-    // Bez zmian, pozostaje jak w poprzedniej odpowiedzi
-    // ...
     const uniqueId = `ex-${index}`;
     const exerciseId = ex.id || ex.exerciseId;
     const lvl = ex.difficultyLevel || 1;
     const categoryName = formatCategoryName(ex.categoryId);
 
-    let equipLabel = '';
-    if (Array.isArray(ex.equipment)) {
-        equipLabel = ex.equipment.join(', ');
-    } else {
-        equipLabel = ex.equipment || '';
-    }
-
-    const ignoreList = ['brak', 'none', 'brak sprzętu', 'masa własna', 'bodyweight', ''];
-    const showEquipBadge = equipLabel.length > 0 && !ignoreList.includes(equipLabel.toLowerCase().trim());
-    const formattedEquipLabel = equipLabel.split(',').map(item => item.trim().charAt(0).toUpperCase() + item.trim().slice(1)).join(', ');
+    const formattedEquipLabel = formatEquipmentList([ex], '');
+    const showEquipBadge = formattedEquipLabel.length > 0;
 
     const hasAnimation = !!ex.hasAnimation;
     const affinityBadge = getAffinityBadge(exerciseId);
@@ -647,12 +664,23 @@ export function generatePreTrainingCardHTML(ex, index) {
         let bg = '#eee';
         let color = '#333';
         let border = '#ccc';
-        if (ex.modification.type === 'boost') {
-            bg = '#fdf4ff'; color = '#86198f'; border = '#f0abfc';
+        let tip = '';
+
+        if (ex.modification.type === 'eco') {
+            bg = '#eff6ff'; color = '#1d4ed8'; border = '#93c5fd';
+            tip = "Oszczędzamy energię.";
         }
-        else if (ex.modification.type === 'eco') { bg = '#eff6ff'; color = '#1d4ed8'; border = '#93c5fd'; }
-        else if (ex.modification.type === 'care' || ex.modification.type === 'sos') { bg = '#fff7ed'; color = '#c2410c'; border = '#fdba74'; }
-        modBadge = `<span class="meta-badge" style="background:${bg}; color:${color}; border:1px solid ${border}; white-space:nowrap;">${ex.modification.label}</span>`;
+        else if (ex.modification.type === 'care') {
+            bg = '#fff7ed'; color = '#c2410c'; border = '#fdba74';
+            tip = "Zmniejszona objętość dla bezpieczeństwa.";
+        }
+        modBadge = `<span class="meta-badge" style="background:${bg}; color:${color}; border:1px solid ${border}; white-space:nowrap;" title="${tip}">${ex.modification.label}</span>`;
+    }
+
+    let romBadge = '';
+    if (ex.romConstraint) {
+        const label = ex.romConstraint.instruction || `${ex.romConstraint.limitDegrees}°`;
+        romBadge = `<span class="meta-badge" style="background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd; font-weight:800;" title="Ograniczony zakres ruchu dla bezpieczeństwa stawu">📏 ${label}</span>`;
     }
 
     const targetsHTML = `
@@ -692,6 +720,7 @@ export function generatePreTrainingCardHTML(ex, index) {
         <div class="training-meta">
             ${badgeHTML}
             ${modBadge}
+            ${romBadge}
             ${kneeBadge}
             <span class="meta-badge badge-lvl-${lvl}">⚡ ${getLevelLabel(lvl)}</span>
             <span class="meta-badge badge-category">📂 ${categoryName}</span>
@@ -711,68 +740,5 @@ export function generatePreTrainingCardHTML(ex, index) {
     </div>`;
 }
 
-export function generateCompletedMissionCardHTML(session) {
-    const durationSeconds = session.netDurationSeconds || 0;
-    const minutes = Math.floor(durationSeconds / 60);
-    const feedbackInfo = formatFeedback(session);
-
-    const completionDate = new Date(session.completedAt || new Date());
-    const dayName = completionDate.toLocaleDateString('pl-PL', { weekday: 'long' });
-    const dayNumber = completionDate.getDate();
-    const monthYear = completionDate.toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' });
-
-    const title = session.trainingTitle || "Trening";
-
-    const sessionRatings = {};
-    if (session.exerciseRatings && Array.isArray(session.exerciseRatings)) {
-        session.exerciseRatings.forEach(r => sessionRatings[r.exerciseId] = r.action);
-    }
-
-    const exercisesHtml = (session.sessionLog || [])
-        .filter(l => l.status === 'completed' && !l.isRest)
-        .map(item => renderExerciseRow(item, sessionRatings, session.sessionId))
-        .join('');
-
-    return `
-    <div class="calendar-sheet completed-mode shine-effect">
-        <div class="calendar-top-binding success-binding"></div>
-
-        <div class="calendar-date-header">
-            <span class="calendar-day-name success-text">${dayName}</span>
-            <span class="calendar-day-number success-text">${dayNumber}</span>
-            <span class="calendar-month-year">${monthYear}</span>
-        </div>
-
-        <div class="calendar-body" style="position: relative;">
-            <div class="completion-stamp">WYKONANE</div>
-
-            <div class="workout-context-card" style="background: linear-gradient(135deg, #ffffff 0%, #f0fdf4 100%); border-color: var(--success-color);">
-                <div class="wc-header" style="justify-content: center; flex-direction: column; text-align: center;">
-                    <div style="font-size: 2rem; margin-bottom: 5px;">🏆</div>
-                    <h3 class="wc-title" style="color: var(--text-color); font-size: 1.2rem;">${title}</h3>
-                    <p style="font-size: 0.8rem; color: #666; margin: 2px 0 10px 0;">Misja zakończona sukcesem</p>
-                </div>
-
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 1rem;">
-                    <div style="text-align: center; background: rgba(255,255,255,0.6); padding: 8px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.05);">
-                        <div style="font-size: 0.7rem; text-transform: uppercase; color: #888; font-weight: 700;">Czas</div>
-                        <div style="font-weight: 800; color: var(--success-color); font-size: 1.1rem;">${minutes} min</div>
-                    </div>
-                    <div style="text-align: center; background: rgba(255,255,255,0.6); padding: 8px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.05);">
-                        <div style="font-size: 0.7rem; text-transform: uppercase; color: #888; font-weight: 700;">Ocena</div>
-                        <div style="font-weight: 800; color: var(--text-color); font-size: 0.9rem; line-height: 1.6;">${feedbackInfo.label}</div>
-                    </div>
-                </div>
-
-                <!-- Lista ćwiczeń widoczna na dashboardzie po ukończeniu -->
-                <div class="history-exercise-list" style="background:rgba(255,255,255,0.5); padding: 2px 0; border-radius: 8px; margin-bottom: 10px; max-height: 200px; overflow-y: auto;">
-                    ${exercisesHtml}
-                </div>
-
-                <button class="view-details-btn" data-date="${getISODate(completionDate)}" style="width: 100%; border-color: var(--success-color); color: var(--success-color); background: transparent;">
-                    Zobacz Szczegóły ➝
-                </button>
-            </div>
-        </div>
-    </div>`;
-}
+// --- ALIAS FOR DASHBOARD ---
+export const generateCompletedMissionCardHTML = generateSessionCardHTML;

@@ -9,10 +9,10 @@
  */
 const PAIN_MAPPING = {
     // Kręgosłup Lędźwiowy
-    'lumbar': ['lumbar_general', 'lumbosacral', 'sciatica'],
-    'lumbar_general': ['lumbar_general', 'lumbosacral'],
-    'low_back': ['lumbar_general', 'lumbosacral', 'sciatica'],
-    'si_joint': ['si_joint', 'lumbosacral'],
+    'lumbar': ['low_back', 'lumbar_general', 'lumbosacral', 'sciatica'],
+    'lumbar_general': ['low_back', 'lumbar_general', 'lumbosacral'],
+    'low_back': ['low_back', 'lumbar_general', 'lumbosacral', 'sciatica'],
+    'si_joint': ['si_joint', 'lumbosacral', 'low_back'],
 
     // Nogi / Biodra
     'sciatica': ['sciatica', 'piriformis', 'lumbar_radiculopathy'],
@@ -25,16 +25,34 @@ const PAIN_MAPPING = {
     'patella': ['patella', 'knee_anterior'],
 
     // Góra
-    'cervical': ['cervical', 'neck', 'upper_traps'],
-    'neck': ['cervical', 'neck', 'upper_traps'],
+    'cervical': ['cervical', 'neck', 'neck_general', 'upper_traps'],
+    'neck': ['cervical', 'neck', 'neck_general', 'upper_traps'],
     'thoracic': ['thoracic', 'posture', 'shoulder_mobility'],
     'shoulder': ['shoulder', 'thoracic'],
 
     // Stopy
     'ankle': ['ankle', 'calves', 'foot'],
-    'foot': ['foot', 'ankle', 'plantar_fascia']
+    'foot': ['foot', 'ankle', 'plantar_fascia'],
+    'calf': ['calves', 'ankle'],
+    'thigh': ['hip', 'glute', 'knee_stability']
 };
 
+
+const DIAGNOSIS_ALIAS_MAP = {
+    runners_knee: 'chondromalacia',
+    patellofemoral: 'chondromalacia'
+};
+
+function normalizeDiagnosisArray(rawDiagnosis) {
+    return normalizeStringArray(rawDiagnosis)
+        .map(s => s.toLowerCase())
+        .filter(Boolean)
+        .map(d => DIAGNOSIS_ALIAS_MAP[d] || d);
+}
+
+function normalizeDiagnosisSet(rawDiagnosis) {
+    return new Set(normalizeDiagnosisArray(rawDiagnosis));
+}
 /**
  * Normalizuje tablicę stringów (trim + lowercase).
  */
@@ -82,5 +100,7 @@ module.exports = {
     derivePainZoneSet,
     normalizeLowerSet,
     normalizeStringArray,
-    PAIN_MAPPING
+    PAIN_MAPPING,
+    normalizeDiagnosisArray,
+    normalizeDiagnosisSet
 };

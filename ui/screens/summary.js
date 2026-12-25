@@ -1,60 +1,63 @@
-// ExerciseApp/ui/screens/summary.js
 import { state } from '../../state.js';
 import { screens } from '../../dom.js';
 import { navigateTo, showLoader, hideLoader } from '../core.js';
 import dataStore from '../../dataStore.js';
-import { renderEvolutionModal, renderPhaseTransitionModal } from '../modals.js';
+import { renderEvolutionModal, renderPhaseTransitionModal, renderRewardModal } from '../modals.js';
 import { getIsCasting, sendShowIdle } from '../../cast.js';
 import { clearSessionBackup } from '../../sessionRecovery.js';
-import { clearPlanFromStorage } from './dashboard.js';
-import { assistant } from '../../assistantEngine.js';
-import { workoutMixer } from '../../workoutMixer.js';
+import { checkNewBadges } from '../../gamification.js';
+import { mapDifficultySelectionToRating, buildExerciseDifficultyRatingsPayload } from '../../shared/exercise-difficulty-rating.mjs';
+import { buildExerciseRatingsPayload } from '../../shared/summary-feedback-payload.mjs';
+import { buildPainFeedback, generatePainScaleHTML, readPainScale, refreshPlan } from '../painCheck.js';
 
-let selectedFeedback = { type: null, value: 0 };
 let sessionAffinityDeltas = {};
+let sessionDifficultyRatings = {};
 const SCORE_LIKE = 15;
 const SCORE_DISLIKE = -30;
+const MAX_ACCEPTED_PAIN = 5; // jak PAIN_CONFIG.maxPainDuring.green na serwerze
+
 
 export const renderSummaryScreen = () => {
     if (getIsCasting()) sendShowIdle();
 
     let trainingTitle = "Trening";
-    let isSafetyMode = false;
-
     if (state.todaysDynamicPlan && state.todaysDynamicPlan.type === 'protocol') {
         trainingTitle = state.todaysDynamicPlan.title;
-        isSafetyMode = state.todaysDynamicPlan.mode === 'sos';
     } else {
         const activePlan = state.settings.dynamicPlanData;
         const daysList = activePlan?.days || [];
         const trainingDay = daysList.find(d => d.dayNumber === state.currentTrainingDayId);
         trainingTitle = trainingDay ? trainingDay.title : "Trening";
-        isSafetyMode = (state.sessionParams.initialPainLevel || 0) > 3;
     }
 
-    selectedFeedback = { type: isSafetyMode ? 'symptom' : 'tension', value: 0 };
     sessionAffinityDeltas = {};
+    sessionDifficultyRatings = {};
 
     const summaryScreen = screens.summary;
 
-    let globalOptionsHtml = isSafetyMode ? `
-        <div class="feedback-option" data-type="symptom" data-value="1"><div class="fb-icon">🍃</div><div class="fb-text"><h4>Ulga</h4></div></div>
-        <div class="feedback-option selected" data-type="symptom" data-value="0"><div class="fb-icon">⚖️</div><div class="fb-text"><h4>Stabilnie</h4></div></div>
-        <div class="feedback-option" data-type="symptom" data-value="-1"><div class="fb-icon">⚡</div><div class="fb-text"><h4>Gorzej</h4></div></div>
-    ` : `
-        <div class="feedback-option" data-type="tension" data-value="1"><div class="fb-icon">🥱</div><div class="fb-text"><h4>Nuda</h4></div></div>
-        <div class="feedback-option selected" data-type="tension" data-value="0"><div class="fb-icon">🎯</div><div class="fb-text"><h4>Idealnie</h4></div></div>
-        <div class="feedback-option" data-type="tension" data-value="-1"><div class="fb-icon">🥵</div><div class="fb-text"><h4>Za mocno</h4></div></div>
-    `;
+    const completedLogs = (state.sessionLog || []).filter(l => l.status === 'completed' && !l.isRest);
+    const hasData = completedLogs.length > 0;
+    const stoppedNames = [...new Set((state.sessionLog || [])
+        .filter(l => l.status === 'stopped_pain')
+        .map(l => l.name.replace(/\s*\((Lewa|Prawa)\)/gi, '').trim()))];
 
-    // AMPS PHASE 3: CLASSIFICATION
-    const groups = assistant.classifySessionPerformance(state.sessionLog || []);
-    const hasData = groups.good.length > 0 || groups.moderate.length > 0 || groups.difficult.length > 0;
+    // --- GRUPOWANIE SERII PO ĆWICZENIU ---
+    const groupedExercises = completedLogs.reduce((acc, log) => {
+        const id = log.exerciseId || log.id;
+        if (!acc[id]) {
+            acc[id] = {
+                ...log, // Kopiujemy dane ogólne z pierwszej napotkanej serii
+                sets: []
+            };
+        }
+        acc[id].sets.push(log);
+        return acc;
+    }, {});
 
-    const renderGroup = (label, cssClass, logs, isDifficult = false) => {
-        if (!logs || logs.length === 0) return '';
+    const groupedArray = Object.values(groupedExercises);
 
-        const cardsHtml = logs.map(ex => {
+    const renderLogs = (exercises) => {
+        return exercises.map(ex => {
             const id = ex.exerciseId || ex.id;
             const pref = state.userPreferences[id] || { score: 0 };
             const baseScore = pref.score || 0;
@@ -66,38 +69,34 @@ export const renderSummaryScreen = () => {
             else if (baseScore > 0) { scoreColor = 'var(--success-color)'; scorePrefix = '+'; }
             else if (baseScore < 0) { scoreColor = 'var(--danger-color)'; }
 
-            // Deviation Rating System (Minimal Click Design)
-            // Default: Everything is OK (Solid/RIR 2-3) - implicit, no button pre-selected
-            // User only clicks if there's a deviation:
-            // - "Za łatwe" (Easy deviation) → RIR 4+
-            // - "Za trudne" (Hard deviation) → RIR 0-1
-
-            // Show set context for per-set fatigue awareness
-            const setContext = ex.currentSet && ex.totalSets
-                ? `<span class="set-context-badge">S ${ex.currentSet}/${ex.totalSets}</span>`
-                : '';
-
             const deviationButtonsHtml = `
             <div class="difficulty-deviation-group">
                 <button type="button" class="deviation-btn easy" data-type="easy" title="Za łatwe (RIR 4+)">⬆️ Łatwe</button>
                 <button type="button" class="deviation-btn hard" data-type="hard" title="Za trudne (RIR 0-1)">⬇️ Trudne</button>
             </div>`;
 
-
-            // Devolution Action (For Difficult Items)
-            let devolutionHtml = '';
-            if (isDifficult) {
-                const easierVariant = workoutMixer.getEasierVariant(id);
-                if (easierVariant) {
-                    devolutionHtml = `
-                    <div class="devolution-action">
-                        <span style="font-size:0.75rem; color:var(--danger-color);">Zbyt trudne?</span>
-                        <button type="button" class="devolution-btn" data-ex-id="${id}" data-target-id="${easierVariant.id}" data-target-name="${easierVariant.name}">
-                            ⬇ Zmień na: ${easierVariant.name}
-                        </button>
-                    </div>`;
+            // --- GENEROWANIE TABELI SERII ---
+            const setsHtml = ex.sets.map((setLog, index) => {
+                const duration = setLog.duration || 0;
+                let timeStr = '-';
+                if (duration > 0) {
+                    const m = Math.floor(duration / 60);
+                    const s = duration % 60;
+                    timeStr = m > 0 ? `${m}m ${s}s` : `${s}s`;
                 }
-            }
+                const isUnilateral = setLog.name.includes('(Lewa)') || setLog.name.includes('(Prawa)');
+                const setLabel = isUnilateral 
+                    ? (setLog.name.includes('Lewa') ? 'L' : 'P')
+                    : (index + 1);
+
+                return `
+                    <div class="set-row">
+                        <div class="set-cell num">${setLabel}</div>
+                        <div class="set-cell target">${setLog.reps_or_time}</div>
+                        <div class="set-cell time">${timeStr}</div>
+                    </div>
+                `;
+            }).join('');
 
             return `
             <div class="rating-card" data-id="${id}" data-unique-id="${ex.uniqueId}" data-base-score="${baseScore}">
@@ -105,40 +104,41 @@ export const renderSummaryScreen = () => {
                     <div class="rating-info">
                         <div class="rating-name">${displayName}</div>
                         <div class="rating-score-row">
-                            ${setContext}
                             <span class="rating-score-display" style="font-weight:700; color:${scoreColor}; transition:color 0.2s;">
                                 <span class="current-score-val">${scorePrefix}${baseScore}</span>
                             </span>
+                            <span style="font-size:0.7rem; color:#94a3b8; margin-left:6px;">
+                                ${ex.sets.length} ${ex.sets.length === 1 ? 'seria' : (ex.sets.length < 5 ? 'serie' : 'serii')}
+                            </span>
                         </div>
                     </div>
-                    
+
                     <div class="summary-actions-container">
                         ${deviationButtonsHtml}
-                        
+
                         <div class="btn-group-affinity">
-                            <button type="button" class="rate-btn affinity-btn" data-action="like" title="Super (+15)">👍</button>
-                            <button type="button" class="rate-btn affinity-btn" data-action="dislike" title="Słabo (-30)">👎</button>
+                            <button type="button" class="rate-btn affinity-btn" data-action="like" title="Lubię to (+15 Affinity)">👍</button>
+                            <button type="button" class="rate-btn affinity-btn" data-action="dislike" title="Nie lubię (-30 Affinity)">👎</button>
                         </div>
                     </div>
                 </div>
-                ${devolutionHtml}
+                
+                <!-- NOWA SEKCJA STATYSTYK -->
+                <div class="set-breakdown-container">
+                    ${setsHtml}
+                </div>
             </div>
             `;
         }).join('');
-
-        return `
-            <div class="summary-section">
-                <div class="summary-section-header ${cssClass}">${label}</div>
-                <div class="ratings-list">${cardsHtml}</div>
-            </div>
-        `;
     };
 
     let contentHtml = '';
     if (hasData) {
-        contentHtml += renderGroup('✅ Poszło Gładko', 'good', groups.good);
-        contentHtml += renderGroup('🟡 Wymagało Wysiłku', 'moderate', groups.moderate);
-        contentHtml += renderGroup('🔴 Było Trudno', 'difficult', groups.difficult, true);
+        contentHtml = `
+            <div class="ratings-list">
+                ${renderLogs(groupedArray)}
+            </div>
+        `;
     } else {
         contentHtml = '<p class="empty-state">Brak wykonanych ćwiczeń do oceny.</p>';
     }
@@ -155,13 +155,14 @@ export const renderSummaryScreen = () => {
         <h2 id="summary-title" style="margin-bottom:0.5rem">${trainingTitle}</h2>
         <p style="opacity:0.6; font-size:0.9rem; margin-top:0;">Podsumowanie sesji</p>
         <form id="summary-form">
-            <div class="form-group">
-                <label style="display:block; margin-bottom:10px; font-weight:700;">${isSafetyMode ? "Samopoczucie" : "Trudność sesji"}</label>
-                <div class="feedback-container compact">${globalOptionsHtml}</div>
-            </div>
+            ${generatePainScaleHTML('max-pain', 'Najsilniejszy ból podczas treningu')}
+            <p id="summary-error" class="form-error" role="alert"></p>
+            ${stoppedNames.length > 0 ? `<p class="stopped-exercises"><strong>Przerwane z powodu bólu:</strong> ${stoppedNames.join(', ')}. Następnym razem dostaniesz mniej serii albo inne ćwiczenie.</p>` : ''}
             <div class="form-group" style="margin-top:1.5rem;">
-                <label style="display:block; margin-bottom:5px; font-weight:700;">Analiza Wykonania</label>
-                <p style="font-size:0.8rem; color:#666; margin-bottom:10px;">Dostosuj ocenę, jeśli odczucia były inne niż domyślne.</p>
+                <label style="display:block; margin-bottom:5px; font-weight:700;">Raport Ćwiczeń</label>
+                <p style="font-size:0.8rem; color:#666; margin-bottom:10px;">
+                    Oceń trudność (strzałki) i zaznacz ulubione ćwiczenia (kciuki). Bez oceny liczba serii się nie zmieni.
+                </p>
                 ${contentHtml}
             </div>
             <div class="form-group" style="margin-top:2rem;">
@@ -175,20 +176,8 @@ export const renderSummaryScreen = () => {
 
     // --- EVENT LISTENERS ---
 
-    // 1. Feedback Global
-    summaryScreen.querySelectorAll('.feedback-option').forEach(opt => {
-        opt.addEventListener('click', () => {
-            summaryScreen.querySelectorAll('.feedback-option').forEach(o => o.classList.remove('selected'));
-            opt.classList.add('selected');
-            selectedFeedback.value = parseInt(opt.dataset.value, 10);
-            selectedFeedback.type = opt.dataset.type;
-        });
-    });
-
     const formContainer = summaryScreen.querySelector('#summary-form');
 
-    // 2. DEVIATION BUTTONS (Kliknięcie w przyciski ⬆️ Łatwe / ⬇️ Trudne)
-    // Toggle behavior: click once to select, click again to deselect (reset to OK)
     formContainer.addEventListener('click', (e) => {
         const deviationBtn = e.target.closest('.deviation-btn');
         if (deviationBtn) {
@@ -197,50 +186,48 @@ export const renderSummaryScreen = () => {
 
             const container = deviationBtn.closest('.difficulty-deviation-group');
             const card = deviationBtn.closest('.rating-card');
-            const uniqueId = card.dataset.uniqueId;
+            // Zmieniamy pobieranie ID: interesuje nas exerciseId dla wszystkich serii
+            const exerciseId = card.dataset.id;
             const type = deviationBtn.dataset.type;
             const isActive = deviationBtn.classList.contains('active');
 
-            // Find log entry
-            const logEntry = state.sessionLog.find(l => l.uniqueId === uniqueId);
-            if (!logEntry) return;
+            // Znajdź WSZYSTKIE logi dla tego ćwiczenia w sesji
+            const logEntries = state.sessionLog.filter(l => (l.exerciseId === exerciseId || l.id === exerciseId) && l.status === 'completed');
+            if (logEntries.length === 0) return;
 
-            // Toggle logic: if already active, reset to default (OK)
             if (isActive) {
-                // Reset to default "OK" state
-                logEntry.tech = 9;
-                logEntry.rir = 2;
-                logEntry.rating = 'good';
-                logEntry.inferred = true;
-                logEntry.difficultyDeviation = null;
-
-                // Visual update: remove all active states
+                // Cofnięta ocena = brak oceny
+                logEntries.forEach(logEntry => {
+                    logEntry.tech = null;
+                    logEntry.rir = null;
+                    logEntry.rating = null;
+                    logEntry.inferred = false;
+                    logEntry.difficultyDeviation = null;
+                });
+                sessionDifficultyRatings[exerciseId] = mapDifficultySelectionToRating(null);
                 container.querySelectorAll('.deviation-btn').forEach(btn => btn.classList.remove('active'));
             } else {
-                // Apply deviation
+                // Ustaw odchylenie dla wszystkich serii
                 let newTech, newRir, newRating;
+                if (type === 'easy') { newTech = 10; newRir = 4; newRating = 'good'; }
+                else if (type === 'hard') { newTech = 6; newRir = 0; newRating = 'hard'; }
 
-                if (type === 'easy') {
-                    newTech = 10; newRir = 4; newRating = 'good';
-                } else if (type === 'hard') {
-                    newTech = 6; newRir = 0; newRating = 'hard';
-                }
+                logEntries.forEach(logEntry => {
+                    logEntry.tech = newTech;
+                    logEntry.rir = newRir;
+                    logEntry.rating = newRating;
+                    logEntry.inferred = false;
+                    logEntry.difficultyDeviation = type;
+                });
 
-                // Update log entry
-                logEntry.tech = newTech;
-                logEntry.rir = newRir;
-                logEntry.rating = newRating;
-                logEntry.inferred = false;
-                logEntry.difficultyDeviation = type; // Track which deviation was selected
+                sessionDifficultyRatings[exerciseId] = mapDifficultySelectionToRating(type);
 
-                // Visual update: clear all, then activate this one
                 container.querySelectorAll('.deviation-btn').forEach(btn => btn.classList.remove('active'));
                 deviationBtn.classList.add('active');
             }
         }
     });
 
-    // 3. Affinity Buttons (Kciuki)
     formContainer.querySelectorAll('.rating-card').forEach(card => {
         const id = card.dataset.id;
         const baseScore = parseInt(card.dataset.baseScore, 10);
@@ -272,25 +259,6 @@ export const renderSummaryScreen = () => {
         });
     });
 
-    // 4. Devolution Buttons
-    formContainer.querySelectorAll('.devolution-btn').forEach(btn => {
-        btn.addEventListener('click', async (e) => {
-            e.preventDefault();
-            if (btn.disabled) return;
-
-            const targetName = btn.dataset.targetName;
-
-            if (confirm(`Czy na pewno chcesz na stałe zamienić to ćwiczenie na łatwiejsze: "${targetName}"?`)) {
-                btn.classList.add('pending-devolution');
-                btn.textContent = `✅ Zmieniono na: ${targetName}`;
-                btn.style.backgroundColor = "#f0fdf4";
-                btn.style.borderColor = "#bbf7d0";
-                btn.style.color = "#166534";
-                btn.disabled = true;
-            }
-        });
-    });
-
     formContainer.removeEventListener('submit', handleSummarySubmit);
     formContainer.addEventListener('submit', handleSummarySubmit);
 
@@ -302,45 +270,21 @@ export async function handleSummarySubmit(e) {
     const submitBtn = e.target.querySelector('button[type="submit"]');
     if (submitBtn.disabled) return;
 
+    const maxPain = readPainScale(e.target, 'max-pain');
+    if (maxPain === null) {
+        e.target.querySelector('#summary-error').textContent = 'Zaznacz ból od 0 do 10. Bez tej odpowiedzi nie dobierzemy kolejnych obciążeń.';
+        e.target.querySelector('.pain-scale').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+    }
+
     submitBtn.disabled = true;
     submitBtn.textContent = "Zapisywanie...";
     showLoader();
 
-    const ratingsArray = [];
     const ratingCards = e.target.querySelectorAll('.rating-card');
-
-    ratingCards.forEach(card => {
-        const id = card.dataset.id;
-        const delta = sessionAffinityDeltas[id];
-        if (delta) {
-            const action = delta === SCORE_LIKE ? 'like' : 'dislike';
-            ratingsArray.push({ exerciseId: id, action: action });
-        }
-
-        // AMPS Devolution Logic
-        const devBtn = card.querySelector('.devolution-btn.pending-devolution');
-        if (devBtn) {
-            ratingsArray.push({ exerciseId: id, action: 'hard' });
-        }
-    });
-
-    // --- LOGIKA DEFAULTINGU S.A.F.E. ---
-    // Jeśli użytkownik nic nie kliknął (brak RIR w logu), a chce zapisać,
-    // przypisujemy wartości domyślne ("Solid").
-    if (state.sessionLog) {
-        state.sessionLog.forEach(entry => {
-            if (entry.status === 'completed' && !entry.isRest) {
-                // Jeśli brak twardych danych (RIR/Tech) i brak ratingu 'hard' (który mógłby być ustawiony automatycznie),
-                // ustawiamy domyślne wartości dla "Solid" (Niebieski).
-                if (entry.rir === undefined || entry.rir === null) {
-                    entry.rir = 2; // Default solid RIR
-                    entry.tech = 9; // Default solid Tech
-                    entry.rating = 'good'; // Default solid Rating
-                    entry.inferred = true; // Zaznaczamy, że to system uzupełnił
-                }
-            }
-        });
-    }
+    const exerciseIds = Array.from(ratingCards).map(card => card.dataset.id);
+    const ratingsArray = buildExerciseRatingsPayload(sessionAffinityDeltas, exerciseIds);
+    const difficultyRatingsArray = buildExerciseDifficultyRatingsPayload(sessionDifficultyRatings);
 
     const now = new Date();
     const durationSeconds = Math.round(Math.max(0, now - state.sessionStartTime - (state.totalPausedTime || 0)) / 1000);
@@ -360,20 +304,24 @@ export async function handleSummarySubmit(e) {
         trainingDayId: state.currentTrainingDayId,
         trainingTitle: title,
         status: 'completed',
-        feedback: selectedFeedback,
+        feedback: buildPainFeedback(maxPain),
         exerciseRatings: ratingsArray,
+        exerciseDifficultyRatings: difficultyRatingsArray,
         notes: document.getElementById('general-notes').value,
         startedAt: state.sessionStartTime.toISOString(),
         completedAt: now.toISOString(),
-        sessionLog: state.sessionLog, // To teraz zawiera zaktualizowane dane AMPS (z defaultami)
+        sessionLog: state.sessionLog,
         netDurationSeconds: durationSeconds
     };
 
     try {
         const response = await dataStore.saveSession(sessionPayload);
         clearSessionBackup();
+
         await dataStore.loadRecentHistory(7);
         if (state.todaysDynamicPlan?.type === 'protocol') state.todaysDynamicPlan = null;
+
+        const oldStats = { ...state.userStats };
 
         if (response?.newStats) state.userStats = { ...state.userStats, ...response.newStats };
 
@@ -388,6 +336,9 @@ export async function handleSummarySubmit(e) {
 
         if (document.getElementById('strava-sync-checkbox')?.checked) dataStore.uploadToStrava(sessionPayload);
 
+        const needsLighterPlan = maxPain > MAX_ACCEPTED_PAIN || state.sessionLog.some(entry => entry.status === 'stopped_pain');
+        if (needsLighterPlan) await refreshPlan();
+
         state.currentTrainingDate = null;
         state.sessionLog = [];
         state.isPaused = false;
@@ -400,11 +351,10 @@ export async function handleSummarySubmit(e) {
             }
         });
 
-        ratingsArray.forEach(r => {
-            if (r.action === 'hard') {
-                if (!state.userPreferences[r.exerciseId]) state.userPreferences[r.exerciseId] = {};
-                state.userPreferences[r.exerciseId].difficulty = 1;
-            }
+        difficultyRatingsArray.forEach(r => {
+            if (!state.userPreferences[r.exerciseId]) state.userPreferences[r.exerciseId] = {};
+            state.userPreferences[r.exerciseId].difficulty = r.difficultyRating;
+            state.userPreferences[r.exerciseId].difficultyRating = r.difficultyRating;
         });
 
         const finalizeProcess = async () => {
@@ -413,26 +363,22 @@ export async function handleSummarySubmit(e) {
             navigateTo('main');
             renderMainScreen();
         };
-
         const checkRpeAndNavigate = async () => {
-            if (selectedFeedback.value !== 0) {
-                let msg = '';
-                if (selectedFeedback.value === -1) msg = "Zgłosiłeś, że trening był za ciężki/bolesny.\n\nCzy chcesz, aby Asystent przeliczył plan i zmniejszył obciążenie na kolejne dni?";
-                else if (selectedFeedback.value === 1) msg = "Zgłosiłeś, że trening był za lekki/nudny.\n\nCzy chcesz, aby Asystent zwiększył intensywność planu?";
-
-                if (msg && confirm(msg)) {
-                    showLoader();
-                    try {
-                        await dataStore.generateDynamicPlan(state.settings.wizardData);
-                        clearPlanFromStorage();
-                        alert("Plan został pomyślnie zaktualizowany przez Asystenta.");
-                    } catch (e) { console.error("[AutoReg] Failed:", e); }
-                }
-            }
             await finalizeProcess();
         };
 
-        const checkPhaseTransition = () => {
+        const checkAchievements = async () => {
+            const unlockedBadges = checkNewBadges(oldStats, state.userStats);
+            if (unlockedBadges.length > 0) {
+                for (const badge of unlockedBadges) {
+                    await new Promise(resolve => {
+                        renderRewardModal(badge, resolve);
+                    });
+                }
+            }
+        };
+
+        const checkPhaseTransition = async () => {
             if (response && response.phaseUpdate) {
                 if (state.settings.phase_manager) {
                     state.settings.phase_manager.current_phase_stats.phase_id = response.phaseUpdate.newPhaseId;
@@ -440,10 +386,13 @@ export async function handleSummarySubmit(e) {
                     if (state.settings.phase_manager.override) state.settings.phase_manager.override.mode = null;
                 }
                 hideLoader();
-                renderPhaseTransitionModal(response.phaseUpdate, () => checkRpeAndNavigate());
+                await new Promise(resolve => renderPhaseTransitionModal(response.phaseUpdate, resolve));
             } else {
-                checkRpeAndNavigate();
+                hideLoader();
             }
+
+            await checkAchievements();
+            checkRpeAndNavigate();
         };
 
         if (response && response.adaptation) {

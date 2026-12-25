@@ -1,6 +1,46 @@
-# Aplikacja Treningowa (Smart Rehab PWA) v27.2.0
+# Aplikacja Treningowa (Smart Rehab PWA) v5.1.0
 
 Zaawansowana aplikacja PWA (Progressive Web App) łącząca inteligentny trening siłowy z nowoczesną rehabilitacją. System wykorzystuje architekturę Serverless (Netlify Functions + Neon DB) oraz silnik **"Adaptive Calendar Engine (ACE)"**, który zamiast sztywnych planów tygodniowych generuje dynamiczne, "kroczące" okno treningowe dopasowane do realnego kalendarza użytkownika.
+
+## ✅ Kontrola jakości (lokalnie)
+
+## 📦 Polityka lockfile
+
+Repo utrzymuje `package-lock.json` i używa `npm ci` w CI/CD dla powtarzalnych, deterministycznych instalacji. Usunięcie lockfile może powodować różnice wersji między środowiskami i niereprodukowalne błędy.
+
+
+* `npm run lint` — uruchamia `stylelint` oraz pełny lint JS (`ESLint + smoke syntax check`).
+* `npm run smoke` — uruchamia smoke check manifestu i check spójności assetów/ścieżek.
+* `npm run test:ci` — pełny gate lokalny: testy + lint + smoke (analogicznie do CI).
+
+## 📌 Aktualny kontrakt zapisu sesji (`save-session`)
+
+Po zapisaniu sesji frontend wysyła wyłącznie aktywnie wspierane pola:
+
+* `exerciseRatings`
+* `exerciseDifficultyRatings`
+* `sessionLog`
+* `startedAt`
+* `completedAt`
+* `notes`
+* pozostałe wymagane metadane sesji (`planId`, `sessionId`, `trainingDayId`, `trainingTitle`, `status`, `netDurationSeconds`)
+
+* `feedback` (opcjonalne): `{ type: 'pain_monitoring', schema_version: 1, baseline_nprs, during: { max_nprs } }`, ból 0–10 przed treningiem i najwyższy w trakcie
+
+Odpowiedź z następnego dnia trafia do `patch-session-feedback` (`session_id`, `after24h`). Różnicę względem bólu wyjściowego liczy serwer. Brak odpowiedzi oznacza status „nieznany”: plan się nie zaostrza.
+Objawy z tej odpowiedzi zapisują się niezależnie od tego, czy ból jest mniejszy. `save-session` odrzuca `after24h`.
+
+Jeżeli plan nie odświeżył się po zgłoszonym bólu, treningi są wstrzymane do udanego przeliczenia (`redirectIfTrainingOnHold`).
+
+## 🛑 Bezpieczeństwo
+
+* `shared/clinical-core/index.js`: jedna funkcja `evaluateExerciseSafety` dla planu, protokołów, zamiany ćwiczenia i atlasu.
+* `shared/clinical-core/triage.js`: objawy alarmowe, ich pilność i treść zaleceń.
+* `settings.safety_block`: wstrzymuje plan i protokoły. Ustawia ją `generate-plan` albo `patch-session-feedback`; `save-settings` nie może jej usunąć, a nową przyjmuje tylko w polu `raise_safety_block`. Znika po ponownej ankiecie bez objawów i ze zgodą lekarza dla tej konkretnej blokady (`cleared_block_created_at`).
+* `settings.pain_answers_at`: data ostatniej ankiety o bólu według serwera. Zielone sesje sprzed tej daty nie znoszą zgłoszonych ograniczeń.
+* `save-settings` przyjmuje z przeglądarki tylko preferencje, dni treningowe i ręczne zmiany w bieżącym planie. Ankietę zmienia wyłącznie `generate-plan`.
+* `screening_version: 2` w ankiecie oznacza komplet nowych pytań. Starsze konta działają na dotychczasowych odpowiedziach do ponownej ankiety.
+* Zmiany danych ćwiczeń: `db/`. Projekt reguł dla ukrytych rozpoznań: `docs/reguly-rozpoznan-projekt.md`.
 
 ---
 
@@ -18,16 +58,7 @@ System nie generuje już "przypadkowych" treningów. Każdy użytkownik znajduje
     *   **Deload Mode:** Wymuszany przy wysokim skumulowanym zmęczeniu (Acute Fatigue > 80).
 
 ### ⚡ AMPS (Adaptive Multi-Dimensional Progression System)
-Nowy system zbierania i analizy danych w trakcie treningu, mający na celu precyzyjne sterowanie obciążeniem (Autoregulacja).
-
-*   **Real-Time Feedback (Szybka Ocena):**
-    *   **Quick Swipe:** Podczas przerwy użytkownik ocenia poprzednią serię jednym kliknięciem (👍 Dobrze / 👌 OK / 👎 Trudno). Dane są zapisywane lokalnie (State-First).
-    *   **Intelligent Prompt (Deep Dive):** Dla nowych lub problematycznych ćwiczeń system prosi o szczegóły: **RIR** (Rezerwa Powtórzeń) oraz **Jakość Techniki** (1-10).
-    *   **Smart Logic:** System sam decyduje, kiedy zapytać o szczegóły, aby nie męczyć użytkownika (max 2 razy na sesję).
-
-*   **Smart Session Summary:**
-    *   Po treningu ćwiczenia są automatycznie grupowane na: **✅ Poszło Gładko**, **🟡 Wymagało Wysiłku** i **🔴 Było Trudno**.
-    *   **Auto-Devolution:** Dla ćwiczeń oznaczonych jako "Trudne" dostępny jest przycisk szybkiej zamiany na łatwiejszy wariant w przyszłych planach.
+System zbierania i analizy danych w trakcie treningu, mający na celu precyzyjne sterowanie obciążeniem (Autoregulacja).
 
 *   **Inference Engine (Silnik Wnioskowania):**
     *   Działa na Backendzie (`save-session.js`).
@@ -110,16 +141,20 @@ Nowatorski model **Progresji Probabilistycznej**, który działa podczas **gener
 | **Cel Ewolucji (Trudne)** | **x3.0** (Priorytet) | x0.5 (Unikaj) | x0.1 (Zabronione) | Nauka nowego ruchu. |
 | **Źródło Ewolucji (Łatwe)** | x0.2 (Nuda) | **x1.5** (Idealne) | **x2.0** (Idealne) | Degradacja do roli rozgrzewki. |
 
-### 6. Real-Time Feedback Loop (Injection & Ejection)
-Mechanizm natychmiastowej adaptacji **bieżącego planu** (JSON) w momencie zapisu sesji. Sprawia, że opinia użytkownika działa "od razu", a nie dopiero w przyszłym tygodniu.
+### 6. Feedback Loop (Affinity + kolejne generacje planu)
+Mechanizm adaptacji oparty na zapisie preferencji (`affinity_score`, `difficulty_rating`) podczas zapisu sesji i wykorzystaniu tych sygnałów przy **następnych** generacjach planu.
 
-*   **Injection (Like 👍):** Jeśli użytkownik polubi ćwiczenie, system skanuje resztę tygodnia. Jeśli znajdzie "nudne" ćwiczenie z tej samej kategorii, podmienia je na to polubione. *Cel: Budowanie nawyku i satysfakcji.*
-*   **Ejection (Dislike 👎):** Jeśli użytkownik da "Dislike", system natychmiast usuwa to ćwiczenie z przyszłych dni bieżącego planu i zastępuje je bezpieczną alternatywą. *Cel: Zapobieganie demotywacji (Adherence Protection).*
-*   **Entropy Grace Period:** Punkty "Affinity" są chronione przed wygaszaniem (Time Decay) przez 7 dni od ostatniej interakcji.
+*   **Like/Dislike (Affinity):** Aktualizuje `affinity_score`, który wzmacnia lub osłabia przyszłe pozycje w rankingu (w granicach soft-scoringu).
+*   **Trudność (`difficulty_rating`):** Oznaczenie "za trudne" nakłada miękką karę scoringową, a "za łatwe" daje niewielki bonus (bez omijania guardrails bezpieczeństwa).
+*   **Priorytet sygnału hard:** `difficulty_rating = hard` ma pierwszeństwo nad dodatnim `affinity` — ćwiczenie nie dostaje dodatniego bonusu netto.
+*   **Kontrakt `save-session` (jawny):**
+    * `exerciseRatings[]` → `{ exerciseId: string, action: 'like' | 'dislike' }`
+    * `exerciseDifficultyRatings[]` → `{ exerciseId: string, difficultyRating: -1 | 0 | 1 }`
+    * Każdy kanał jest walidowany niezależnie; wartości spoza kontraktu są odrzucane kodem `400`.
+*   **Uwaga:** natychmiastowe podmiany Injection/Ejection w bieżącym JSON planu nie są obecnie aktywne (placeholder w `_amps-engine.js`).
 
 ### 7. Bio-Protocol Hub (Front-end)
 Sesje celowane generowane natychmiastowo po stronie klienta (Time-Boxing):
-*   🚑 **SOS:** Ratunek przeciwbólowy.
 *   ⚡ **Neuro:** Ślizgi nerwowe.
 *   🌊 **Flow:** Mobilność całego ciała.
 *   🔥 **Metabolic Burn:** Intensywne spalanie Low-Impact.
@@ -137,6 +172,7 @@ Centralny moduł "medyczny" odpowiedzialny za parametry czasowe.
 Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 *   **Safety Tests:** Weryfikacja czy Clinical Engine poprawnie blokuje ćwiczenia niebezpieczne (np. rotacja przy przepuklinie).
 *   **Data Integrity:** Sprawdzenie czy generator planów poprawnie wstrzykuje obiekt `calculated_timing`.
+*   **Plany na pełnej bazie:** `tests/test_clinical_plan_safety.v2.js` losuje plany dla 18 profili na 235 ćwiczeniach (`PLANS_PER_PROFILE=300` daje pełną symulację, `EXERCISES_FIXTURE` podmienia bazę).
 *   **Calc Logic:** Testy jednostkowe przeliczania przerw na frontendzie.
 
 ---
@@ -146,99 +182,110 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 ```text
 /ExerciseApp
 │
-├── index.html                  # Główny kontener SPA
-├── style.css                   # Główny plik stylów (importuje moduły z folderu /css)
-├── app.js                      # Punkt wejścia, routing, init, session recovery check
-├── auth.js                     # Obsługa logowania (Auth0 SDK + JWT)
-├── state.js                    # Globalny stan aplikacji (+ userPreferences)
-├── dataStore.js                # Warstwa API (Fetch, Cache, Sync, Preferences)
-├── utils.js                    # Helpery (Daty, Parsowanie, Hydracja, SVG)
-├── sessionRecovery.js          # Backup/restore sesji treningowej
+├── index.html                  # Główny kontener SPA + mount screenów i shell UI
+├── style.css                   # Główny punkt wejścia CSS (importy z /css)
+├── app.js                      # Bootstrap aplikacji, routing, rejestracje globalne (✅ legacy-free)
+├── state.js                    # Globalny stan aplikacji
+├── dom.js                      # Mapa referencji DOM i screenów
+├── utils.js                    # Narzędzia wspólne (daty, parsowanie, helpery UI)
+├── auth.js                     # Integracja Auth0 + token flow
+├── dataStore.js                # Facade API do warstw store (🔧 warstwa przejściowa po rozbiciu)
+├── apiClient.js                # Wspólny klient requestów FE→Netlify
+├── historyStore.js             # Moduł historii treningów (✅ legacy-free)
+├── preferencesStore.js         # Moduł preferencji ćwiczeń (✅ legacy-free)
+├── settingsStore.js            # Moduł ustawień i konfiguracji użytkownika (✅ legacy-free)
+├── integrationsStore.js        # Moduł integracji zewnętrznych (✅ legacy-free)
+├── sessionRecovery.js          # Odtwarzanie sesji/guard dla aktywnego treningu
 │
-├── CSS (MODULAR STYLES):
-│   ├── css/
-│   │   ├── variables.css       # Zmienne globalne (kolory, fonty), reset, animacje
-│   │   ├── global.css          # Layout, Header, Footer, wspólne komponenty UI
-│   │   ├── dashboard.css       # Ekran Główny: Hero, Kalendarz, Oś czasu
-│   │   ├── training.css        # Tryb Focus (trening) i podgląd (Pre-training)
-│   │   ├── modules.css         # Pozostałe ekrany: Historia, Wizard, Atlas, Podsumowanie
-│   │   └── responsive.css      # Media Queries (Mobile/Desktop overrides)
+├── LOGIKA TRENINGU I SILNIKI FE:
+│   ├── training.js             # Orkiestrator sesji treningowej (🔧 po refactoringu trwa dalsze odchudzanie)
+│   ├── training/
+│   │   ├── castSync.js         # Synchronizacja stanu z Google Cast
+│   │   ├── flatPlanGenerator.js# Generowanie płaskiego planu sesji
+│   │   ├── sessionBackup.js    # Backup i resume sesji
+│   │   └── uiBridge.js         # Adapter komunikacji trening ↔ UI
+│   ├── clinicalEngine.js       # Adapter FE do shared/clinical-core
+│   ├── assistantEngine.js      # Adaptacja obciążeń i logika podsumowań
+│   ├── protocolGenerator.js    # Generator Bio-Protocol Hub (booster/flow/calm...)
+│   ├── workoutMixer.js         # Zamiany ćwiczeń i dewolucja/progresja
+│   ├── timer.js                # Timer, pacing audio i liczniki
+│   ├── tts.js                  # Text-to-Speech
+│   ├── cast.js                 # Google Cast sender
+│   └── gamification.js         # Poziomy, streak i metryki grywalizacji
 │
-├── LOGIKA BIZNESOWA (FRONTEND):
-│   ├── protocolGenerator.js    # Generator Bio-Protokołów (Time-Boxing logic)
-│   ├── workoutMixer.js         # Mixer v3.0 Lite (Manual swap logic) + Helpery Dewolucji (szukanie łatwiejszych wariantów)
-│   ├── assistantEngine.js      # Skalowanie objętości (Pain/Time adaptation) + Klasyfikacja sesji (Smart Summary logic)
-│   ├── clinicalEngine.js       # Frontendowy walidator reguł medycznych
-│   ├── training.js             # Kontroler przebiegu treningu + pętla backupu + Obsługa Quick Rating i Detail Prompt (State-First)
-│   ├── timer.js                # Obsługa stopera (z Audio Pacing) i timera
-│   ├── tts.js                  # Text-to-Speech (Synteza mowy)
-│   ├── cast.js                 # Google Cast Sender SDK
-│   ├── gamification.js         # Obliczanie poziomów i statystyk
-│   ├── help.js                 # Wyświetlanie widoku pomocy
-│   └── dom.js                  # Cache referencji DOM
-│
-├── UI (MODUŁY PREZENTACJI):
+├── UI:
 │   ├── ui.js                   # Eksporter modułów UI
-│   ├── ui/
-│   │   ├── core.js             # Loader, WakeLock, Nawigacja
-│   │   ├── templates.js        # Generatory HTML (Karty Kalendarza, Badges)
-│   │   ├── modals.js           # Okna dialogowe (Tuner, Swap, Evolution, Move Day)
-│   │   ├── wizard.js           # Kreator konfiguracji (Ankieta medyczna, SVG Body Map)
-│   │   └── screens/            # Widoki poszczególnych ekranów:
-│   │       ├── dashboard.js    # Ekran Główny (Logic + Render)
-│   │       ├── training.js     # Ekran Treningu (Render + Eventy)
-│   │       ├── history.js      # Historia + edycja ocen/trudności
-│   │       ├── library.js      # Baza Ćwiczeń + filtry
-│   │       ├── settings.js     # Ustawienia i Integracje
-│   │       └── summary.js      # Podsumowanie z kafelkami ocen
-│   │
+│   └── ui/
+│       ├── core.js             # Nawigacja, loader, wake lock
+│       ├── templates.js        # Szablony i render helpery
+│       ├── modals.js           # Dialogi i akcje modalne
+│       ├── wizard.js           # Wizard konfiguracji użytkownika
+│       ├── wizardCanonical.js  # Mapowanie do kanonicznych wartości wizarda
+│       └── screens/
+│           ├── dashboard.js    # Ekran główny
+│           ├── training.js     # Widok treningu
+│           ├── history.js      # Historia sesji
+│           ├── library.js      # Biblioteka ćwiczeń
+│           ├── settings.js     # Ustawienia
+│           ├── summary.js      # Podsumowanie treningu
+│           └── help.js         # Pomoc i instrukcje
+│
+├── STYLE:
+│   └── css/
+│       ├── variables.css       # Tokeny stylu i zmienne globalne
+│       ├── global.css          # Layout i elementy współdzielone
+│       ├── dashboard.css       # Style dashboard
+│       ├── training.css        # Style trybu treningowego
+│       ├── modules.css         # Style ekranów modułowych
+│       └── responsive.css      # Media queries
+│
+├── SHARED (FE/BE):
+│   └── shared/
+│       ├── clinical-core/
+│       │   ├── contracts.js    # Kontrakty reguł klinicznych
+│       │   └── index.js        # Wspólny rdzeń clinical rules (✅ legacy-free)
+│       ├── wizard-canonical-values.js   # Słowniki kanoniczne wizarda (JS)
+│       ├── wizard-canonical-values.json # Słowniki kanoniczne wizarda (JSON źródłowy)
+│       ├── exercise-difficulty-rating.mjs # Kontrakt i normalizacja difficulty rating
+│       └── summary-feedback-payload.mjs   # Kontrakt payloadu ocen ćwiczeń (affinity)
+│
 ├── BACKEND (NETLIFY FUNCTIONS):
-│   ├── netlify/functions/
-│   │   ├── _auth-helper.js          # Weryfikacja JWT i puli połączeń DB
-│   │   ├── _clinical-rule-engine.js # Backendowy walidator medyczny
-│   │   ├── _crypto-helper.js        # Szyfrowanie tokenów (AES-256-GCM)
-│   │   ├── _stats-helper.js         # Logika statystyk (Streak, Resilience, Pacing)
-│   │   ├── _pain-taxonomy.js        # Ujednolicony słownik stref bólu
-│   │   ├── _tempo-validator.js      # Walidacja i egzekwowanie tempa fazy
-│   │   ├── _fatigue-calculator.js   # Oblicza wskaźniki zmęczenia uwzględniając RIR (Reps In Reserve) oraz Quick Ratings (Kciuki). Wykorzystuje model Banistera z precyzyjniejszym wsadem danych (RPE 1-10 wyliczane dynamicznie).
-│   │   ├── _data-contract.js        # Schematy walidacji JSON (Pain Monitoring)
-│   │   ├── patch-session-feedback.js # Aktualizacja sesji po 24h
-│   │   ├── generate-plan.js         # Generator planów dynamicznych (Rolling Window + Fluid Progression)
-│   │   ├── _phase-manager.js        # Zarządzanie stanem faz i licznikami
-│   │   ├── phase-catalog.js         # Konfiguracja blueprintów i reguł
-│   │   ├── get-app-content.js       # Pobieranie bazy wiedzy i personalizacji
-│   │   ├── get-or-create-user-data.js # Bootstrap usera (Parallel Fetch)
-│   │   ├── get-user-preferences.js  # Pobieranie affinity score
-│   │   ├── get-user-stats.js        # Pobieranie statystyk głównych
-│   │   ├── get-recent-history.js    # Historia sesji
-│   │   ├── get-history-by-month.js  # Historia kalendarzowa
-│   │   ├── get-exercise-animation.js # Pobieranie SVG (Cacheable)
-│   │   ├── get-exercise-mastery.js  # Statystyki objętości per ćwiczenie
-│   │   ├── save-session.js          # Zapis treningu z uruchomieniem Inference Engine (uzupełnianie brakujących ocen) oraz obsługą natychmiastowej Dewolucji (wymuszanie łatwiejszych wariantów).
-│   │   ├── save-settings.js         # Zapis ustawień i planów
-│   │   ├── update-preference.js     # Pojedyncza aktualizacja oceny
-│   │   ├── recalculate-stats.js     # Wymuszone przeliczenie tempa
-│   │   ├── manage-blacklist.js      # Zarządzanie czarną listą
-│   │   ├── delete-session.js        # Usuwanie sesji + korekta statystyk
-│   │   ├── delete-user-data.js      # GDPR: Pełne usunięcie konta
-│   │   ├── migrate-data.js          # Migracja z LocalStorage do DB
-│   │   └── strava-*.js              # Endpointy integracji OAuth ze Strava
-│   │
-├── RECEIVER (APLIKACJA TV):
+│   └── netlify/functions/
+│       ├── generate-plan.js         # Wejście generatora planu (🔧 orchestrator po rozbiciu)
+│       ├── save-session.js          # Wejście zapisu sesji (🔧 orchestrator po rozbiciu)
+│       ├── get-*.js / update-*.js / delete-*.js / strava-*.js # Endpointy API i integracje
+│       ├── _auth-helper.js          # Auth helper + db pool
+│       ├── _clinical-rule-engine.js # Adapter BE do shared/clinical-core
+│       ├── _pacing-engine.js        # Silnik pacingu czasowego
+│       ├── _phase-manager.js        # Zarządzanie fazami planu
+│       ├── _fatigue-calculator.js   # Kalkulacja zmęczenia i obciążenia
+│       ├── _wizard-canonical.js     # Kanonizacja słowników wizarda po stronie BE
+│       └── _*.js (pozostałe helpery) # Moduły pomocnicze i guardrails
+│
+├── PWA / ASSETY:
+│   ├── manifest.json            # Manifest PWA (aktywny i linkowany z index/service worker)
+│   ├── service-worker.js        # Cache shell + asset strategy
+│   ├── icons/                   # Ikony aplikacji i sprite SVG
+│   ├── privacy.html             # Polityka prywatności
+│   └── terms.html               # Regulamin
+│
+├── TV RECEIVER:
 │   └── receiver/
-│       ├── index.html          # Widok na telewizorze
-│       ├── style.css           # Style TV
-│       └── receiver.js         # Logika odbiornika (Anti-Idle v8, MediaSession)
+│       ├── index.html
+│       ├── style.css
+│       └── receiver.js
+│
+├── TESTY I JAKOŚĆ:
+│   ├── tests/                   # Testy regresyjne + kontraktowe + smoke
+│   ├── eslint.config.mjs        # Konfiguracja ESLint
+│   ├── .stylelintrc.json        # Konfiguracja Stylelint
+│   └── .github/workflows/       # CI quality gate + clinical parity
 │
 └── KONFIGURACJA:
-    ├── netlify.toml            # Config hostingu
-    ├── package.json            # Zależności Node.js
-    ├── manifest.json           # PWA Manifest
-    ├── privacy.html            # RODO / Polityka prywatności
-    ├── terms.html              # Regulamin
-    └── service-worker.js       # Cache PWA
+    ├── package.json             # Zależności i wersja aplikacji
+    ├── netlify.toml             # Konfiguracja Netlify
+    └── deno.lock                # Lockfile narzędzi używanych w projekcie
 ```
----
 
 ## 🗄 Struktura Bazy Danych (PostgreSQL)
 
@@ -387,6 +434,7 @@ Analityka tempa:
     STRAVA_CLIENT_SECRET=...
     URL=http://localhost:8888
     ```
+
 4.  Uruchom lokalnie:
     ```bash
     netlify dev
@@ -435,6 +483,7 @@ Generator przyjmuje strukturę `wizardData` zawierającą m.in.:
 * tryb pracy (`work_type`),
 * hobby (`hobby`),
 * priorytety treningowe (`primary_goal`, `secondary_goals`, `session_component_weights`),
+  * `secondary_goals` są opcjonalne i działają jako lekkie, niekliniczne nudges rankingowe (bez wpływu na guardrails bezpieczeństwa),
 * liczba sesji w tygodniu (`sessions_per_week`) i docelowy czas sesji (`target_session_duration_min`),
 * dostępny sprzęt (`equipment_available`),
 * doświadczenie treningowe (`exercise_experience`),
@@ -479,7 +528,7 @@ Generator buduje wektor wag kategorii (`weights`) wychodząc od neutralnych wart
 * diagnoz medycznych (np. scoliosis, disc_herniation, stenosis, piriformis),
 * typu pracy,
 * hobby (np. bieganie, rower, siłownia),
-* priorytetów użytkownika (mobilność, stabilizacja, siła, oddech, postawa).
+* priorytetów użytkownika (`session_component_weights`) oraz `secondary_goals` jako miękkich, nieklinicznych nudge'ów (mobilność/postawa/energia/siła).
 
 Wagi określają, które kategorie (np. core_anti_extension, core_anti_rotation, glute_activation, hip_mobility, nerve_flossing, breathing) będą preferowane przy budowaniu sesji.
 
@@ -577,19 +626,19 @@ Nowy moduł `protocolGenerator.js` działa całkowicie po stronie klienta, zapew
 
 ### 1. Wejście (Input)
 Generator przyjmuje obiekt konfiguracyjny:
-*   `mode`: `'sos'` | `'booster'` | `'reset'`
+*   `mode`: `'booster'` | `'burn'` | `'flow'` | `'calm'` | `'reset'`
 *   `focusZone`: np. `'cervical'`, `'core'`, `'office'`
 *   `durationMin`: Czas całkowity (np. 5 min)
 *   `userContext`: Dostępny sprzęt, czarna lista.
 
 ### 2. Selekcja Kandydatów
-*   Dla trybu **SOS**: Szuka ćwiczeń z tagiem `pain_relief_zones` zgodnym z `focusZone` oraz `difficulty_level <= 2`.
+*   Wszystkie tryby używają tych samych reguł bezpieczeństwa co plan (`shared/clinical-core`). Gdy nic nie pasuje, użytkownik dostaje komunikat.
 *   Dla trybu **Booster**: Szuka ćwiczeń z kategorii biomechanicznej (np. `core_anti_rotation`) i sortuje je według `Affinity Score` (ulubione ćwiczenia użytkownika mają priorytet).
 
 ### 3. Time-Boxing (Dopychanie Czasu)
 Algorytm buduje linię czasu (Timeline):
 1.  Pobiera kandydata z puli.
-2.  Dodaje czas pracy (np. 60s dla SOS, 40s dla Booster) + czas przejścia (15s).
+2.  Dodaje czas pracy (np. 40s dla Booster) + czas przejścia (15s).
 3.  Sprawdza, czy `aktualnyCzas + nowyBlok <= durationMin`.
 4.  Powtarza proces aż do wypełnienia zadanego okna czasowego.
 

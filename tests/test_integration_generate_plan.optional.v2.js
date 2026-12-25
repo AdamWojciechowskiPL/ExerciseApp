@@ -39,7 +39,7 @@ authHelper.pool.connect = async () => {
             if (sqlLower.includes('from user_settings')) {
                 // Return default settings if reading
                 if (sqlLower.includes('select')) {
-                    return { rows: [{ settings: { phase_manager: null } }] };
+                    return { rows: [{ settings: { phase_manager: null, wizardData: { primary_goal: 'strength' } } }] };
                 }
                 // Return success if writing (INSERT/UPDATE)
                 return { rowCount: 1, rows: [] };
@@ -68,8 +68,19 @@ test('integration: handler returns plan-like payload for minimal request', async
   const body = {
     primary_goal: 'strength',
     pain_intensity: 2,
+    exercise_medical_clearance: {
+      cvd: false,
+      metabolic: false,
+      renal: false,
+      chest_pain_exertional: false,
+      syncope_exertional: false,
+      dyspnea_disproportionate: false,
+      recent_cardiac_event: false,
+      uncontrolled_hypertension: false
+    },
     schedule_pattern: [1, 3, 5],
-    exercise_experience: 'beginner'
+    exercise_experience: 'beginner',
+    current_activity_status: 'regular_moderate'
   };
 
   const event = {

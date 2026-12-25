@@ -11,7 +11,8 @@ import {
     generateCalendarPageHTML,
     generateRestCalendarPageHTML,
     generateCompletedMissionCardHTML,
-    generateSkeletonDashboardHTML
+    generateSkeletonDashboardHTML,
+    DEFAULT_WELLNESS
 } from '../templates.js';
 import { renderPreTrainingScreen, renderProtocolStart } from './training.js';
 import { renderDayDetailsScreen } from './history.js';
@@ -19,6 +20,9 @@ import { generateBioProtocol } from '../../protocolGenerator.js';
 import { renderMoveDayModal, renderDetailAssessmentModal } from '../modals.js';
 import dataStore from '../../dataStore.js';
 import { initWizard } from '../wizard.js';
+import { handleHistoryInteractions } from '../historyInteractions.js';
+import { generateSafetyBlockHTML, getActiveSafetyBlock } from '../../safetyGate.js';
+import { createNextDayCard, getSessionAwaitingNextDayAnswer } from '../painCheck.js';
 
 // --- POMOCNICZE FUNKCJE STORAGE ---
 // savePlanToStorage is now imported from utils.js
@@ -189,7 +193,7 @@ const createGlobalMenu = () => {
             closeGlobalMenu();
 
             if (action === 'preview') {
-                renderPreTrainingScreen(parseInt(dayId, 10), 3, true);
+                renderPreTrainingScreen(parseInt(dayId, 10), DEFAULT_WELLNESS, true);
             }
             if (action === 'rest') handleTurnToRest(date);
             if (action === 'move') handleMoveDay(date);
@@ -252,6 +256,9 @@ const closeGlobalMenu = () => {
     if (globalMenu) globalMenu.classList.remove('active');
 };
 
+
+
+
 function attachLongPressHandlers(element, dataCallback) {
     let timer = null;
     let startY = 0;
@@ -288,6 +295,15 @@ function attachLongPressHandlers(element, dataCallback) {
     });
 }
 
+function renderPlanUpdateError(error) {
+    const needsQuestionnaire = error.status === 422;
+    containers.days.innerHTML = needsQuestionnaire
+        ? `<div class="error-msg"><p>Nie możemy przygotować planu na podstawie zapisanych odpowiedzi. Wypełnij ankietę ponownie.</p>
+            <button type="button" id="plan-error-wizard-btn" class="action-btn">Wypełnij ankietę</button></div>`
+        : `<div class="error-msg">${error.body?.message || 'Plan nie został zaktualizowany. Sprawdź połączenie i otwórz aplikację ponownie.'}</div>`;
+    containers.days.querySelector('#plan-error-wizard-btn')?.addEventListener('click', () => initWizard(true));
+}
+
 // --- GŁÓWNA FUNKCJA RENDERUJĄCA ---
 
 export const renderMainScreen = async (isLoading = false) => {
@@ -317,15 +333,24 @@ export const renderMainScreen = async (isLoading = false) => {
         return;
     }
 
+    const safetyBlock = getActiveSafetyBlock();
+    if (safetyBlock) {
+        document.getElementById('hero-dashboard')?.classList.add('hidden');
+        containers.days.innerHTML = generateSafetyBlockHTML(safetyBlock);
+        containers.days.querySelector('#safety-recheck-btn').addEventListener('click', () => initWizard(true));
+        navigateTo('main');
+        return;
+    }
+
     const wizardData = state.settings.wizardData;
     const hasWizardData = wizardData && Object.keys(wizardData).length > 0;
 
     if (!hasWizardData) {
         containers.days.innerHTML = `
             <div style="text-align:center; padding: 3rem 1rem;">
-                <h3>Witaj w Virtual Physio</h3>
-                <p>Nie mamy Twoich danych. Wypełnij ankietę, aby wygenerować program.</p>
-                <button id="start-wizard-btn" class="action-btn" style="margin-top:1rem;">Uruchom Kreatora</button>
+                <h3>Zacznij od ankiety</h3>
+                <p>Zapytamy o ból, zdrowie i sprzęt, a potem ułożymy plan ćwiczeń.</p>
+                <button id="start-wizard-btn" class="action-btn" style="margin-top:1rem;">Wypełnij ankietę</button>
             </div>
         `;
         document.getElementById('start-wizard-btn').addEventListener('click', () => initWizard(true));
@@ -351,13 +376,17 @@ export const renderMainScreen = async (isLoading = false) => {
             return renderMainScreen(false);
         } catch (e) {
             console.error(e);
-            containers.days.innerHTML = `<div class="error-msg">Błąd aktualizacji planu.</div>`;
+            if (getActiveSafetyBlock()) return renderMainScreen(false);
+            renderPlanUpdateError(e);
             return;
         }
     }
 
     renderHero();
     containers.days.innerHTML = '';
+
+    const unansweredSession = getSessionAwaitingNextDayAnswer();
+    if (unansweredSession) containers.days.appendChild(createNextDayCard(unansweredSession, () => renderMainScreen(false)));
 
     const todaysSessions = state.userProgress[todayISO] || [];
     const completedSession = todaysSessions.find(s => s.status === 'completed');
@@ -385,174 +414,18 @@ export const renderMainScreen = async (isLoading = false) => {
         const detailsBtn = missionWrapper.querySelector('.view-details-btn');
         if (detailsBtn) detailsBtn.addEventListener('click', () => renderDayDetailsScreen(todayISO, () => { navigateTo('main'); renderMainScreen(); }));
 
+
+
         // 2. Event Listener dla Karty (Delegacja Zdarzeń)
         missionWrapper.addEventListener('click', async (e) => {
+            const handledBySharedHistoryLayer = await handleHistoryInteractions(e, {
+                root: missionWrapper,
+                fallbackSessionId: completedSession.sessionId,
+                openDetailAssessmentModal: renderDetailAssessmentModal
+            });
 
-            // --- A. EDYCJA PARAMETRÓW AMPS (BADGE: RIR/TECH) ---
-            const ampsBadge = e.target.closest('.amps-inline-badge');
-            if (ampsBadge) {
-                e.stopPropagation();
-
-                // Szukamy ID sesji (pobieramy z przycisku usuwania, który jest renderowany w generateCompletedMissionCardHTML)
-                const deleteBtn = missionWrapper.querySelector('.delete-session-btn');
-                const sessionId = deleteBtn ? deleteBtn.dataset.sessionId : completedSession.sessionId;
-
-                const row = ampsBadge.closest('.rating-card');
-                const exerciseId = row ? row.dataset.id : null;
-                const ratingNameEl = row ? row.querySelector('.rating-name') : null;
-                const exerciseName = ratingNameEl ? ratingNameEl.innerText : "Ćwiczenie";
-
-                if (sessionId && exerciseId) {
-                    renderDetailAssessmentModal(exerciseName, async (newTech, newRir) => {
-                        // Optymistyczna aktualizacja UI
-                        const icon = (newRir === 0) ? '👎' : ((newRir >= 3) ? '👍' : '👌');
-                        const originalContent = ampsBadge.innerHTML;
-
-                        ampsBadge.innerHTML = `<span class="pulsate-slow" style="font-size:0.6rem">⏳ Zapis...</span>`;
-
-                        try {
-                            const res = await dataStore.updateExerciseLog(sessionId, exerciseId, newTech, newRir);
-                            if (res) {
-                                ampsBadge.innerHTML = `${icon} T:${newTech} RIR:${newRir}`;
-                                ampsBadge.style.backgroundColor = "#dcfce7"; // Sukces
-                                ampsBadge.style.borderColor = "#bbf7d0";
-                                setTimeout(() => {
-                                    ampsBadge.style.backgroundColor = "#f1f5f9"; // Powrót do standardu
-                                    ampsBadge.style.borderColor = "#e2e8f0";
-                                }, 1500);
-                            } else {
-                                throw new Error("Brak odpowiedzi");
-                            }
-                        } catch (err) {
-                            console.error("AMPS Update Failed:", err);
-                            alert("Nie udało się zapisać oceny.");
-                            ampsBadge.innerHTML = originalContent;
-                        }
-                    });
-                }
+            if (handledBySharedHistoryLayer) {
                 return;
-            }
-
-            // --- C. DEVIATION BUTTONS (DASHBOARD) ---
-            const deviationBtn = e.target.closest('.deviation-btn-hist');
-            if (deviationBtn) {
-                e.stopPropagation();
-
-                const uniqueId = deviationBtn.dataset.uniqueId;
-                const type = deviationBtn.dataset.type; // 'easy' or 'hard'
-                const isActive = deviationBtn.classList.contains('active');
-                const card = deviationBtn.closest('.rating-card');
-                const deviationGroup = card.querySelector('.difficulty-deviation-group');
-                const difficultyIndicator = card.querySelector('.difficulty-indicator');
-
-                // Toggle all buttons in this group off first
-                deviationGroup.querySelectorAll('.deviation-btn-hist').forEach(btn => btn.classList.remove('active'));
-
-                if (!isActive) {
-                    // Activate this button
-                    deviationBtn.classList.add('active');
-
-                    // Update the difficulty indicator
-                    if (difficultyIndicator) {
-                        if (type === 'easy') {
-                            difficultyIndicator.textContent = '⬆️ Łatwe';
-                            difficultyIndicator.style.background = '#ecfdf5';
-                            difficultyIndicator.style.color = '#166534';
-                            difficultyIndicator.style.borderColor = '#10b981';
-                        } else if (type === 'hard') {
-                            difficultyIndicator.textContent = '⬇️ Trudne';
-                            difficultyIndicator.style.background = '#fef2f2';
-                            difficultyIndicator.style.color = '#991b1b';
-                            difficultyIndicator.style.borderColor = '#ef4444';
-                        }
-                    }
-
-                    const sessionId = card.dataset.sessionId;
-                    const exerciseId = card.dataset.id;
-
-                    if (sessionId) {
-                        let newRir = undefined;
-                        let newRating = undefined;
-                        if (type === 'easy') { newRir = 4; newRating = 'good'; }
-                        else if (type === 'hard') { newRir = 0; newRating = 'hard'; }
-
-                        dataStore.updateExerciseLog(sessionId, exerciseId, undefined, newRir, type, newRating)
-                            .then(res => { if (!res) console.warn("Dash Update might have failed"); })
-                            .catch(err => console.error("Dash deviation update failed:", err));
-                    }
-                } else {
-                    // Reset to OK
-                    if (difficultyIndicator) {
-                        difficultyIndicator.textContent = '👌 OK';
-                        difficultyIndicator.style.background = '#f8fafc';
-                        difficultyIndicator.style.color = '#64748b';
-                        difficultyIndicator.style.borderColor = '#e2e8f0';
-                    }
-
-                    const sessionId = card.dataset.sessionId;
-                    const exerciseId = card.dataset.id;
-
-                    if (sessionId) {
-                        dataStore.updateExerciseLog(sessionId, exerciseId, undefined, 2, null, 'ok')
-                            .catch(err => console.error("Dash deviation reset failed:", err));
-                    }
-                }
-                return;
-            }
-
-            // --- B. OBSŁUGA KCIUKÓW (AFFINITY RATING) ---
-            const rateBtn = e.target.closest('.rate-btn-hist');
-            if (rateBtn) {
-                e.stopPropagation();
-                const exerciseId = rateBtn.dataset.id;
-                const action = rateBtn.dataset.action;
-                const isAffinity = rateBtn.classList.contains('affinity-btn');
-                const allRowsForExercise = missionWrapper.querySelectorAll(`.rating-card[data-id="${exerciseId}"]`);
-
-                if (isAffinity) {
-                    const SCORE_LIKE = 15;
-                    const SCORE_DISLIKE = 30;
-                    const isTurningOff = rateBtn.classList.contains('active');
-                    const currentRow = rateBtn.closest('.rating-card');
-                    const siblingBtn = action === 'like' ? currentRow.querySelector('[data-action="dislike"]') : currentRow.querySelector('[data-action="like"]');
-                    const isSwitching = siblingBtn && siblingBtn.classList.contains('active');
-                    let delta = 0;
-
-                    if (action === 'like') {
-                        if (isTurningOff) delta = -SCORE_LIKE;
-                        else { delta = SCORE_LIKE; if (isSwitching) delta += SCORE_DISLIKE; }
-                    } else if (action === 'dislike') {
-                        if (isTurningOff) delta = SCORE_DISLIKE;
-                        else { delta = -SCORE_DISLIKE; if (isSwitching) delta -= SCORE_LIKE; }
-                    }
-
-                    let currentScore = state.userPreferences[exerciseId]?.score || 0;
-                    let newScore = Math.max(-100, Math.min(100, currentScore + delta));
-                    if (!state.userPreferences[exerciseId]) state.userPreferences[exerciseId] = {};
-                    state.userPreferences[exerciseId].score = newScore;
-
-                    allRowsForExercise.forEach(row => {
-                        const likeBtn = row.querySelector('[data-action="like"]');
-                        const dislikeBtn = row.querySelector('[data-action="dislike"]');
-                        likeBtn.classList.remove('active');
-                        dislikeBtn.classList.remove('active');
-                        if (!isTurningOff) {
-                            if (action === 'like') likeBtn.classList.add('active');
-                            if (action === 'dislike') dislikeBtn.classList.add('active');
-                        }
-
-                        const scoreSpan = row.querySelector('.dynamic-score-val');
-                        let scoreText = newScore > 0 ? `+${newScore}` : `${newScore}`;
-                        let scoreColor = newScore > 0 ? '#10b981' : (newScore < 0 ? '#ef4444' : '#6b7280');
-
-                        if (scoreSpan) {
-                            scoreSpan.textContent = newScore !== 0 ? `[${scoreText}]` : '';
-                            scoreSpan.style.color = scoreColor;
-                        }
-                    });
-
-                    try { await dataStore.updatePreference(exerciseId, 'set', newScore); } catch (err) { console.error("Błąd zapisu punktów:", err); }
-                }
             }
         });
 
@@ -614,11 +487,10 @@ export const renderMainScreen = async (isLoading = false) => {
             opt.addEventListener('click', () => {
                 painOptions.forEach(o => o.classList.remove('selected'));
                 opt.classList.add('selected');
-                const painLevel = parseInt(opt.dataset.level, 10);
+                const wellness = parseInt(opt.dataset.level, 10);
 
                 // 1. Przeliczenie planu przez Asystenta
-                const checkPlan = assistant.adjustTrainingVolume(finalPlan, painLevel);
-                const isSOS = checkPlan?._modificationInfo?.shouldSuggestSOS;
+                const checkPlan = assistant.adjustTrainingVolume(finalPlan, wellness);
 
                 // --- FIX: WYMUSZENIE PRZELICZENIA CZASU ---
                 // Usuwamy właściwość estimatedDurationMin, jeśli została skopiowana
@@ -656,35 +528,14 @@ export const renderMainScreen = async (isLoading = false) => {
                     }
                 }
 
-                if (isSOS) {
-                    startBtn.textContent = "🏥 Aktywuj Protokół SOS";
-                    startBtn.style.backgroundColor = "var(--danger-color)";
-                    startBtn.dataset.mode = 'sos';
-                } else {
-                    startBtn.innerHTML = `<div class="btn-content-wrapper"><span class="btn-icon-bg"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5v14l11-7z"></path></svg></span><span>Rozpocznij Trening</span></div>`;
-                    startBtn.style.backgroundColor = "";
-                    startBtn.dataset.mode = 'normal';
-                }
-                startBtn.dataset.initialPain = painLevel;
+                startBtn.dataset.wellness = wellness;
             });
         });
 
         startBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            const pain = parseInt(startBtn.dataset.initialPain, 10) || 0;
-            if (startBtn.dataset.mode === 'sos') {
-                if (confirm("Uruchomić bezpieczny Protokół SOS?")) {
-                    const protocol = generateBioProtocol({
-                        mode: 'sos',
-                        focusZone: state.settings.wizardData?.pain_locations?.[0] || 'lumbar_general',
-                        durationMin: 10,
-                        userContext: state.settings.wizardData || {}
-                    });
-                    renderProtocolStart(protocol);
-                    return;
-                }
-            }
-            renderPreTrainingScreen(finalPlan.dayNumber, pain, true);
+            const wellness = parseInt(startBtn.dataset.wellness ?? DEFAULT_WELLNESS, 10);
+            renderPreTrainingScreen(finalPlan.dayNumber, wellness, true);
         });
     }
 
@@ -722,20 +573,21 @@ function renderBioHub() {
     const wz = state.settings.wizardData || {};
     const protocols = [];
 
-    const canBurn = state.userStats?.resilience?.status !== 'Critical';
-    if (canBurn) protocols.push({ mode: 'burn', zone: 'metabolic', time: 15, title: 'Metabolic Burn', desc: 'Low-impact Fat Loss', icon: '🔥', styleClass: 'bio-card-booster' });
+    const clearance = wz.exercise_medical_clearance || {};
+    const hasCardiometabolicCondition = ['cvd', 'metabolic', 'renal'].some((field) => clearance[field] === true);
+    const canDoConditioning = state.userStats?.resilience?.status !== 'Critical' && !hasCardiometabolicCondition;
+    if (canDoConditioning) protocols.push({ mode: 'burn', zone: 'metabolic', time: 15, title: 'Lekka kondycja', desc: 'Wyższe tętno, bez skoków', tag: 'KONDYCJA', icon: '🔥', styleClass: 'bio-card-booster' });
 
-    protocols.push({ mode: 'booster', zone: 'core', time: 5, title: 'Brzuch ze stali', desc: 'Szybki obwód', icon: '⚡' });
+    protocols.push({ mode: 'booster', zone: 'core', time: 5, title: 'Mięśnie brzucha', desc: 'Krótki obwód', icon: '⚡' });
     protocols.push({ mode: 'flow', zone: 'full_body', time: 8, title: 'Mobility Flow', desc: 'Płynny ruch całego ciała', icon: '🌊' });
     protocols.push({ mode: 'calm', zone: 'sleep', time: 10, title: 'Głęboki Reset', desc: 'Oddech i wyciszenie', icon: '🌙' });
 
     if (wz.work_type === 'sedentary') protocols.unshift({ mode: 'flow', zone: 'office', time: 5, title: 'Anty-Biuro', desc: 'Rozprostuj się po pracy', icon: '🪑' });
-    if (wz.pain_locations?.includes('cervical')) protocols.unshift({ mode: 'sos', zone: 'cervical', time: 4, title: 'Szyja: Ratunek', desc: 'Ulga w napięciu karku', icon: '💊' });
 
     const cardsHTML = protocols.map(p => `
         <div class="bio-card ${p.styleClass || `bio-card-${p.mode}`}" data-mode="${p.mode}" data-zone="${p.zone}" data-time="${p.time}">
             <div class="bio-bg-icon">${p.icon}</div>
-            <div class="bio-header"><span class="bio-tag">${p.mode.toUpperCase()}</span><span class="bio-duration">⏱ ${p.time} min</span></div>
+            <div class="bio-header"><span class="bio-tag">${p.tag || p.mode.toUpperCase()}</span><span class="bio-duration">⏱ ${p.time} min</span></div>
             <div><div class="bio-title">${p.title}</div><div class="bio-desc">${p.desc}</div></div>
         </div>
     `).join('');
@@ -814,7 +666,7 @@ function renderUpcomingQueue(days, todayISO) {
             if (card.dataset.longPressTriggered === "true") return;
             if (e.target.closest('.ctx-menu-btn')) return;
             e.stopPropagation();
-            renderPreTrainingScreen(parseInt(card.dataset.dayId, 10), 3, true);
+            renderPreTrainingScreen(parseInt(card.dataset.dayId, 10), DEFAULT_WELLNESS, true);
         });
     });
 }

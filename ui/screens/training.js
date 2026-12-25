@@ -1,22 +1,37 @@
-// ExerciseApp/ui/screens/training.js
-import { state } from '../../state.js';
+import { state, mergeSessionParams } from '../../state.js';
 import { screens, initializeFocusElements, focus } from '../../dom.js';
 import { getActiveTrainingPlan, getHydratedDay, getISODate, calculateSmartDuration, calculateSystemLoad, calculateClinicalProfile, getSessionFocus, savePlanToStorage } from '../../utils.js';
 import { assistant } from '../../assistantEngine.js';
 import { navigateTo, showLoader, hideLoader } from '../core.js';
-import { generatePreTrainingCardHTML, getAffinityBadge } from '../templates.js';
+import { WELLNESS_OPTIONS, generatePreTrainingCardHTML, getAffinityBadge } from '../templates.js';
 import { renderSwapModal, renderPreviewModal } from '../modals.js';
+import { formatEquipmentList } from '../equipmentLabels.js';
 import { startModifiedTraining } from '../../training.js';
 import { getIsCasting, sendShowIdle } from '../../cast.js';
 import dataStore from '../../dataStore.js';
 import { workoutMixer } from '../../workoutMixer.js';
 import { getUserPayload } from '../../auth.js';
-import { generateBioProtocol } from '../../protocolGenerator.js';
+import { scaleProtocol } from '../../protocolGenerator.js';
+import {
+    NO_TRAINING_PAIN, bindNoTrainingPanel, createNextDayCard, generateNoTrainingHTML,
+    generatePainScaleHTML, getSessionAwaitingNextDayAnswer, readPainScale,
+    redirectIfTrainingOnHold
+} from '../painCheck.js';
 
-// savePlanToStorage is now imported from utils.js
+const PAIN_QUESTION = 'Jaki ból czujesz teraz?';
+// Górna granica suwaka czasu protokołu, zgodna ze zmniejszeniem obciążenia w assistantEngine.js.
+const maxTimeFactorForPain = (pain) => (pain >= 6 ? 0.6 : (pain >= 4 ? 0.8 : 2));
+
+function requirePainAnswer(root, name) {
+    const pain = readPainScale(root, name);
+    root.querySelector('.pain-scale').classList.toggle('missing', pain === null);
+    if (pain === null) root.querySelector('.pain-scale').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return pain;
+}
 
 // --- RENDEROWANIE PROTOKOŁU (Z SUWAKIEM) ---
-export const renderProtocolStart = (protocol) => {
+export const renderProtocolStart = async (protocol) => {
+    if (await redirectIfTrainingOnHold()) return;
     state.todaysDynamicPlan = protocol;
     state.currentTrainingDayId = protocol.id;
 
@@ -25,8 +40,7 @@ export const renderProtocolStart = (protocol) => {
     let headerClass = 'proto-bg-default';
     let btnClass = 'proto-btn-default';
 
-    if (protocol.mode === 'sos') { headerClass = 'proto-bg-sos'; btnClass = 'proto-btn-sos'; }
-    else if (protocol.mode === 'booster') { headerClass = 'proto-bg-booster'; btnClass = 'proto-btn-booster'; }
+    if (protocol.mode === 'booster') { headerClass = 'proto-bg-booster'; btnClass = 'proto-btn-booster'; }
     else if (protocol.mode === 'reset') { headerClass = 'proto-bg-reset'; btnClass = 'proto-btn-reset'; }
     else if (protocol.mode === 'calm') { headerClass = 'proto-bg-calm'; btnClass = 'proto-btn-calm'; }
     else if (protocol.mode === 'flow') { headerClass = 'proto-bg-flow'; btnClass = 'proto-btn-flow'; }
@@ -36,7 +50,7 @@ export const renderProtocolStart = (protocol) => {
     const displayTime = protocol.targetDuration || Math.round(protocol.totalDuration / 60);
 
     const iconMap = {
-        'sos': '💊', 'booster': '🔥', 'calm': '🌙', 'neuro': '⚡', 'reset': '🍃', 'flow': '🌊', 'ladder': '🧗'
+        'booster': '🔥', 'calm': '🌙', 'neuro': '⚡', 'reset': '🍃', 'flow': '🌊', 'ladder': '🧗'
     };
     const icon = iconMap[protocol.mode] || '🍃';
 
@@ -46,6 +60,9 @@ export const renderProtocolStart = (protocol) => {
             <h2 class="protocol-title">${protocol.title}</h2>
             <p class="protocol-desc">${protocol.description}</p>
         </div>
+
+        ${generatePainScaleHTML('protocol-pain', PAIN_QUESTION)}
+        <div id="protocol-no-training"></div>
 
         <div class="adjustment-panel">
             <div class="adjustment-header">
@@ -85,46 +102,27 @@ export const renderProtocolStart = (protocol) => {
     const slider = screen.querySelector('#time-slider');
     const display = screen.querySelector('#time-factor-display');
 
-    // --- LOGIKA SUWAKA (Z POPRAWKĄ REPS vs TIME) ---
-    slider.addEventListener('input', (e) => {
-        const timeFactor = parseFloat(e.target.value);
+    const startBtn = screen.querySelector('#proto-start-btn');
+    const noTraining = screen.querySelector('#protocol-no-training');
+
+    const updatePreview = () => {
+        const timeFactor = parseFloat(slider.value);
         display.textContent = `${Math.round(timeFactor * 100)}%`;
+        const preview = scaleProtocol(protocol, timeFactor);
+        renderList(preview);
+        totalTimeDisplay.textContent = Math.round(preview.totalDuration / 60);
+    };
 
-        const previewProtocol = JSON.parse(JSON.stringify(protocol));
+    slider.addEventListener('input', updatePreview);
 
-        previewProtocol.flatExercises.forEach((ex, i) => {
-            const originalEx = protocol.flatExercises[i]; // Bierzemy oryginał, żeby znać typ (reps/time)
-
-            if (ex.duration) {
-                // Skalujemy duration zawsze (bo to używane przez timer)
-                const newDuration = Math.round(originalEx.duration * timeFactor);
-                ex.duration = newDuration;
-
-                if (ex.isWork) {
-                    const valStr = String(originalEx.reps_or_time || "").toLowerCase();
-                    const isTimeBased = valStr.includes('s') || valStr.includes('min');
-
-                    if (isTimeBased) {
-                        // Jeśli to czasówka -> aktualizujemy tekst "XX s"
-                        ex.reps_or_time = `${newDuration} s`;
-                    } else {
-                        // Jeśli to powtórzenia -> skalujemy liczbę powtórzeń
-                        const baseReps = parseInt(valStr, 10) || 0;
-                        if (baseReps > 0) {
-                            const newReps = Math.max(1, Math.round(baseReps * timeFactor));
-                            ex.reps_or_time = `${newReps}`;
-                        }
-                    }
-                }
-            }
-        });
-
-        previewProtocol.totalDuration = Math.round(protocol.totalDuration * timeFactor);
-        renderList(previewProtocol);
-
-        if (totalTimeDisplay) {
-            totalTimeDisplay.textContent = Math.round(previewProtocol.totalDuration / 60);
-        }
+    screen.querySelector('.pain-scale').addEventListener('change', () => {
+        const pain = requirePainAnswer(screen, 'protocol-pain');
+        const isTooHigh = pain >= NO_TRAINING_PAIN;
+        noTraining.innerHTML = isTooHigh ? generateNoTrainingHTML() : '';
+        if (isTooHigh) bindNoTrainingPanel(noTraining);
+        startBtn.disabled = isTooHigh;
+        slider.max = maxTimeFactorForPain(pain);
+        updatePreview();
     });
 
     listContainer.addEventListener('click', (e) => {
@@ -137,7 +135,11 @@ export const renderProtocolStart = (protocol) => {
         if (exerciseToSwap) {
             const oldId = exerciseToSwap.id || exerciseToSwap.exerciseId;
             renderSwapModal(exerciseToSwap, (newExerciseDef, swapType) => {
+                const repsOrTime = workoutMixer.adaptVolume(exerciseToSwap, newExerciseDef);
                 Object.assign(exerciseToSwap, {
+                    reps_or_time: repsOrTime,
+                    maxDuration: newExerciseDef.maxDuration,
+                    maxReps: newExerciseDef.maxReps,
                     id: newExerciseDef.id,
                     exerciseId: newExerciseDef.id,
                     name: newExerciseDef.name,
@@ -158,10 +160,7 @@ export const renderProtocolStart = (protocol) => {
                     }
                 }
 
-                // Odśwież widok z zachowaniem aktualnego timeFactor
-                const timeFactor = parseFloat(slider.value) || 1.0;
-                // Wyzwalamy zdarzenie input, aby przeliczyć listę z nowym ćwiczeniem i aktualnym suwakiem
-                slider.dispatchEvent(new Event('input'));
+                updatePreview();
             });
         }
     });
@@ -172,38 +171,12 @@ export const renderProtocolStart = (protocol) => {
         renderMainScreen();
     });
 
-    // --- LOGIKA STARTU (Z POPRAWKĄ REPS vs TIME) ---
-    screen.querySelector('#proto-start-btn').addEventListener('click', () => {
+    startBtn.addEventListener('click', () => {
+        const baselinePain = requirePainAnswer(screen, 'protocol-pain');
+        if (baselinePain === null || baselinePain >= NO_TRAINING_PAIN) return;
         const timeFactor = parseFloat(slider.value) || 1.0;
-        const scaledProtocol = JSON.parse(JSON.stringify(protocol));
-
-        scaledProtocol.flatExercises.forEach((ex, i) => {
-            const originalEx = protocol.flatExercises[i];
-
-            if (ex.duration) {
-                const newDuration = Math.round(originalEx.duration * timeFactor);
-                ex.duration = newDuration;
-
-                if (ex.isWork) {
-                    const valStr = String(originalEx.reps_or_time || "").toLowerCase();
-                    const isTimeBased = valStr.includes('s') || valStr.includes('min');
-
-                    if (isTimeBased) {
-                        ex.reps_or_time = `${newDuration} s`;
-                    } else {
-                        const baseReps = parseInt(valStr, 10) || 0;
-                        if (baseReps > 0) {
-                            const newReps = Math.max(1, Math.round(baseReps * timeFactor));
-                            ex.reps_or_time = `${newReps}`;
-                        }
-                    }
-                }
-            }
-        });
-
-        scaledProtocol.totalDuration = Math.round(protocol.totalDuration * timeFactor);
-        state.todaysDynamicPlan = scaledProtocol;
-        state.sessionParams = { initialPainLevel: 0, timeFactor: timeFactor };
+        state.todaysDynamicPlan = scaleProtocol(protocol, timeFactor);
+        mergeSessionParams({ initialPainLevel: baselinePain, baselinePain, timeFactor });
         startModifiedTraining();
     });
 
@@ -212,7 +185,6 @@ export const renderProtocolStart = (protocol) => {
         if (btn) {
             e.stopPropagation();
             const exId = btn.dataset.exerciseId;
-            const exName = state.exerciseLibrary[exId]?.name || "Podgląd";
             const originalContent = btn.innerHTML;
             btn.innerHTML = `<span style="font-size:0.75rem">⏳</span>`;
             btn.style.opacity = "0.7";
@@ -232,7 +204,9 @@ export const renderProtocolStart = (protocol) => {
 };
 
 // --- RENDEROWANIE STANDARDOWEJ SESJI (BEZ SUWAKA) ---
-export const renderPreTrainingScreen = (dayId, initialPainLevel = 0, useDynamicPlan = false) => {
+// wellness: samopoczucie (0/3/5/7), pain: ból 0–10 lub null, gdy jeszcze nie podano.
+export const renderPreTrainingScreen = async (dayId, initialWellness = 3, useDynamicPlan = false, initialPain = null) => {
+    if (await redirectIfTrainingOnHold()) return;
     state.currentTrainingDayId = dayId;
     state.currentTrainingDate = getISODate(new Date());
 
@@ -258,9 +232,10 @@ export const renderPreTrainingScreen = (dayId, initialPainLevel = 0, useDynamicP
 
     const basePlanData = getHydratedDay(rawDayData);
 
-    // Utrzymujemy lokalny stan poziomu bólu
-    let currentPainLevel = initialPainLevel;
-    let currentAdjustedPlan = assistant.adjustTrainingVolume(basePlanData, currentPainLevel, 1.0);
+    let currentWellness = initialWellness;
+    let currentPain = initialPain;
+    const getEffectiveLevel = () => Math.max(currentWellness, currentPain ?? 0);
+    let currentAdjustedPlan = assistant.adjustTrainingVolume(basePlanData, getEffectiveLevel(), 1.0);
 
     const screen = screens.preTraining;
 
@@ -276,16 +251,7 @@ export const renderPreTrainingScreen = (dayId, initialPainLevel = 0, useDynamicP
         if (systemLoad > 60) { loadColor = '#fb923c'; loadLabel = 'Wymagający'; }
         if (systemLoad > 85) { loadColor = '#ef4444'; loadLabel = 'Maksymalny'; }
 
-        const equipmentSet = new Set();
-        [...(currentAdjustedPlan.warmup || []), ...(currentAdjustedPlan.main || []), ...(currentAdjustedPlan.cooldown || [])].forEach(ex => {
-            if (Array.isArray(ex.equipment)) ex.equipment.forEach(item => equipmentSet.add(item.trim().toLowerCase()));
-            else if (ex.equipment) ex.equipment.split(',').forEach(item => equipmentSet.add(item.trim().toLowerCase()));
-        });
-        const ignoreList = ['brak', 'none', 'brak sprzętu', 'masa własna', 'bodyweight', ''];
-        const filteredEquipment = [...equipmentSet].filter(item => !ignoreList.includes(item));
-        const equipmentText = filteredEquipment.length > 0
-            ? filteredEquipment.map(item => item.charAt(0).toUpperCase() + item.slice(1)).join(', ')
-            : 'Bodyweight';
+        const equipmentText = formatEquipmentList([...(currentAdjustedPlan.warmup || []), ...(currentAdjustedPlan.main || []), ...(currentAdjustedPlan.cooldown || [])]);
 
         const clinicalTagsHTML = clinicalTags.map(tag =>
             `<span class="meta-badge" style="
@@ -340,18 +306,17 @@ export const renderPreTrainingScreen = (dayId, initialPainLevel = 0, useDynamicP
             <div class="sheet-wellness" style="margin-top:1rem; background:#f8f9fa; padding:10px; border-radius:12px;">
                 <div class="sheet-wellness-label" style="font-size:0.75rem; font-weight:700; color:#666; margin-bottom:8px; text-transform:uppercase;">Jak się czujesz?</div>
                 <div class="pain-selector">
-                    <div class="pain-option ${currentPainLevel === 0 ? 'selected' : ''}" data-level="0">🚀 <span>Świetnie</span></div>
-                    <div class="pain-option ${currentPainLevel === 3 ? 'selected' : ''}" data-level="3">🙂 <span>Dobrze</span></div>
-                    <div class="pain-option ${currentPainLevel === 5 ? 'selected' : ''}" data-level="5">😐 <span>Średnio</span></div>
-                    <div class="pain-option ${currentPainLevel === 7 ? 'selected' : ''}" data-level="7">🤕 <span>Boli</span></div>
-                    <div class="pain-option ${currentPainLevel === 9 ? 'selected' : ''}" data-level="9">🛑 <span>Źle</span></div>
+                    ${WELLNESS_OPTIONS.map(({ level, icon, label }) => `<div class="pain-option ${currentWellness === level ? 'selected' : ''}" data-level="${level}">${icon} <span>${label}</span></div>`).join('')}
                 </div>
             </div>
+            ${generatePainScaleHTML('session-pain', PAIN_QUESTION, currentPain)}
+            ${currentPain >= NO_TRAINING_PAIN ? generateNoTrainingHTML() : ''}
         </div>
         `;
     };
 
     screen.innerHTML = `
+        <div id="next-day-container"></div>
         <div id="pre-training-header-container"></div>
         <div id="pre-training-list"></div>
 
@@ -365,7 +330,6 @@ export const renderPreTrainingScreen = (dayId, initialPainLevel = 0, useDynamicP
     const listContainer = screen.querySelector('#pre-training-list');
     const startBtn = screen.querySelector('#start-modified-training-btn');
 
-    // Funkcja Renderująca Listę
     const renderList = (planToRender) => {
         listContainer.innerHTML = '';
         const sections = [
@@ -390,13 +354,16 @@ export const renderPreTrainingScreen = (dayId, initialPainLevel = 0, useDynamicP
 
                 if (isUnilateral) {
                     let startSide = unilateralGlobalIndex % 2 === 0 ? 'Lewa' : 'Prawa';
-                    let secondSide = unilateralGlobalIndex % 2 === 0 ? 'Prawa' : 'Lewa';
+                    let secondSide = startSide === 'Lewa' ? 'Prawa' : 'Lewa'; // Dodano drugą stronę
                     unilateralGlobalIndex++;
 
                     const cleanReps = ex.reps_or_time.replace(/\/str\.?|\s*stron.*/gi, '').trim();
                     const setsPerSide = Math.ceil(parseInt(ex.sets.split('-').pop()) / 2);
 
+                    // Generujemy kartę dla pierwszej strony
                     listContainer.innerHTML += generatePreTrainingCardHTML({ ...ex, name: `${ex.name} (${startSide})`, reps_or_time: cleanReps, sets: setsPerSide.toString() }, currentDataIndex);
+                    
+                    // Generujemy kartę dla drugiej strony (używając tego samego currentDataIndex, aby swap działał na ten sam obiekt bazowy)
                     listContainer.innerHTML += generatePreTrainingCardHTML({ ...ex, name: `${ex.name} (${secondSide})`, reps_or_time: cleanReps, sets: setsPerSide.toString() }, currentDataIndex);
                 } else {
                     listContainer.innerHTML += generatePreTrainingCardHTML(ex, currentDataIndex);
@@ -405,48 +372,25 @@ export const renderPreTrainingScreen = (dayId, initialPainLevel = 0, useDynamicP
         });
     };
 
-    // Funkcja odświeżająca Header, Listę i Przycisk Start
     const updateScreen = () => {
-        // Obliczanie planu na podstawie bólu (asystent)
-        currentAdjustedPlan = assistant.adjustTrainingVolume(basePlanData, currentPainLevel, 1.0);
+        currentAdjustedPlan = assistant.adjustTrainingVolume(basePlanData, getEffectiveLevel(), 1.0);
         currentAdjustedPlan = getHydratedDay(currentAdjustedPlan);
 
         headerContainer.innerHTML = renderHeader();
 
-        if (currentPainLevel >= 7) {
-            startBtn.style.backgroundColor = "var(--danger-color)";
-            startBtn.style.boxShadow = "0 8px 20px rgba(231, 111, 81, 0.4)";
-            startBtn.innerHTML = `🚑 Start (Tryb Ostrożny)`;
-        } else {
-            startBtn.style.backgroundColor = "";
-            startBtn.style.boxShadow = "";
-            startBtn.textContent = "Start Treningu";
-        }
+        bindNoTrainingPanel(headerContainer);
+        startBtn.disabled = currentPain >= NO_TRAINING_PAIN;
+        startBtn.textContent = getEffectiveLevel() >= 6 ? 'Start (lżejszy trening)' : 'Start Treningu';
 
-        const painOptions = headerContainer.querySelectorAll('.pain-option');
-        painOptions.forEach(opt => {
+        headerContainer.querySelectorAll('.pain-option').forEach(opt => {
             opt.addEventListener('click', () => {
-                const newLevel = parseInt(opt.dataset.level, 10);
-
-                if (newLevel === 9) {
-                    if (confirm("Twój poziom bólu jest bardzo wysoki. Czy chcesz uruchomić bezpieczny Protokół SOS?")) {
-                        const wiz = state.settings.wizardData || {};
-                        const focusZone = (wiz.pain_locations && wiz.pain_locations.length > 0) ? wiz.pain_locations[0] : 'lumbar_general';
-
-                        const protocol = generateBioProtocol({
-                            mode: 'sos',
-                            focusZone: focusZone,
-                            durationMin: 10,
-                            userContext: wiz
-                        });
-                        renderProtocolStart(protocol);
-                        return;
-                    }
-                }
-
-                currentPainLevel = newLevel;
+                currentWellness = parseInt(opt.dataset.level, 10);
                 updateScreen();
             });
+        });
+        headerContainer.querySelector('.pain-scale').addEventListener('change', () => {
+            currentPain = readPainScale(headerContainer, 'session-pain');
+            updateScreen();
         });
 
         const resetBtn = headerContainer.querySelector('#reset-workout-btn');
@@ -458,7 +402,7 @@ export const renderPreTrainingScreen = (dayId, initialPainLevel = 0, useDynamicP
                         clearPlanFromStorage();
                         state.todaysDynamicPlan = null;
                     }
-                    renderPreTrainingScreen(dayId, initialPainLevel, useDynamicPlan);
+                    renderPreTrainingScreen(dayId, currentWellness, useDynamicPlan, currentPain);
                 }
             });
         }
@@ -467,6 +411,15 @@ export const renderPreTrainingScreen = (dayId, initialPainLevel = 0, useDynamicP
     };
 
     updateScreen();
+
+    const unansweredSession = getSessionAwaitingNextDayAnswer();
+    if (unansweredSession) {
+        const nextDayCard = createNextDayCard(unansweredSession, async () => {
+            const { renderMainScreen } = await import('./dashboard.js');
+            await renderMainScreen(false);
+        });
+        screen.querySelector('#next-day-container').appendChild(nextDayCard);
+    }
 
     listContainer.addEventListener('click', (e) => {
         const btn = e.target.closest('.swap-btn');
@@ -510,7 +463,7 @@ export const renderPreTrainingScreen = (dayId, initialPainLevel = 0, useDynamicP
                 }
 
                 savePlanToStorage(planToModify);
-                renderPreTrainingScreen(dayId, currentPainLevel, true);
+                renderPreTrainingScreen(dayId, currentWellness, true, currentPain);
 
                 if (swapType === 'blacklist') {
                     if (confirm(`Dodać "${foundExercise.name}" do czarnej listy?`)) {
@@ -526,7 +479,6 @@ export const renderPreTrainingScreen = (dayId, initialPainLevel = 0, useDynamicP
         if (btn) {
             e.stopPropagation();
             const exId = btn.dataset.exerciseId;
-            const exName = state.exerciseLibrary[exId]?.name || "Podgląd";
             const originalContent = btn.innerHTML;
             btn.innerHTML = `<span style="font-size:0.75rem">⏳</span>`;
             try {
@@ -543,22 +495,18 @@ export const renderPreTrainingScreen = (dayId, initialPainLevel = 0, useDynamicP
     });
 
     startBtn.addEventListener('click', () => {
+        const baselinePain = requirePainAnswer(headerContainer, 'session-pain');
+        if (baselinePain === null || baselinePain >= NO_TRAINING_PAIN) return;
+
         if (!isCurrentDynamicDay && useDynamicPlan) {
             if (confirm("To jest trening z przyszłości. Czy chcesz ustawić go jako dzisiejszy plan i rozpocząć?")) {
-                // FIX: Tutaj też upewniamy się, że zapisujemy ZMODYFIKOWANY plan
                 state.todaysDynamicPlan = currentAdjustedPlan;
                 savePlanToStorage(currentAdjustedPlan);
             } else return;
         }
 
-        // === FIX START ===
-        // Aktualizujemy globalny plan dzisiejszy o wersję przetworzoną przez Asystenta (zmienione serie/powtórzenia)
-        // Dzięki temu startModifiedTraining() pobierze już poprawione wartości.
         state.todaysDynamicPlan = currentAdjustedPlan;
-        // === FIX END ===
-
-        state.sessionParams.initialPainLevel = currentPainLevel;
-        state.sessionParams.timeFactor = 1.0;
+        mergeSessionParams({ initialPainLevel: getEffectiveLevel(), baselinePain, timeFactor: 1.0 });
 
         startModifiedTraining();
     });
@@ -567,8 +515,7 @@ export const renderPreTrainingScreen = (dayId, initialPainLevel = 0, useDynamicP
 };
 
 export const renderTrainingScreen = () => {
-    // --- NOWOŚĆ: Zaktualizowany HTML z licznikiem czasu ---
-    // --- AMPS (Phase 1): Added focus-rating-container ---
+    // --- USUNIĘTO div#focus-rating-container Z HTML ---
     screens.training.innerHTML = `
     <div class="focus-view">
         <div id="focus-progress-bar" class="focus-progress-container"></div>
@@ -577,9 +524,6 @@ export const renderTrainingScreen = () => {
             <div id="focus-total-time" class="session-elapsed-time">00:00</div>
         </div>
         <div class="focus-timer-container"><p id="focus-timer-display"></p></div>
-        
-        <!-- AMPS: QUICK RATING CONTAINER (Hidden by default) -->
-        <div id="focus-rating-container" class="focus-rating-container hidden"></div>
 
         <div class="focus-exercise-info" style="margin-bottom: 0.5rem;">
             <div class="exercise-title-container">
@@ -603,6 +547,7 @@ export const renderTrainingScreen = () => {
                 <button id="skip-btn" class="control-icon-btn" aria-label="Pomiń ćwiczenie"><svg aria-hidden="true"><use href="#icon-skip"/></svg></button>
             </div>
         </div>
+        <button type="button" id="pain-stop-btn" class="pain-stop-btn hidden">Przerywam z powodu bólu</button>
         <div class="focus-next-up"><p><strong>Następne:</strong> <span id="next-exercise-name"></span></p></div>
     </div>`;
 

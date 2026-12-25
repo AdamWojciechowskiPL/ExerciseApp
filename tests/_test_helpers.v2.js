@@ -63,10 +63,10 @@ function makeExercise(overrides = {}) {
     is_foot_loading: overrides.is_foot_loading ?? false,
     conditioning_style: overrides.conditioning_style ?? 'none',
     recommended_interval_sec: overrides.recommended_interval_sec ?? null,
-    // US-11 columns (may be NULL)
+    // Puste spine_motion_profile i overhead_required znaczą „nie wiadomo” i uruchamiają blokady.
     knee_flexion_max_deg: overrides.knee_flexion_max_deg ?? null,
-    spine_motion_profile: overrides.spine_motion_profile ?? null,
-    overhead_required: overrides.overhead_required ?? null,
+    spine_motion_profile: overrides.spine_motion_profile ?? 'neutral',
+    overhead_required: overrides.overhead_required ?? false,
     default_tempo: overrides.default_tempo ?? '3-1-1: Kontroluj ruch.',
     equipment: overrides.equipment ?? ['none'],
     attributes: overrides.attributes ?? undefined,

@@ -43,6 +43,8 @@ const { buildRollingPlan } = require('./generate-plan/plan-builder.js');
 const { validateAndCorrectPlan } = require('./generate-plan/plan-validator.js');
 const { mergeSafetyBlocks } = require('../../shared/clinical-core/triage.js');
 
+const PLAN_DAYS = 7;
+const NO_SAFE_EXERCISES_MESSAGE = 'Przy tych odpowiedziach nie mamy wystarczająco wielu bezpiecznych ćwiczeń. Umów wizytę u fizjoterapeuty albo lekarza. Jeżeli ból się zmieni, wypełnij ankietę ponownie.';
 const UPSERT_SETTINGS = 'INSERT INTO user_settings (user_id, settings) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET settings = EXCLUDED.settings';
 
 const jsonResponse = (statusCode, body) => ({ statusCode, body: JSON.stringify(body) });
@@ -80,14 +82,36 @@ async function persistSafetyBlock(userId, safetyBlock) {
 }
 
 // Konta sprzed nowych pytań mogą odświeżać plan; nowe konto musi na nie odpowiedzieć.
-// Zgoda lekarza zapisana przed pojawieniem się objawów nie znosi blokady.
-function isClearedAfterBlock(userData, safetyBlock) {
-    return userData.clinician_clearance === true
-        && Date.parse(userData.clinician_clearance_at) > Date.parse(safetyBlock.created_at);
+// Zgoda lekarza dotyczy konkretnej blokady, wskazanej jej datą. Nowy objaw zmienia datę, więc stara zgoda go nie obejmuje.
+function isBlockCleared(userData, safetyBlock) {
+    return userData.clinician_clearance === true && userData.cleared_block_created_at === safetyBlock.created_at;
+}
+
+// Między odczytem a zapisem na koncie mogła pojawić się nowa blokada albo zmiana ustawień.
+async function savePlan(client, userId, { plan, userData, phaseState, isLegacyScreening }) {
+    try {
+        await client.query('BEGIN');
+        const res = await client.query('SELECT settings FROM user_settings WHERE user_id = $1 FOR UPDATE', [userId]);
+        const settings = res.rows[0]?.settings || {};
+        const problem = findScreeningProblem(settings, userData, isLegacyScreening);
+        if (problem) {
+            await client.query('ROLLBACK');
+            return problem;
+        }
+        Object.assign(settings, {
+            dynamicPlanData: plan, planMode: 'dynamic', onboardingCompleted: true, wizardData: userData, phase_manager: phaseState, safety_block: null
+        });
+        await client.query(UPSERT_SETTINGS, [userId, JSON.stringify(settings)]);
+        await client.query('COMMIT');
+        return null;
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    }
 }
 
 function findScreeningProblem(settings, userData, isLegacyScreening) {
-    if (settings.safety_block && (isLegacyScreening || !isClearedAfterBlock(userData, settings.safety_block))) {
+    if (settings.safety_block && (isLegacyScreening || !isBlockCleared(userData, settings.safety_block))) {
         return { error: 'SAFETY_BLOCK_ACTIVE', status: 'ineligible_for_plan', safety_block: settings.safety_block };
     }
     const hasLegacyProfile = Boolean(settings.wizardData) && !settings.wizardData.screening_version;
@@ -159,7 +183,12 @@ exports.handler = async (event) => {
 
         let sessionsCompleted = phaseState.current_phase_stats?.sessions_completed || 0;
         let targetSessions = phaseState.current_phase_stats?.target_sessions || 12;
-        if (resolved.isOverride) { sessionsCompleted = phaseState.override?.stats?.sessions_completed || 0; targetSessions = pickTargetSessions(resolved.activePhaseId, userData); }
+        if (resolved.isOverride) {
+            sessionsCompleted = phaseState.override?.stats?.sessions_completed || 0;
+            targetSessions = pickTargetSessions(resolved.activePhaseId, userData);
+            // Lżejszy tryb kończy poprawa, a nie licznik; plan musi obejmować cały tydzień.
+            targetSessions = Math.max(targetSessions, sessionsCompleted + PLAN_DAYS);
+        }
 
         const phaseContext = {
             phaseId: resolved.activePhaseId, isOverride: resolved.isOverride,
@@ -178,7 +207,7 @@ exports.handler = async (event) => {
         const candidates = isDebugMode ? filterResult.candidates : filterResult;
         if (isDebugMode) logDebugRanking(filterResult, { userData, ctx, cWeights, preferencesMap, phaseContext, fatigueProfile });
 
-        if (candidates.length < 5) return jsonResponse(400, { error: 'NO_SAFE_EXERCISES' });
+        if (candidates.length < 5) return jsonResponse(400, { error: 'NO_SAFE_EXERCISES', message: NO_SAFE_EXERCISES_MESSAGE });
 
         const plan = buildRollingPlan(
             candidates, cWeights, userData, ctx, userId, historyMap, preferencesMap,
@@ -187,14 +216,8 @@ exports.handler = async (event) => {
         );
         validateAndCorrectPlan(plan, phaseContext);
 
-        settings.dynamicPlanData = plan;
-        settings.planMode = 'dynamic';
-        settings.onboardingCompleted = true;
-        settings.wizardData = userData;
-        settings.phase_manager = phaseState;
-        settings.safety_block = null;
-
-        await client.query(UPSERT_SETTINGS, [userId, JSON.stringify(settings)]);
+        const newProblem = await savePlan(client, userId, { plan, userData, phaseState, isLegacyScreening });
+        if (newProblem) return jsonResponse(422, newProblem);
 
         return { statusCode: 200, body: JSON.stringify({ plan, phaseContext, phaseManager: phaseState }) };
     } catch (e) {

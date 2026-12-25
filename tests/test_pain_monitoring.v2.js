@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { db, resetDb, call, fn, wizard, byId, EXERCISES } = require('./_clinical_harness.js');
+const { db, resetDb, call, fn, wizard, planExercises, byId, EXERCISES } = require('./_clinical_harness.js');
 
 const { analyzePainResponse, evaluateSessionPain } = fn('_pain-monitoring.js');
 const { applyMicroLoading, inferMissingSessionData } = fn('_amps-engine.js');
@@ -25,10 +25,17 @@ test('session status: no next-day answer is unknown, not green', () => {
     assert.equal(evaluateSessionPain(feedback(2, { neuro_red_flags: true })).status, 'red');
 });
 
-test('green streak counts only consecutive newest sessions', () => {
+test('green streak skips unanswered sessions and ends on the first painful one', () => {
     const green = { feedback: feedback(1, {}) };
     assert.equal(analyzePainResponse([green, green, green]).greenStreak, 3);
-    assert.equal(analyzePainResponse([{ feedback: feedback(1) }, green, green]).greenStreak, 0);
+    const unanswered = { feedback: feedback(1) };
+    const painful = { feedback: feedback(6) };
+    assert.equal(analyzePainResponse([green, unanswered, green, unanswered, green]).greenStreak, 3, 'two sessions a day, one answer');
+    assert.equal(analyzePainResponse([green, painful, green]).greenStreak, 1);
+    assert.equal(analyzePainResponse([unanswered, green]).painStatus, 'unknown', 'an old green answer is not repeated');
+    assert.equal(analyzePainResponse([unanswered, painful, green]).painStatus, 'amber', 'a warning lasts until a green answer');
+    assert.equal(analyzePainResponse([unanswered, { feedback: feedback(8) }]).painStatus, 'red');
+    assert.equal(analyzePainResponse([green, painful]).painStatus, 'green');
     const worse = { feedback: feedback(1, { response: 'worse', delta_vs_baseline: 2 }) };
     assert.equal(analyzePainResponse([worse, worse, green]).directionalNegative24hCount, 2);
 });
@@ -151,5 +158,41 @@ test('phase advances on green status, not on the number of sessions alone', () =
         const { newState, transition } = advance(target, { painStatus, greenStreak: 0 });
         assert.equal(transition, null, painStatus);
         assert.ok(newState.current_phase_stats.target_sessions > target, 'phase is extended, so a plan can still be built');
+    }
+});
+
+test('lighter mode after pain never leaves the user with an empty week', async () => {
+    resetDb({ settings: { wizardData: wizard() }, sessions: [session(1, feedback(6))] });
+    await call('generate-plan', wizard());
+    assert.equal(db.settings.phase_manager.override.mode, 'deload');
+    db.settings.phase_manager.override.stats.sessions_completed = 9;
+    const { body } = await call('generate-plan', wizard());
+    assert.equal(body.plan.days.filter((day) => day.type === 'workout').length, 7);
+});
+
+test('pain reported during a fatigue deload keeps it until a green answer', () => {
+    const ctx = { fatigueScore: 10, fatigueThresholdEnter: 80, fatigueThresholdExit: 60, monotony7d: 1, strain7d: 0 };
+    let state = phaseManager.initializePhaseState('strength', wizard());
+    state = phaseManager.applySuggestedUpdate(state, { mode: 'deload', reason: 'high_fatigue_load' });
+    const resolved = phaseManager.resolveActivePhase(state, { ...ctx, painStatus: 'amber' });
+    assert.equal(resolved.suggestedUpdate.reason, 'pain_warning_amber');
+    state = phaseManager.applySuggestedUpdate(state, resolved.suggestedUpdate);
+    state.override.stats.sessions_completed = 2;
+    assert.equal(phaseManager.resolveActivePhase(state, { ...ctx, painStatus: 'unknown' }).activePhaseId, 'deload');
+    assert.equal(phaseManager.resolveActivePhase(state, { ...ctx, painStatus: 'green' }).isOverride, false);
+});
+
+test('knee range is limited only where the position allows it', async () => {
+    const knee = wizard({ pain_locations: ['knee'], pain_intensity: 2, equipment_available: ['Exercise mat', 'Chair', 'Bench', 'Step', 'Wall'] });
+    const limited = [];
+    for (let i = 0; i < 8; i++) {
+        resetDb();
+        const { body } = await call('generate-plan', knee);
+        limited.push(...planExercises(body.plan).filter((ex) => ex.romConstraint));
+    }
+    assert.ok(limited.length > 0);
+    for (const ex of limited) {
+        assert.ok(!['quadruped', 'kneeling', 'half_kneeling', 'sitting'].includes(byId[ex.id].position), ex.id);
+        assert.match(ex.romConstraint.instruction, /^Kolano: /);
     }
 });

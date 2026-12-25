@@ -16,6 +16,7 @@ function resetDb({ settings, sessions = [], overrides = [] } = {}) {
     db.sessions = sessions;
     db.overrides = overrides;
     db.writes = [];
+    db.beforeWrite = null; // zdarzenie z innego urządzenia tuż przed transakcją
 }
 
 const newestFirst = () => [...db.sessions].sort((a, b) => new Date(b.completed_at) - new Date(a.completed_at));
@@ -24,6 +25,7 @@ const client = {
     release() {},
     async query(sql, params = []) {
         const q = String(sql).replace(/\s+/g, ' ').trim();
+        if (q === 'BEGIN' && db.beforeWrite) { db.beforeWrite(); db.beforeWrite = null; }
         if (/^(INSERT|UPDATE|DELETE)/.test(q)) db.writes.push({ q, params });
 
         if (q.startsWith('INSERT INTO user_settings') || q.startsWith('UPDATE user_settings')) {

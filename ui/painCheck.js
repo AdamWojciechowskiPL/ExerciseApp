@@ -5,7 +5,7 @@ import { state } from '../state.js';
 import dataStore from '../dataStore.js';
 import { getISODate } from '../utils.js';
 import { applyServerSafetyBlock, raiseSafetyBlock } from '../safetyGate.js';
-import { shouldRefreshPlanForPain } from '../clinicalContext.js';
+import { PENDING_PLAN_REFRESH_KEY, shouldRefreshPlanForPain } from '../clinicalContext.js';
 import { showLoader, hideLoader } from './core.js';
 
 const { ACUTE_CHECK_FLAGS, CODES } = globalThis.__ClinicalTriage;
@@ -79,6 +79,8 @@ export async function refreshPlan() {
         clearPlanFromStorage();
     } catch (error) {
         console.error('[PainCheck] Plan nie został odświeżony:', error);
+        localStorage.setItem(PENDING_PLAN_REFRESH_KEY, '1');
+        if (!error.body?.safety_block) alert(error.body?.message || 'Nie udało się zmienić planu po zgłoszonym bólu. Dotychczasowy plan może być za trudny. Spróbujemy ponownie przy następnym otwarciu aplikacji.');
     } finally {
         hideLoader();
     }

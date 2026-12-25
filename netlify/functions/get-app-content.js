@@ -2,7 +2,7 @@ const { Pool } = require('@neondatabase/serverless');
 const { getUserIdFromEvent } = require('./_auth-helper.js');
 const { buildUserContext, checkExerciseAvailability } = require('./_clinical-rule-engine.js');
 const { calculateTiming } = require('./_pacing-engine.js'); // IMPORT NOWEGO SILNIKA (Task B3)
-const { analyzePainResponse } = require('./_pain-monitoring.js');
+const { analyzePainResponse, PAIN_HISTORY_SESSIONS } = require('./_pain-monitoring.js');
 
 const normalizeEquipment = (rawEquipment) => {
   if (!rawEquipment) return [];
@@ -70,7 +70,7 @@ exports.handler = async (event) => {
         client.query('SELECT original_exercise_id, replacement_exercise_id FROM user_plan_overrides WHERE user_id = $1', [userId]),
         client.query('SELECT exercise_id, preferred_replacement_id FROM user_exercise_blacklist WHERE user_id = $1', [userId]),
         client.query('SELECT settings FROM user_settings WHERE user_id = $1', [userId]),
-        client.query(`SELECT completed_at, session_data->'feedback' as feedback FROM training_sessions WHERE user_id = $1 ORDER BY completed_at DESC LIMIT 3`, [userId])
+        client.query(`SELECT completed_at, session_data->'feedback' as feedback FROM training_sessions WHERE user_id = $1 ORDER BY completed_at DESC LIMIT ${PAIN_HISTORY_SESSIONS}`, [userId])
       ]);
 
       overridesResult.rows.forEach(row => {

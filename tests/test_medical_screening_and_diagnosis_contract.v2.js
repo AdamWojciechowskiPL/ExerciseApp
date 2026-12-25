@@ -249,9 +249,12 @@ test('frontend diagnosis step renders only approved diagnoses, independent from 
   assert.doesNotMatch(wizardSource, /diagnosisTriggerMap/, 'pain-location diagnosis filtering should be removed');
   assert.match(
     wizardSource,
-    /MEDICAL_DIAGNOSIS_OPTIONS\.filter\(\(opt\) => APPROVED_DIAGNOSES\.has\(opt\.val\)\)/,
+    /MEDICAL_DIAGNOSIS_OPTIONS\.filter\(\(opt\) => APPROVED_DIAGNOSES\.has\(opt\.val\) \|\| savedDiagnoses\.has\(opt\.val\)\)/,
     'diagnoses without approved rules stay hidden'
   );
+  // Zapisane wcześniej urazy więzadeł zostają, bo mają reguły chroniące kolano. Pozostałe ukryte zamieniamy na „inne”.
+  assert.match(wizardSource, /KEPT_WHEN_SAVED = new Set\(\['acl_rehab', 'mcl_rehab', 'lcl_rehab'\]\)/);
+  assert.match(wizardSource, /savedDiagnoses = new Set\(normalizeSavedDiagnoses\(/, 'raw saved values never reach the list');
 });
 
 

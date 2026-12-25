@@ -33,7 +33,7 @@ Odpowiedź z następnego dnia trafia do `patch-session-feedback` (`session_id`, 
 
 * `shared/clinical-core/index.js`: jedna funkcja `evaluateExerciseSafety` dla planu, protokołów, zamiany ćwiczenia i atlasu.
 * `shared/clinical-core/triage.js`: objawy alarmowe, ich pilność i treść zaleceń.
-* `settings.safety_block`: wstrzymuje plan i protokoły. Ustawia ją `generate-plan` albo `patch-session-feedback`; `save-settings` nie może jej usunąć. Znika po ponownej ankiecie bez objawów i, gdy to wymagane, z nową zgodą lekarza.
+* `settings.safety_block`: wstrzymuje plan i protokoły. Ustawia ją `generate-plan` albo `patch-session-feedback`; `save-settings` nie może jej usunąć, a nową przyjmuje tylko w polu `raise_safety_block`. Znika po ponownej ankiecie bez objawów i ze zgodą lekarza dla tej konkretnej blokady (`cleared_block_created_at`).
 * `screening_version: 2` w ankiecie oznacza komplet nowych pytań. Starsze konta działają na dotychczasowych odpowiedziach do ponownej ankiety.
 * Zmiany danych ćwiczeń: `db/`. Projekt reguł dla ukrytych rozpoznań: `docs/reguly-rozpoznan-projekt.md`.
 

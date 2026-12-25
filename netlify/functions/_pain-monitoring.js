@@ -7,6 +7,9 @@ const PAIN_CONFIG = {
     modifiers: { green: 1.0, unknown: 1.0, amber: 0.9, red: 0.75 }
 };
 
+// Dwie sesje dziennie z jedną odpowiedzią: do serii trzech zielonych potrzeba co najmniej sześciu sesji.
+const PAIN_HISTORY_SESSIONS = 10;
+
 const HARD_LOG_STATUS = 'stopped_pain';
 
 const isDirectionalWorsening = (after24h) => Boolean(after24h) && (
@@ -40,17 +43,22 @@ function evaluateSessionPain(feedback) {
 function analyzePainResponse(recentSessions) {
     const sessions = Array.isArray(recentSessions) ? recentSessions : [];
     const evaluated = sessions.map((session) => evaluateSessionPain(session?.feedback));
-    const latest = evaluated[0] || evaluateSessionPain(null);
+    // Sesja bez odpowiedzi niczego nie potwierdza: ostrzeżenie trwa do pierwszej zielonej odpowiedzi.
+    const newest = evaluated[0] || evaluateSessionPain(null);
+    const lastKnown = evaluated.find((session) => session.status !== 'unknown');
+    const latest = lastKnown && lastKnown.status !== 'green' ? lastKnown : newest;
 
-    const firstNotWorse = sessions.findIndex((session) => !isDirectionalWorsening(session?.feedback?.after24h));
-    const firstNotGreen = evaluated.findIndex((session) => session.status !== 'green');
+    const answered = sessions.filter((session) => session?.feedback?.after24h);
+    const firstNotWorse = answered.findIndex((session) => !isDirectionalWorsening(session.feedback.after24h));
+    const known = evaluated.filter((session) => session.status !== 'unknown');
+    const firstNotGreen = known.findIndex((session) => session.status !== 'green');
 
     return {
         painStatus: latest.status,
         painDuringMax: latest.duringMax,
         pain24hDelta: latest.delta,
-        directionalNegative24hCount: firstNotWorse === -1 ? sessions.length : firstNotWorse,
-        greenStreak: firstNotGreen === -1 ? evaluated.length : firstNotGreen,
+        directionalNegative24hCount: firstNotWorse === -1 ? answered.length : firstNotWorse,
+        greenStreak: firstNotGreen === -1 ? known.length : firstNotGreen,
         painModifier: PAIN_CONFIG.modifiers[latest.status],
         painReason: latest.reason
     };
@@ -60,4 +68,4 @@ const isExplicitlyHard = (log) => log?.status === HARD_LOG_STATUS
     || (log?.inferred !== true && (log?.rating === 'hard' || log?.difficultyDeviation === 'hard'));
 const isExplicitlyEasy = (log) => log?.status === 'completed' && log?.difficultyDeviation === 'easy';
 
-module.exports = { PAIN_CONFIG, HARD_LOG_STATUS, evaluateSessionPain, analyzePainResponse, isExplicitlyHard, isExplicitlyEasy };
+module.exports = { PAIN_CONFIG, PAIN_HISTORY_SESSIONS, HARD_LOG_STATUS, evaluateSessionPain, analyzePainResponse, isExplicitlyHard, isExplicitlyEasy };

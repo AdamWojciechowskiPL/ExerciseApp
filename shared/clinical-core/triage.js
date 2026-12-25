@@ -94,7 +94,10 @@ const ClinicalTriage = (() => {
     const mergeSafetyBlocks = (current, incoming) => {
         const flags = uniqueKnownCodes([...(current?.flags || []), ...(incoming?.flags || [])]);
         if (flags.length === 0) return null;
-        const createdAt = current?.created_at || incoming?.created_at;
+        // Nowy objaw odnawia datę: zgoda lekarza dotycząca wcześniejszych objawów przestaje pasować.
+        const currentFlags = uniqueKnownCodes(current?.flags);
+        const hasNewFlag = flags.some((flag) => !currentFlags.includes(flag));
+        const createdAt = (hasNewFlag && incoming?.created_at) || current?.created_at || incoming?.created_at;
         const parsed = createdAt ? new Date(createdAt) : new Date();
         return buildSafetyBlock(flags, Number.isNaN(parsed.getTime()) ? new Date() : parsed);
     };

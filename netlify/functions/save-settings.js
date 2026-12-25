@@ -3,9 +3,11 @@ const { pool, getUserIdFromEvent } = require('./_auth-helper.js');
 const { mergeSafetyBlocks } = require('../../shared/clinical-core/triage.js');
 
 // Klient zapisuje całe ustawienia, dlatego stan zarządzany przez serwer bierzemy z bazy.
-// Przeglądarka może blokadę tylko dołożyć lub rozszerzyć; zdejmuje ją wyłącznie generate-plan.
+// Nową blokadę przeglądarka zgłasza w osobnym polu raise_safety_block. Zwykły zapis ustawień jej nie zmienia,
+// więc drugie urządzenie z nieaktualną kopią nie przywróci zdjętej blokady. Zdejmuje ją wyłącznie generate-plan.
 function mergeServerOwnedState(stored, incoming) {
-  const merged = { ...incoming, safety_block: mergeSafetyBlocks(stored?.safety_block, incoming?.safety_block) };
+  const { raise_safety_block: raised, ...settings } = incoming;
+  const merged = { ...settings, safety_block: mergeSafetyBlocks(stored?.safety_block, raised) };
   if (stored?.phase_manager) merged.phase_manager = stored.phase_manager;
   return merged;
 }

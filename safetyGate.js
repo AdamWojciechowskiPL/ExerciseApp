@@ -35,7 +35,7 @@ export function applyServerSafetyBlock(block) {
 
 async function pushSafetyBlock(block) {
     try {
-        const result = await callAPI('save-settings', { method: 'PUT', body: { ...state.settings, safety_block: block } });
+        const result = await callAPI('save-settings', { method: 'PUT', body: { ...state.settings, raise_safety_block: block } });
         applyServerSafetyBlock(result?.safety_block || block);
     } catch (error) {
         console.error('[SafetyGate] Blokada zapisana na razie tylko na tym urządzeniu:', error.message);

@@ -73,10 +73,10 @@ test('active block is lifted only by clean answers together with a doctor assess
     assert.equal((await call('generate-plan', wizard())).body.error, 'SAFETY_BLOCK_ACTIVE');
     assert.deepEqual(db.settings.safety_block, block);
 
-    const staleConsent = wizard({ clinician_clearance: true, clinician_clearance_at: '2026-11-01T10:00:00.000Z' });
-    assert.equal((await call('generate-plan', staleConsent)).body.error, 'SAFETY_BLOCK_ACTIVE', 'consent older than the symptoms');
+    const staleConsent = wizard({ clinician_clearance: true, cleared_block_created_at: '2026-11-01T10:00:00.000Z' });
+    assert.equal((await call('generate-plan', staleConsent)).body.error, 'SAFETY_BLOCK_ACTIVE', 'consent for another block');
 
-    const cleared = await call('generate-plan', wizard({ clinician_clearance: true, clinician_clearance_at: '2026-12-02T10:00:00.000Z' }));
+    const cleared = await call('generate-plan', wizard({ clinician_clearance: true, cleared_block_created_at: block.created_at }));
     assert.equal(cleared.status, 200);
     assert.equal(cleared.settings.safety_block, null);
 
@@ -93,7 +93,7 @@ test('pregnancy, recent surgery and inactive cardiometabolic disease need a doct
     for (const overrides of cases) {
         resetDb();
         assert.equal((await call('generate-plan', wizard(overrides))).body.error, 'MEDICAL_CLEARANCE_REQUIRED');
-        const consent = { clinician_clearance: true, clinician_clearance_at: new Date(Date.now() + 1000).toISOString() };
+        const consent = { clinician_clearance: true, cleared_block_created_at: db.settings.safety_block.created_at };
         assert.equal((await call('generate-plan', wizard({ ...overrides, ...consent }))).status, 200);
     }
     resetDb();
@@ -110,9 +110,15 @@ test('save-settings cannot remove a block or phase progress, but can add a block
     assert.deepEqual(db.settings.phase_manager, phaseManager);
     assert.equal(db.settings.ttsVolume, 1);
 
-    await call('save-settings', { safety_block: { level: 'planned', flags: ['cauda_equina_symptoms'] } }, 'PUT');
+    await call('save-settings', { raise_safety_block: { level: 'planned', flags: ['cauda_equina_symptoms'], created_at: '2026-12-03T10:00:00.000Z' } }, 'PUT');
     assert.equal(db.settings.safety_block.level, 'immediate', 'level is computed from the flags, not taken from the client');
     assert.deepEqual(db.settings.safety_block.flags.sort(), ['cauda_equina_symptoms', 'infection_risk_significant']);
+    assert.equal(db.settings.safety_block.created_at, '2026-12-03T10:00:00.000Z', 'a consent for the earlier block no longer fits');
+    assert.equal(Object.hasOwn(db.settings, 'raise_safety_block'), false);
+
+    resetDb({ settings: { safety_block: null } });
+    await call('save-settings', { ttsVolume: 1, safety_block: block }, 'PUT');
+    assert.equal(db.settings.safety_block, null, 'a device with an old copy cannot bring back a lifted block');
 });
 
 test('generate-plan logs carry neither the user id nor health answers', async () => {
@@ -127,4 +133,22 @@ test('generate-plan logs carry neither the user id nor health answers', async ()
     } finally { Object.assign(console, original); }
     const plannerLines = lines.filter((line) => line.includes('[PlanGen]')).join('\n');
     assert.doesNotMatch(plannerLines, /test-user|cauda_equina|low_back/);
+});
+
+test('a block raised while the plan is being generated survives and withholds the new plan', async () => {
+    const block = { level: 'immediate', flags: ['progressive_neuro_deficit'], created_at: '2026-12-01T10:00:00.000Z' };
+    resetDb({ settings: { wizardData: wizard(), dynamicPlanData: OLD_PLAN } });
+    db.beforeWrite = () => { db.settings = { ...db.settings, safety_block: block }; };
+    const res = await call('generate-plan', wizard());
+    assert.equal(res.status, 422);
+    assert.deepEqual(res.body.safety_block, block);
+    assert.deepEqual(db.settings.safety_block, block);
+    assert.deepEqual(db.settings.dynamicPlanData, OLD_PLAN);
+});
+
+test('no safe exercises: the answer explains what to do', async () => {
+    resetDb();
+    const res = await call('generate-plan', wizard({ pain_locations: ['knee'], pain_intensity: 8, daily_impact: 8, exercise_experience: 'none' }));
+    assert.equal(res.body.error, 'NO_SAFE_EXERCISES');
+    assert.match(res.body.message, /fizjoterapeuty/);
 });

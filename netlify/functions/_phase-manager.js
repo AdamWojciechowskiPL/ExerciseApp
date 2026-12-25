@@ -138,7 +138,9 @@ function resolveActivePhase(state, safetyCtx) {
         overrideReason = 'monotony_strain_spike';
     }
 
-    if (newOverrideMode && state.override.mode !== newOverrideMode) {
+    // Ból zgłoszony w trakcie lżejszego tygodnia ze zmęczenia zaostrza warunek wyjścia.
+    const isNewPainReason = newOverrideMode && overrideReason.includes('pain') && !String(state.override.reason || '').includes('pain');
+    if (newOverrideMode && (state.override.mode !== newOverrideMode || isNewPainReason)) {
         return {
             activePhaseId: newOverrideMode,
             isOverride: true,

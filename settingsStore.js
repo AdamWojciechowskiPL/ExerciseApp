@@ -2,7 +2,8 @@ import { state, mergeSettings } from './state.js';
 import { getToken } from './auth.js';
 import { callAPI } from './apiClient.js';
 import { historyStore } from './historyStore.js';
-import { applyServerSafetyBlock, raiseSafetyBlock, syncSafetyBlock } from './safetyGate.js';
+import { PENDING_PLAN_REFRESH_KEY } from './clinicalContext.js';
+import { applyServerSafetyBlock, getActiveSafetyBlock, raiseSafetyBlock, syncSafetyBlock } from './safetyGate.js';
 
 export const settingsStore = {
     async loadAppContent() {
@@ -96,6 +97,7 @@ export const settingsStore = {
             restTimeFactor: state.settings.restTimeFactor || 1.0
         };
 
+        const blockAtStart = getActiveSafetyBlock()?.created_at;
         let result;
         try {
             result = await callAPI('generate-plan', { method: 'POST', body: payload });
@@ -105,7 +107,9 @@ export const settingsStore = {
         }
         if (!result || !result.plan) throw new Error('Pusta odpowiedź z generatora.');
 
-        applyServerSafetyBlock(null);
+        // Objaw zgłoszony w trakcie generowania zostaje; serwer jeszcze go nie znał.
+        if (getActiveSafetyBlock()?.created_at === blockAtStart) applyServerSafetyBlock(null);
+        localStorage.removeItem(PENDING_PLAN_REFRESH_KEY);
         state.settings.dynamicPlanData = result.plan;
         state.settings.phase_manager = result.phaseManager || state.settings.phase_manager;
         state.settings.planMode = 'dynamic';

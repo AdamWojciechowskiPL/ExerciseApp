@@ -36,8 +36,11 @@ const AFFINITY_SCORE_TO_MULTIPLIER_FACTOR = 0.005;
 const AFFINITY_MULTIPLIER_MIN = 0.80;
 const AFFINITY_MULTIPLIER_MAX = 1.20;
 
-// Propozycja do zatwierdzenia przez fizjoterapeutę (docs/reguly-rozpoznan-projekt.md).
+const FIXED_KNEE_ANGLE_POSITIONS = new Set(['quadruped', 'kneeling', 'half_kneeling', 'sitting']);
+const SEAT_NAMES = new Set(['chair', 'bench']);
+const toEquipmentList = (ex) => (Array.isArray(ex.equipment) ? ex.equipment : String(ex.equipment || '').split(',')).map((item) => String(item).trim().toLowerCase());
 const OVERRIDE_TITLE_SUFFIX = { [PHASE_IDS.REHAB]: '(tryb ochronny)', [PHASE_IDS.DELOAD]: '(lżejszy)' };
+// Propozycja do zatwierdzenia przez fizjoterapeutę (docs/reguly-rozpoznan-projekt.md).
 const SEVERE_PAIN_MAX_SESSION_MIN = 20;
 const REHAB_MAX_REPS = 12;
 const REHAB_REPS = 10;
@@ -935,11 +938,14 @@ function calculatePrescription(ex, section, userData, ctx, categoryWeights, fati
         // Logika dla kolana
         if (ex.kneeFlexionApplicability && phaseContext.romProfile.knee_flexion) {
             const limit = phaseContext.romProfile.knee_flexion.current_limit;
-            if (limit < 130) { // Jeśli limit jest mniejszy niż pełny zakres
+            // W klęku i siadzie kąt kolana wynika z pozycji, więc ograniczenie zakresu byłoby niewykonalne.
+            const isKneeAngleFixed = FIXED_KNEE_ANGLE_POSITIONS.has(ex.position);
+            if (limit < 130 && !isKneeAngleFixed) {
+                const usesSeat = ex.is_foot_loading && toEquipmentList(ex).some((item) => SEAT_NAMES.has(item));
                 romConstraint = {
                     joint: 'knee',
                     limitDegrees: limit,
-                    instruction: `Zakres do ${limit}°`
+                    instruction: `Kolano: zgięcie do ${limit}°${usesSeat ? ', podwyższ siedzisko' : ''}`
                 };
             }
         }

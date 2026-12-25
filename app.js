@@ -24,6 +24,7 @@ import { initializeCastApi, getIsCasting, sendShowIdle } from './cast.js';
 import { getSessionBackup, clearSessionBackup, calculateTimeGap, formatTimeGap } from './sessionRecovery.js';
 import { renderPainStopModal, renderSessionRecoveryModal } from './ui/modals.js';
 import { shouldSynchronizePlan } from './utils.js';
+import { PENDING_PLAN_REFRESH_KEY } from './clinicalContext.js';
 
 function checkUnsavedSummaryNavigation() {
     const summaryScreen = document.getElementById('summary-screen');
@@ -286,11 +287,13 @@ async function handleAuthenticatedPostInitialization(isReturningFromStrava) {
     const hasWizardData = wizardData && Object.keys(wizardData).length > 0;
 
     if (hasWizardData && !getActiveSafetyBlock()) {
-        const syncStatus = shouldSynchronizePlan(state.settings.dynamicPlanData);
+        const syncStatus = localStorage.getItem(PENDING_PLAN_REFRESH_KEY)
+            ? { needed: true, reason: PENDING_PLAN_REFRESH_KEY }
+            : shouldSynchronizePlan(state.settings.dynamicPlanData);
 
         if (syncStatus.needed) {
             console.log(`[App] Sync needed: ${syncStatus.reason}`);
-            if (syncStatus.reason === 'missing_today') {
+            if (['missing_today', PENDING_PLAN_REFRESH_KEY].includes(syncStatus.reason)) {
                 showLoader();
                 try {
                     await dataStore.generateDynamicPlan(wizardData);

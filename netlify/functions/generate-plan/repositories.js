@@ -1,6 +1,8 @@
 'use strict';
 
-const { HARD_LOG_STATUS } = require('../_pain-monitoring.js');
+const { HARD_LOG_STATUS, PAIN_HISTORY_SESSIONS } = require('../_pain-monitoring.js');
+
+const RPE_TREND_SESSIONS = 3;
 
 async function fetchPlanGenerationData(client, userId, userData, deps) {
     const {
@@ -17,7 +19,7 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
         client.query('SELECT exercise_id, affinity_score, difficulty_rating FROM user_exercise_preferences WHERE user_id = $1', [userId]),
         client.query(`SELECT session_data->'sessionLog' as logs, completed_at FROM training_sessions WHERE user_id = $1 AND completed_at > NOW() - INTERVAL '30 days'`, [userId]),
         client.query('SELECT exercise_id, avg_seconds_per_rep FROM user_exercise_stats WHERE user_id = $1', [userId]),
-        client.query(`SELECT completed_at, session_data->'feedback' as feedback FROM training_sessions WHERE user_id = $1 ORDER BY completed_at DESC LIMIT 3`, [userId]),
+        client.query(`SELECT completed_at, session_data->'feedback' as feedback FROM training_sessions WHERE user_id = $1 ORDER BY completed_at DESC LIMIT ${PAIN_HISTORY_SESSIONS}`, [userId]),
         client.query('SELECT original_exercise_id, replacement_exercise_id, adjustment_type FROM user_plan_overrides WHERE user_id = $1', [userId]),
         calculateFatigueProfile(client, userId),
         client.query('SELECT settings FROM user_settings WHERE user_id = $1', [userId])
@@ -25,7 +27,7 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
 
     const exercises = eR.rows.map(r => normalizeExerciseRow(r, userData.exercise_experience));
     const recentSessions = recentSessionsR.rows;
-    const rpeData = analyzeRpeTrend(recentSessions);
+    const rpeData = analyzeRpeTrend(recentSessions.slice(0, RPE_TREND_SESSIONS));
     const painData = analyzePainResponse(recentSessions);
     const ctx = safeBuildUserContext(userData, painData);
     bR.rows.forEach(r => ctx.blockedIds.add(r.exercise_id));

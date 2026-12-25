@@ -300,7 +300,7 @@ function renderPlanUpdateError(error) {
     containers.days.innerHTML = needsQuestionnaire
         ? `<div class="error-msg"><p>Nie możemy przygotować planu na podstawie zapisanych odpowiedzi. Wypełnij ankietę ponownie.</p>
             <button type="button" id="plan-error-wizard-btn" class="action-btn">Wypełnij ankietę</button></div>`
-        : '<div class="error-msg">Plan nie został zaktualizowany. Sprawdź połączenie i otwórz aplikację ponownie.</div>';
+        : `<div class="error-msg">${error.body?.message || 'Plan nie został zaktualizowany. Sprawdź połączenie i otwórz aplikację ponownie.'}</div>`;
     containers.days.querySelector('#plan-error-wizard-btn')?.addEventListener('click', () => initWizard(true));
 }
 

@@ -161,10 +161,10 @@ test('safety block works offline and reaches the account later', async () => {
         const sent = [];
         globalThis.fetch = async (url, options) => {
             sent.push(JSON.parse(options.body));
-            return { ok: true, status: 200, text: async () => JSON.stringify({ safety_block: sent.at(-1).safety_block }) };
+            return { ok: true, status: 200, text: async () => JSON.stringify({ safety_block: sent.at(-1).raise_safety_block }) };
         };
         await gate.syncSafetyBlock();
-        assert.equal(sent[0].safety_block.flags[0], 'cauda_equina_symptoms');
+        assert.equal(sent[0].raise_safety_block.flags[0], 'cauda_equina_symptoms');
 
         state.settings.safety_block = null; // zdjęta na innym urządzeniu
         await gate.syncSafetyBlock();
@@ -183,4 +183,24 @@ test('emergency block shows the 112 call and every reason', async () => {
         assert.ok(html.includes(label));
         assert.equal(html.includes('tel:112'), level !== 'planned', code);
     }
+});
+
+test('a symptom reported while the plan is being generated stays on the device', async () => {
+    const { settingsStore } = await load('settingsStore.js');
+    const gate = await load('safetyGate.js');
+    const state = await signIn();
+    const originalFetch = globalThis.fetch;
+    try {
+        globalThis.fetch = async (url) => {
+            if (String(url).includes('generate-plan')) state.settings.safety_block = { level: 'immediate', flags: ['progressive_neuro_deficit'], created_at: '2026-12-01T10:00:00.000Z' };
+            return { ok: true, status: 200, text: async () => JSON.stringify({ plan: { days: [] } }) };
+        };
+        await settingsStore.generateDynamicPlan({});
+        assert.equal(gate.getActiveSafetyBlock()?.level, 'immediate');
+
+        state.settings.safety_block = null;
+        globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ plan: { days: [] } }) });
+        await settingsStore.generateDynamicPlan({});
+        assert.equal(gate.getActiveSafetyBlock(), null);
+    } finally { globalThis.fetch = originalFetch; }
 });

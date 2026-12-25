@@ -122,7 +122,9 @@ function normalizeMedicalScreeningState(source = {}) {
 
 const normalizeSavedLocations = (locations = []) => [...new Set(locations.map((loc) => (loc === 'cervical' ? 'neck' : loc)))];
 
-const normalizeSavedDiagnoses = (diagnoses = []) => [...new Set(diagnoses.map((d) => (APPROVED_DIAGNOSES.has(d) ? d : 'other')))];
+// Rozpoznania ukryte dla nowych osób, ale z działającymi regułami. Zapisanych wcześniej nie zamieniamy, bo zniknęłaby ochrona kolana.
+const KEPT_WHEN_SAVED = new Set(['acl_rehab', 'mcl_rehab', 'lcl_rehab']);
+const normalizeSavedDiagnoses = (diagnoses = []) => [...new Set(diagnoses.map((d) => (APPROVED_DIAGNOSES.has(d) || KEPT_WHEN_SAVED.has(d) ? d : 'other')))];
 
 // Przenosimy tylko rozpoznane choroby. Objawy wysiłkowe i odpowiedź „żadna” wymagają nowego zaznaczenia.
 const getSavedCardiometabolicConditions = (clearance = {}) => normalizeMedicalScreeningState(
@@ -140,6 +142,7 @@ export function initWizard(forceStart = false) {
         health_conditions: saved.health_conditions || [],
         clinician_clearance: null,
         clinician_clearance_at: null,
+        cleared_block_created_at: null,
         pain_locations: normalizeSavedLocations(saved.pain_locations),
         focus_locations: saved.focus_locations || [],
         pain_intensity: saved.pain_intensity !== undefined ? saved.pain_intensity : 0,
@@ -244,7 +247,7 @@ function resetSkippedStepData(stepId) {
     switch (stepId) {
         case 'p2': wizardAnswers.pain_intensity = 0; break;
         case 'p3': wizardAnswers.pain_character = []; break;
-        case 'clearance': wizardAnswers.clinician_clearance = false; wizardAnswers.clinician_clearance_at = null; break;
+        case 'clearance': wizardAnswers.clinician_clearance = false; wizardAnswers.clinician_clearance_at = null; wizardAnswers.cleared_block_created_at = null; break;
         case 'p4c': wizardAnswers.symptom_onset = ''; wizardAnswers.symptom_duration = ''; wizardAnswers.symptom_trend = ''; break;
         case 'p5': wizardAnswers.trigger_movements = []; break;
         case 'p6': wizardAnswers.relief_movements = []; break;
@@ -390,6 +393,7 @@ function renderClearance(c) {
         button.addEventListener('click', () => {
             wizardAnswers.clinician_clearance = button.dataset.clearance === 'yes';
             wizardAnswers.clinician_clearance_at = wizardAnswers.clinician_clearance ? new Date().toISOString() : null;
+            wizardAnswers.cleared_block_created_at = wizardAnswers.clinician_clearance ? getActiveSafetyBlock()?.created_at || null : null;
             renderClearance(c);
         });
     });
@@ -604,7 +608,8 @@ function renderP2(c) {
 function renderP3(c) { renderMultiSelect(c, 'Jakie objawy dominują?', [{ val: 'sharp', label: '🔪 Ostry / Kłujący' }, { val: 'dull', label: '🪨 Tępy / Uciskający' }, { val: 'burning', label: '🔥 Palący' }, { val: 'stiffness', label: '🪵 Sztywność' }, { val: 'radiating', label: '⚡ Promieniujący' }, { val: 'numbness', label: '🧊 Mrowienie' }], 'pain_character'); }
 
 function renderP4(c) {
-    const options = MEDICAL_DIAGNOSIS_OPTIONS.filter((opt) => APPROVED_DIAGNOSES.has(opt.val));
+    const savedDiagnoses = new Set(normalizeSavedDiagnoses(state.settings.wizardData?.medical_diagnosis));
+    const options = MEDICAL_DIAGNOSIS_OPTIONS.filter((opt) => APPROVED_DIAGNOSES.has(opt.val) || savedDiagnoses.has(opt.val));
     const hint = '<p class="wizard-step-desc">Zaznacz tylko rozpoznania postawione przez lekarza lub fizjoterapeutę. Jeżeli Twojego nie ma na liście, wybierz „Inne rozpoznanie”. Plan powstanie wtedy na podstawie objawów, a dobór ćwiczeń omów ze specjalistą.</p>';
     renderMultiSelect(c, 'Czy masz rozpoznanie od specjalisty?', options, 'medical_diagnosis', hint);
 }
@@ -1000,7 +1005,7 @@ async function finalizeGeneration(consoleDiv) {
         }, 1500);
 
     } catch (e) {
-        if (getActiveSafetyBlock()) { closeWizardWithoutSaving(); return; }
+        if (e.body?.safety_block) { closeWizardWithoutSaving(); return; }
         alert(e.body?.message || "Nie udało się ułożyć planu. Sprawdź połączenie i spróbuj ponownie.");
         currentStep--;
         renderStep();

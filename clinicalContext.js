@@ -2,6 +2,9 @@
 import { state } from './state.js';
 import { buildClinicalContext } from './clinicalEngine.js';
 
+// Zmiana planu po bólu nie doszła do skutku; ponawiamy ją przy starcie.
+export const PENDING_PLAN_REFRESH_KEY = 'plan_refresh_pending';
+
 // Ten sam stan bólu, na którym serwer oparł bieżący plan.
 export function getUserClinicalContext() {
     const ctx = buildClinicalContext(state.settings.wizardData || {}, state.settings.dynamicPlanData?.meta);

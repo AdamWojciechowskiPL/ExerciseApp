@@ -216,7 +216,7 @@ export const renderSettingsScreen = () => {
                 renderMainScreen();
             } catch (err) {
                 console.error(err);
-                if (redirectIfBlocked()) return;
+                if (await redirectIfBlocked()) return;
                 alert(err.body?.message || 'Nie udało się zapisać ustawień. Sprawdź połączenie i spróbuj ponownie.');
             } finally {
                 hideLoader();

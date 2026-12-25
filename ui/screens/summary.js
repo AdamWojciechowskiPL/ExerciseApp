@@ -8,11 +8,13 @@ import { clearSessionBackup } from '../../sessionRecovery.js';
 import { checkNewBadges } from '../../gamification.js';
 import { mapDifficultySelectionToRating, buildExerciseDifficultyRatingsPayload } from '../../shared/exercise-difficulty-rating.mjs';
 import { buildExerciseRatingsPayload } from '../../shared/summary-feedback-payload.mjs';
+import { buildPainFeedback, generatePainScaleHTML, readPainScale, refreshPlan } from '../painCheck.js';
 
 let sessionAffinityDeltas = {};
 let sessionDifficultyRatings = {};
 const SCORE_LIKE = 15;
 const SCORE_DISLIKE = -30;
+const MAX_ACCEPTED_PAIN = 5; // jak PAIN_CONFIG.maxPainDuring.green na serwerze
 
 
 export const renderSummaryScreen = () => {
@@ -35,6 +37,9 @@ export const renderSummaryScreen = () => {
 
     const completedLogs = (state.sessionLog || []).filter(l => l.status === 'completed' && !l.isRest);
     const hasData = completedLogs.length > 0;
+    const stoppedNames = [...new Set((state.sessionLog || [])
+        .filter(l => l.status === 'stopped_pain')
+        .map(l => l.name.replace(/\s*\((Lewa|Prawa)\)/gi, '').trim()))];
 
     // --- GRUPOWANIE SERII PO ĆWICZENIU ---
     const groupedExercises = completedLogs.reduce((acc, log) => {
@@ -150,10 +155,13 @@ export const renderSummaryScreen = () => {
         <h2 id="summary-title" style="margin-bottom:0.5rem">${trainingTitle}</h2>
         <p style="opacity:0.6; font-size:0.9rem; margin-top:0;">Podsumowanie sesji</p>
         <form id="summary-form">
+            ${generatePainScaleHTML('max-pain', 'Najsilniejszy ból podczas treningu')}
+            <p id="summary-error" class="form-error" role="alert"></p>
+            ${stoppedNames.length > 0 ? `<p class="stopped-exercises"><strong>Przerwane z powodu bólu:</strong> ${stoppedNames.join(', ')}. Następnym razem dostaniesz mniej serii albo inne ćwiczenie.</p>` : ''}
             <div class="form-group" style="margin-top:1.5rem;">
                 <label style="display:block; margin-bottom:5px; font-weight:700;">Raport Ćwiczeń</label>
                 <p style="font-size:0.8rem; color:#666; margin-bottom:10px;">
-                    Skoryguj trudność (Strzałki) lub oznacz ulubione/nielubiane (Kciuki).
+                    Oceń trudność (strzałki) i zaznacz ulubione ćwiczenia (kciuki). Bez oceny liczba serii się nie zmieni.
                 </p>
                 ${contentHtml}
             </div>
@@ -188,12 +196,12 @@ export const renderSummaryScreen = () => {
             if (logEntries.length === 0) return;
 
             if (isActive) {
-                // Resetuj wszystkie serie
+                // Cofnięta ocena = brak oceny
                 logEntries.forEach(logEntry => {
-                    logEntry.tech = 9;
-                    logEntry.rir = 2;
-                    logEntry.rating = 'good';
-                    logEntry.inferred = true;
+                    logEntry.tech = null;
+                    logEntry.rir = null;
+                    logEntry.rating = null;
+                    logEntry.inferred = false;
                     logEntry.difficultyDeviation = null;
                 });
                 sessionDifficultyRatings[exerciseId] = mapDifficultySelectionToRating(null);
@@ -262,6 +270,13 @@ export async function handleSummarySubmit(e) {
     const submitBtn = e.target.querySelector('button[type="submit"]');
     if (submitBtn.disabled) return;
 
+    const maxPain = readPainScale(e.target, 'max-pain');
+    if (maxPain === null) {
+        e.target.querySelector('#summary-error').textContent = 'Zaznacz ból od 0 do 10. Bez tej odpowiedzi nie dobierzemy kolejnych obciążeń.';
+        e.target.querySelector('.pain-scale').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+    }
+
     submitBtn.disabled = true;
     submitBtn.textContent = "Zapisywanie...";
     showLoader();
@@ -270,19 +285,6 @@ export async function handleSummarySubmit(e) {
     const exerciseIds = Array.from(ratingCards).map(card => card.dataset.id);
     const ratingsArray = buildExerciseRatingsPayload(sessionAffinityDeltas, exerciseIds);
     const difficultyRatingsArray = buildExerciseDifficultyRatingsPayload(sessionDifficultyRatings);
-
-    if (state.sessionLog) {
-        state.sessionLog.forEach(entry => {
-            if (entry.status === 'completed' && !entry.isRest) {
-                if (entry.rir === undefined || entry.rir === null) {
-                    entry.rir = 2;
-                    entry.tech = 9;
-                    entry.rating = 'good';
-                    entry.inferred = true;
-                }
-            }
-        });
-    }
 
     const now = new Date();
     const durationSeconds = Math.round(Math.max(0, now - state.sessionStartTime - (state.totalPausedTime || 0)) / 1000);
@@ -302,6 +304,7 @@ export async function handleSummarySubmit(e) {
         trainingDayId: state.currentTrainingDayId,
         trainingTitle: title,
         status: 'completed',
+        feedback: buildPainFeedback(maxPain),
         exerciseRatings: ratingsArray,
         exerciseDifficultyRatings: difficultyRatingsArray,
         notes: document.getElementById('general-notes').value,
@@ -332,6 +335,9 @@ export async function handleSummarySubmit(e) {
         }
 
         if (document.getElementById('strava-sync-checkbox')?.checked) dataStore.uploadToStrava(sessionPayload);
+
+        const needsLighterPlan = maxPain > MAX_ACCEPTED_PAIN || state.sessionLog.some(entry => entry.status === 'stopped_pain');
+        if (needsLighterPlan) await refreshPlan();
 
         state.currentTrainingDate = null;
         state.sessionLog = [];

@@ -16,12 +16,13 @@ import {
     initWizard
 } from './ui.js';
 import { containers, mainNav, screens } from './dom.js';
-import { moveToPreviousExercise, moveToNextExercise, resumeFromBackup } from './training.js';
+import { moveToPreviousExercise, moveToNextExercise, resumeFromBackup, stopExerciseForPain } from './training.js';
+import { getActiveSafetyBlock } from './safetyGate.js';
 import { stopTimer, togglePauseTimer, stopStopwatch } from './timer.js';
 import { loadVoices } from './tts.js';
 import { initializeCastApi, getIsCasting, sendShowIdle } from './cast.js';
 import { getSessionBackup, clearSessionBackup, calculateTimeGap, formatTimeGap } from './sessionRecovery.js';
-import { renderSessionRecoveryModal } from './ui/modals.js';
+import { renderPainStopModal, renderSessionRecoveryModal } from './ui/modals.js';
 import { shouldSynchronizePlan } from './utils.js';
 
 function checkUnsavedSummaryNavigation() {
@@ -222,6 +223,18 @@ function initAppLogic() {
                 return;
             }
 
+            if (target.closest('#pain-stop-btn')) {
+                const wasPaused = state.isPaused;
+                const resume = () => { if (state.isPaused) togglePauseTimer(); };
+                if (!wasPaused) togglePauseTimer();
+                renderPainStopModal({
+                    onSkipExercise: () => { resume(); stopExerciseForPain(); },
+                    onEndSession: () => { resume(); stopExerciseForPain({ endSession: true }); },
+                    onCancel: () => { if (!wasPaused) resume(); }
+                });
+                return;
+            }
+
             if (target.closest('#rep-based-done-btn')) {
                 moveToNextExercise({ skipped: false });
             }
@@ -272,7 +285,7 @@ async function handleAuthenticatedPostInitialization(isReturningFromStrava) {
     const wizardData = state.settings.wizardData;
     const hasWizardData = wizardData && Object.keys(wizardData).length > 0;
 
-    if (hasWizardData) {
+    if (hasWizardData && !getActiveSafetyBlock()) {
         const syncStatus = shouldSynchronizePlan(state.settings.dynamicPlanData);
 
         if (syncStatus.needed) {
@@ -312,7 +325,7 @@ async function handleAuthenticatedPostInitialization(isReturningFromStrava) {
     }
 
     const backup = getSessionBackup();
-    if (backup) {
+    if (backup && !getActiveSafetyBlock()) {
         const timeGap = calculateTimeGap(backup);
         renderSessionRecoveryModal(
             backup,

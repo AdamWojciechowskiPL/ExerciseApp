@@ -80,8 +80,14 @@ async function persistSafetyBlock(userId, safetyBlock) {
 }
 
 // Konta sprzed nowych pytań mogą odświeżać plan; nowe konto musi na nie odpowiedzieć.
+// Zgoda lekarza zapisana przed pojawieniem się objawów nie znosi blokady.
+function isClearedAfterBlock(userData, safetyBlock) {
+    return userData.clinician_clearance === true
+        && Date.parse(userData.clinician_clearance_at) > Date.parse(safetyBlock.created_at);
+}
+
 function findScreeningProblem(settings, userData, isLegacyScreening) {
-    if (settings.safety_block && (isLegacyScreening || userData.clinician_clearance !== true)) {
+    if (settings.safety_block && (isLegacyScreening || !isClearedAfterBlock(userData, settings.safety_block))) {
         return { error: 'SAFETY_BLOCK_ACTIVE', status: 'ineligible_for_plan', safety_block: settings.safety_block };
     }
     const hasLegacyProfile = Boolean(settings.wizardData) && !settings.wizardData.screening_version;

@@ -73,7 +73,10 @@ test('active block is lifted only by clean answers together with a doctor assess
     assert.equal((await call('generate-plan', wizard())).body.error, 'SAFETY_BLOCK_ACTIVE');
     assert.deepEqual(db.settings.safety_block, block);
 
-    const cleared = await call('generate-plan', wizard({ clinician_clearance: true }));
+    const staleConsent = wizard({ clinician_clearance: true, clinician_clearance_at: '2026-11-01T10:00:00.000Z' });
+    assert.equal((await call('generate-plan', staleConsent)).body.error, 'SAFETY_BLOCK_ACTIVE', 'consent older than the symptoms');
+
+    const cleared = await call('generate-plan', wizard({ clinician_clearance: true, clinician_clearance_at: '2026-12-02T10:00:00.000Z' }));
     assert.equal(cleared.status, 200);
     assert.equal(cleared.settings.safety_block, null);
 
@@ -90,7 +93,8 @@ test('pregnancy, recent surgery and inactive cardiometabolic disease need a doct
     for (const overrides of cases) {
         resetDb();
         assert.equal((await call('generate-plan', wizard(overrides))).body.error, 'MEDICAL_CLEARANCE_REQUIRED');
-        assert.equal((await call('generate-plan', wizard({ ...overrides, clinician_clearance: true }))).status, 200);
+        const consent = { clinician_clearance: true, clinician_clearance_at: new Date(Date.now() + 1000).toISOString() };
+        assert.equal((await call('generate-plan', wizard({ ...overrides, ...consent }))).status, 200);
     }
     resetDb();
     assert.equal((await call('generate-plan', wizard({ age_group: 'under_18', clinician_clearance: true }))).status, 422, 'adults only');

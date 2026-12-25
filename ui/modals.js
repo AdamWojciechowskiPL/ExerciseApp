@@ -2,7 +2,9 @@
 import { state } from '../state.js';
 import dataStore from '../dataStore.js';
 import { processSVG } from '../utils.js';
-import { buildClinicalContext, checkExerciseAvailability } from '../clinicalEngine.js';
+import { checkExerciseAvailability } from '../clinicalEngine.js';
+import { getUserClinicalContext } from '../clinicalContext.js';
+import { formatEquipmentList } from './equipmentLabels.js';
 
 // Helper do zamykania przy kliknięciu w tło
 function attachBackdropClose(overlay) {
@@ -59,30 +61,14 @@ export function renderSwapModal(currentExercise, onConfirm) {
     if (!categoryId && libraryExercise) categoryId = libraryExercise.categoryId;
     if (!categoryId) { alert("Błąd danych: brak kategorii."); return; }
 
-    const wizardData = state.settings.wizardData;
-    let clinicalCtx = null;
-
-    if (wizardData) {
-        clinicalCtx = buildClinicalContext(wizardData);
-        if (clinicalCtx) {
-            clinicalCtx.blockedIds = new Set(state.blacklist || []);
-        }
-    }
+    const clinicalCtx = getUserClinicalContext();
 
     const alternatives = Object.entries(state.exerciseLibrary)
         .map(([id, data]) => ({ id, ...data }))
         .filter(ex => {
             if (ex.categoryId !== categoryId) return false;
             if (String(ex.id) === String(currentId)) return false;
-            if (clinicalCtx) {
-                const result = checkExerciseAvailability(ex, clinicalCtx, {
-                    ignoreEquipment: false,
-                    strictSeverity: true,
-                    ignoreDifficulty: false
-                });
-                return result.allowed;
-            }
-            return true;
+            return checkExerciseAvailability(ex, clinicalCtx).allowed;
         });
 
     if (alternatives.length === 0) {
@@ -96,7 +82,7 @@ export function renderSwapModal(currentExercise, onConfirm) {
         <div class="alt-exercise-card" data-id="${alt.id}">
             <div class="alt-info">
                 <h4>${alt.name}</h4>
-                <p><span class="alt-badge">Lvl ${alt.difficultyLevel || 1}</span> ${alt.equipment || 'Brak sprzętu'}</p>
+                <p><span class="alt-badge">Lvl ${alt.difficultyLevel || 1}</span> ${formatEquipmentList([alt])}</p>
             </div>
         </div>
     `).join('');
@@ -246,6 +232,28 @@ export function renderRewardModal(badge, onConfirm) {
             if (onConfirm) onConfirm();
         }, 200);
     };
+}
+
+export function renderPainStopModal({ onSkipExercise, onEndSession, onCancel }) {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML = `
+        <div class="swap-modal pain-stop-modal" role="dialog" aria-modal="true" aria-labelledby="pain-stop-title">
+            <h2 id="pain-stop-title">Przerwać z powodu bólu?</h2>
+            <p>Nie musisz kończyć serii. Następny plan będzie lżejszy.</p>
+            <p>Jeżeli pojawiło się nowe drętwienie, osłabienie nogi albo problem z oddawaniem moczu, zakończ trening i zadzwoń pod 112.</p>
+            <button type="button" class="action-btn" data-choice="skip">Pomiń to ćwiczenie</button>
+            <button type="button" class="nav-btn" data-choice="end">Zakończ cały trening</button>
+            <button type="button" class="nav-btn" data-choice="cancel">Wróć do ćwiczenia</button>
+        </div>`;
+    const handlers = { skip: onSkipExercise, end: onEndSession, cancel: onCancel };
+    overlay.addEventListener('click', (event) => {
+        const { choice } = event.target.dataset;
+        if (!choice) return;
+        overlay.remove();
+        handlers[choice]();
+    });
+    document.body.appendChild(overlay);
 }
 
 export function renderSessionRecoveryModal(backup, timeGapFormatted, onRestore, onDiscard) {

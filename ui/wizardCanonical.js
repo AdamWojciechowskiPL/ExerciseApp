@@ -1,7 +1,5 @@
 import CANONICAL_VALUES from '../shared/wizard-canonical-values.js';
 
-const formatLabel = (value) => value.replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
-
 export const WIZARD_CANONICAL = CANONICAL_VALUES;
 
 export const HOBBY_OPTIONS = [
@@ -14,21 +12,28 @@ export const HOBBY_OPTIONS = [
     { val: 'none', label: '❌ Brak' }
 ].filter(opt => WIZARD_CANONICAL.hobby.includes(opt.val));
 
+// Rozpoznania z regułami bezpieczeństwa. Pozostałe czekają na zatwierdzenie przez fizjoterapeutę
+// (docs/reguly-rozpoznan-projekt.md); do tego czasu użytkownik wybiera „Inne rozpoznanie”.
+export const APPROVED_DIAGNOSES = new Set([
+    'disc_herniation', 'spondylolisthesis', 'chondromalacia', 'meniscus_tear', 'knee_oa', 'other', 'none'
+]);
+
 export const MEDICAL_DIAGNOSIS_OPTIONS = [
     { val: 'scoliosis', label: 'Skolioza' },
-    { val: 'disc_herniation', label: 'Dyskopatia / Przepuklina' },
+    { val: 'disc_herniation', label: 'Dyskopatia / przepuklina krążka' },
     { val: 'stenosis', label: 'Stenoza kanału' },
     { val: 'facet_syndrome', label: 'Stawy międzykręgowe' },
     { val: 'piriformis', label: 'Mięsień gruszkowaty' },
-    { val: 'spondylolisthesis', label: 'Kręgozmyk (spondylolisthesis)' },
-    { val: 'chondromalacia', label: '🦴 Chondromalacja / Rzepka' },
-    { val: 'meniscus_tear', label: '🩹 Uszkodzenie łąkotki (safety-only)' },
-    { val: 'acl_rehab', label: '🦵 ACL (rehabilitacja, safety-only)' },
-    { val: 'mcl_rehab', label: '🦵 MCL (rehabilitacja, safety-only)' },
-    { val: 'lcl_rehab', label: '🦵 LCL (rehabilitacja, safety-only)' },
-    { val: 'knee_oa', label: '🦴 Choroba zwyrodnieniowa kolana (OA)' },
-    { val: 'jumpers_knee', label: '🏀 Kolano skoczka (safety-only)' },
-    { val: 'none', label: 'Brak rozpoznania / Inne' }
+    { val: 'spondylolisthesis', label: 'Kręgozmyk' },
+    { val: 'chondromalacia', label: 'Chondromalacja / ból rzepki' },
+    { val: 'meniscus_tear', label: 'Uszkodzenie łąkotki' },
+    { val: 'acl_rehab', label: 'ACL (rehabilitacja)' },
+    { val: 'mcl_rehab', label: 'MCL (rehabilitacja)' },
+    { val: 'lcl_rehab', label: 'LCL (rehabilitacja)' },
+    { val: 'knee_oa', label: 'Choroba zwyrodnieniowa kolana' },
+    { val: 'jumpers_knee', label: 'Kolano skoczka' },
+    { val: 'other', label: 'Inne rozpoznanie' },
+    { val: 'none', label: 'Brak rozpoznania' }
 ].filter(opt => WIZARD_CANONICAL.medical_diagnosis.includes(opt.val));
 
 export const RESTRICTION_OPTIONS = [
@@ -40,5 +45,3 @@ export const RESTRICTION_OPTIONS = [
     { val: 'no_high_impact', label: 'Zakaz skoków' },
     { val: 'none', label: 'Brak' }
 ].filter(opt => WIZARD_CANONICAL.physical_restrictions.includes(opt.val));
-
-export const defaultEquipmentLabel = formatLabel;

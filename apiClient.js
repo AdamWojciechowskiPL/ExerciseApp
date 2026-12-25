@@ -24,7 +24,10 @@ export const callAPI = async (endpoint, { body, method = 'GET', params } = {}) =
 
     if (!response.ok) {
         const errorText = await response.text();
-        throw new Error(`Błąd serwera (${response.status}): ${errorText}`);
+        const error = new Error(`Błąd serwera (${response.status}): ${errorText}`);
+        error.status = response.status;
+        try { error.body = JSON.parse(errorText); } catch (_) { error.body = null; }
+        throw error;
     }
 
     if (response.status === 204) return null;

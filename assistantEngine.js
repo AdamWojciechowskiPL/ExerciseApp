@@ -34,7 +34,7 @@ export const assistant = {
 
             // Rules - updated for S.A.F.E values
             // S.A.F.E Struggle (Red) -> RIR 0
-            if (rating === 'hard' || (tech !== -1 && tech <= 4) || rir === 0) {
+            if (log.status === 'stopped_pain' || rating === 'hard' || (tech !== -1 && tech <= 4) || rir === 0) {
                 classification = 'difficult';
             }
             // S.A.F.E Solid/Easy (Blue/Green) -> RIR >= 2
@@ -57,36 +57,21 @@ export const assistant = {
         let painMessage = null;
 
         let targetSetsMode = 'normal';
-        let addBoostSet = false;
         let intensityScale = 1.0;
 
         // --- 1. DEFINICJA PROGÓW ---
-        if (painLevel <= 1) {
-            mode = 'boost';
-            addBoostSet = true;
-            intensityScale = 1.0;
-        }
-        else if (painLevel >= 2 && painLevel <= 3) {
-            mode = 'standard';
-            intensityScale = 1.0;
-        }
-        else if (painLevel >= 4 && painLevel <= 5) {
+        // Wynik 0–3 zostawia plan bez zmian. Przy bólu 8–10 trening się nie zaczyna (ui/painCheck.js).
+        if (painLevel >= 4 && painLevel <= 5) {
             mode = 'eco';
             painMessage = "Tryb Oszczędny (Eco).";
             targetSetsMode = 'minus_step';
             intensityScale = 0.8;
         }
-        else if (painLevel >= 6 && painLevel <= 7) {
+        else if (painLevel >= 6) {
             mode = 'care';
             painMessage = "Tryb Ostrożny (Care).";
             targetSetsMode = 'minimum';
             intensityScale = 0.6;
-        }
-        else {
-            mode = 'sos';
-            painMessage = "Zalecany tryb SOS.";
-            targetSetsMode = 'minimum';
-            intensityScale = 0.45;
         }
 
         ['warmup', 'main', 'cooldown'].forEach(section => {
@@ -106,15 +91,7 @@ export const assistant = {
                 let modificationBadge = null;
 
                 // --- KROK 1: MODYFIKACJA SERII ---
-                if (addBoostSet) {
-                    const limit = isUnilateral ? 6 : 4;
-                    // Boostujemy tylko część główną (main), żeby nie zamęczyć na rozgrzewce
-                    if (section === 'main' && currentSets < limit) {
-                        currentSets += stepSize;
-                        modificationBadge = { type: 'boost', label: `🚀 BOOST: +${stepSize} serii` };
-                    }
-                }
-                else if (targetSetsMode === 'minus_step') {
+                if (targetSetsMode === 'minus_step') {
                     currentSets = Math.max(minSetsFloor, currentSets - stepSize);
                 }
                 else if (targetSetsMode === 'minimum') {
@@ -148,16 +125,9 @@ export const assistant = {
                     }
                 }
 
-                // --- KROK 4: LOGIKA BADGE'Y (DODANO OBSŁUGĘ BOOST DLA RESZTY) ---
-                if (!modificationBadge && mode !== 'standard') {
-                    if (mode === 'eco') modificationBadge = { type: 'eco', label: `🍃 ECO` };
-                    else if (mode === 'care') modificationBadge = { type: 'care', label: `🛡️ CARE` };
-                    else if (mode === 'sos') modificationBadge = { type: 'sos', label: `🏥 SOS` };
-
-                    // NOWOŚĆ: Jeśli czujesz się świetnie, ale nie dodano serii (np. rozgrzewka),
-                    // i tak pokaż badge "PRO" / "FLOW" / "BOOST"
-                    else if (mode === 'boost') modificationBadge = { type: 'boost', label: `🔥 PRO` };
-                }
+                // --- KROK 4: OZNACZENIE ZMIANY ---
+                if (mode === 'eco') modificationBadge = { type: 'eco', label: `🍃 ECO` };
+                else if (mode === 'care') modificationBadge = { type: 'care', label: `🛡️ CARE` };
 
                 if (modificationBadge) exercise.modification = modificationBadge;
             });
@@ -167,8 +137,7 @@ export const assistant = {
             originalPainLevel: painLevel,
             appliedMode: mode,
             appliedModifier: intensityScale,
-            message: painMessage,
-            shouldSuggestSOS: (mode === 'sos')
+            message: painMessage
         };
 
         return modifiedPlan;

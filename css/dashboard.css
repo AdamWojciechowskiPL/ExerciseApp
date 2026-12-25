@@ -546,11 +546,6 @@
     color: #c2410c;
 }
 
-.pain-option[data-level="9"].selected {
-    border-color: var(--danger-color);
-    background: #fef2f2;
-    color: var(--danger-color);
-}
 
 /* Przycisk Start */
 .calendar-action-btn {

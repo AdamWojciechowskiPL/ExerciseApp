@@ -102,8 +102,8 @@ test('Frontend wizard guardrails: p4b validation and generation block are presen
 
   assert.match(
     wizardSource,
-    /if \(hasRedFlags\) \{[\s\S]*(dobór planu został zatrzymany|plan nie został wygenerowany)/,
-    'wizard should block plan generation when red flags are present'
+    /if \(stopIfUnsafe\(step\.id\)\) return;\s*currentStep = calculateNextStep\(currentStep\);/,
+    'wizard should stop at the step where a blocking answer was given'
   );
 });
 
@@ -112,7 +112,7 @@ test('Frontend wizard keeps diagnosis step in no-pain path and does not reset me
 
   assert.match(
     wizardSource,
-    /return \['p2', 'p3', 'p5', 'p6', 'p7'\];/,
+    /pain_locations\.length === 0 \? \['p2', 'p3', 'p4c', 'p5', 'p6', 'p7'\] : \[\]/,
     'wizard skip-list should keep p4 diagnosis and p4b red flags in no-pain flow'
   );
 
@@ -129,7 +129,7 @@ test('Frontend wizard p4b explicit-answer logic supports none and specific flags
 
   assert.match(
     wizardSource,
-    /function hasExplicitRedFlagsAnswer\(\) \{[\s\S]*selectedFlags\.includes\('none'\) \|\| selectedFlags\.some\(\(flag\) => flag !== 'none'\);[\s\S]*\}/,
+    /function hasExplicitRedFlagsAnswer\(\) \{[\s\S]*red_flags\.some\(\(flag\) => RED_FLAG_VALUES\.has\(flag\)\);[\s\S]*?\}/,
     'wizard should treat "none" or any concrete red flag as an explicit p4b answer'
   );
 });

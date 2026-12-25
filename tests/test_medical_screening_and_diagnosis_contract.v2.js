@@ -243,20 +243,22 @@ test('helpers detect high-intensity intent and positive screening flags', () => 
   assert.equal(plan.isCautiousOnlyIntent({ primary_goal: 'fat_loss' }), false);
 });
 
-test('frontend diagnosis step renders full list independent from pain locations map', () => {
+test('frontend diagnosis step renders only approved diagnoses, independent from pain locations map', () => {
   const wizardSource = fs.readFileSync(path.resolve(__dirname, '..', 'ui', 'wizard.js'), 'utf8');
 
   assert.doesNotMatch(wizardSource, /diagnosisTriggerMap/, 'pain-location diagnosis filtering should be removed');
   assert.match(
     wizardSource,
-    /renderMultiSelect\(c, title, MEDICAL_DIAGNOSIS_OPTIONS, 'medical_diagnosis', hint\);/,
-    'wizard should always render full diagnosis option list'
+    /MEDICAL_DIAGNOSIS_OPTIONS\.filter\(\(opt\) => APPROVED_DIAGNOSES\.has\(opt\.val\)\)/,
+    'diagnoses without approved rules stay hidden'
   );
 });
 
 
-test('wizard normalizes medical screening state to keep explicit negative answer on reopen', () => {
+test('wizard never assumes a negative medical answer and asks again on reopen', () => {
   const wizardSource = fs.readFileSync(path.resolve(__dirname, '..', 'ui', 'wizard.js'), 'utf8');
   assert.match(wizardSource, /function normalizeMedicalScreeningState\(source = \{\}\)/);
-  assert.match(wizardSource, /exercise_medical_clearance: normalizeMedicalScreeningState\(saved\.exercise_medical_clearance\)/);
+  assert.match(wizardSource, /out\.none = raw\.none === true && !hasPositive;/);
+  assert.match(wizardSource, /exercise_medical_clearance: getSavedCardiometabolicConditions\(saved\.exercise_medical_clearance\)/);
+  assert.match(wizardSource, /red_flags: \[\],/);
 });

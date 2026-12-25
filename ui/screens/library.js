@@ -6,6 +6,7 @@ import { getAffinityBadge } from '../templates.js';
 import { renderTunerModal, renderPreviewModal } from '../modals.js';
 import dataStore from '../../dataStore.js';
 import { extractYoutubeId } from '../../utils.js';
+import { formatEquipmentList, getEquipmentLabel, getUniqueEquipment } from '../equipmentLabels.js';
 
 // --- SŁOWNIKI ---
 const LABELS = {
@@ -18,6 +19,8 @@ const REJECTION_CONFIG = {
     'physical_restriction': { label: 'PRZECIWWSKAZANIE', icon: '🦴', cssClass: 'reject-med' },
     'biomechanics_mismatch': { label: 'NIEWSKAZANE (BÓL)', icon: '⚠️', cssClass: 'reject-med' },
     'severity_filter': { label: 'ZA INTENSYWNE', icon: '🩹', cssClass: 'reject-med' },
+    'diagnosis_contraindication': { label: 'NIEWSKAZANE (ROZPOZNANIE)', icon: '🩺', cssClass: 'reject-med' },
+    'medical_precaution': { label: 'NIEWSKAZANE (STAN ZDROWIA)', icon: '🫀', cssClass: 'reject-med' },
     'blacklisted': { label: 'TWOJA CZARNA LISTA', icon: '🚫', cssClass: 'reject-user' },
     'too_hard_calculated': { label: 'ZA TRUDNE (LVL)', icon: '🔥', cssClass: 'reject-med' }
 };
@@ -38,7 +41,7 @@ const SPECIAL_FILTERS = [
     { id: 'easy_rated', label: '🟢 Łatwe dla mnie', check: (ex) => (state.userPreferences[ex.id]?.difficultyRating || 0) < 0 },
     { id: 'mobility', label: '🧘 Mobilność', check: (ex) => (ex.categoryId || '').includes('mobility') || (ex.categoryId || '').includes('stretch') },
     { id: 'strength', label: '💪 Siła', check: (ex) => (ex.categoryId || '').includes('strength') || (ex.categoryId || '').includes('activation') },
-    { id: 'home_friendly', label: '🏠 Bez sprzętu', check: (ex) => !ex.equipment || ex.equipment.length === 0 || ex.equipment.some(e => ['brak', 'none', 'mata', 'bodyweight'].includes(e.toLowerCase())) }
+    { id: 'home_friendly', label: '🏠 Bez sprzętu', check: (ex) => !ex.equipment || ex.equipment.length === 0 || ex.equipment.some(e => ['brak', 'none', 'mata', 'exercise mat', 'bodyweight'].includes(e.toLowerCase())) }
 ];
 
 // Helper: Czy ćwiczenie jest częścią łańcucha zmian?
@@ -125,7 +128,7 @@ function getFilteredExercises() {
         items = items.filter(ex => {
             return ex.name.toLowerCase().includes(term) ||
                 (ex.categoryId || '').toLowerCase().includes(term) ||
-                (ex.equipment || []).join(' ').toLowerCase().includes(term);
+                formatEquipmentList([ex], '').toLowerCase().includes(term);
         });
     }
 
@@ -261,10 +264,8 @@ function createRowHTML(ex) {
     const videoBtn = videoId ? `<button data-action="video" data-url="https://youtu.be/${videoId}" class="mini-action-btn btn-video">🎬 Wideo</button>` : '';
     const previewBtn = ex.hasAnimation ? `<button data-action="preview" data-id="${ex.id}" class="mini-action-btn btn-preview">👁️ Podgląd</button>` : '';
 
-    const ignoreEquip = ['brak', 'none', 'brak sprzętu', 'masa własna', 'bodyweight', ''];
-    const equipTags = (ex.equipment || [])
-        .filter(e => !ignoreEquip.includes(e.toLowerCase()))
-        .map(e => `<span class="tag tag-equip">🛠️ ${e}</span>`)
+    const equipTags = getUniqueEquipment([ex])
+        .map(name => `<span class="tag tag-equip">🛠️ ${getEquipmentLabel(name)}</span>`)
         .join('');
 
     const spineLoad = (ex.spineLoadLevel || 'low').toLowerCase();

@@ -7,6 +7,7 @@ import { navigateTo } from './ui.js';
 import { renderSummaryScreen } from './ui/screens/summary.js';
 import { getAffinityBadge } from './ui/templates.js';
 import dataStore from './dataStore.js';
+import { redirectIfBlocked } from './safetyGate.js';
 import { syncStateToChromecast } from './training/castSync.js';
 import {
     hydrateStateFromBackup,
@@ -74,7 +75,7 @@ export function moveToNextExercise(options = { skipped: false }) {
     stopTimer();
 
     if (state.tts.isSupported) state.tts.synth.cancel();
-    logCurrentStep(options.skipped ? 'skipped' : 'completed');
+    logCurrentStep(options.status || (options.skipped ? 'skipped' : 'completed'));
 
     if (state.breakTimeoutId) {
         clearTimeout(state.breakTimeoutId);
@@ -93,6 +94,25 @@ export function moveToNextExercise(options = { skipped: false }) {
     state.finalCompletionSound();
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
     renderSummaryScreen();
+}
+
+// Usuwa dalsze serie przerwanego ćwiczenia (także drugą stronę ciała) i zbędne przerwy.
+export function removeRemainingSets(steps, currentIndex) {
+    const exerciseId = steps[currentIndex].exerciseId || steps[currentIndex].id;
+    const isSameExercise = (step) => step.isWork && (step.exerciseId || step.id) === exerciseId;
+    const upcoming = steps.slice(currentIndex + 1)
+        .filter((step) => !isSameExercise(step))
+        .filter((step, index, rest) => step.isWork || rest[index + 1]?.isWork);
+    return [...steps.slice(0, currentIndex + 1), ...upcoming];
+}
+
+export function stopExerciseForPain({ endSession = false } = {}) {
+    if (!state.flatExercises[state.currentExerciseIndex]?.isWork) return;
+    state.flatExercises = endSession
+        ? state.flatExercises.slice(0, state.currentExerciseIndex + 1)
+        : removeRemainingSets(state.flatExercises, state.currentExerciseIndex);
+    initProgressBar();
+    moveToNextExercise({ status: 'stopped_pain' });
 }
 
 export function moveToPreviousExercise() {
@@ -145,6 +165,8 @@ export async function startExercise(index, isResuming = false) {
         if (descContainer) descContainer.classList.remove('hidden');
         if (flipIndicator) flipIndicator.classList.add('hidden');
     }
+
+    document.getElementById('pain-stop-btn')?.classList.toggle('hidden', !exercise.isWork);
 
     if (exercise.isWork) {
         focus.exerciseName.textContent = exercise.name;
@@ -261,6 +283,7 @@ export function generateFlatExercises(dayData) {
 }
 
 export async function startModifiedTraining() {
+    if (await redirectIfBlocked()) return;
     state.sessionStartTime = new Date();
     state.totalPausedTime = 0;
     state.isPaused = false;
@@ -334,7 +357,8 @@ export async function startModifiedTraining() {
     triggerSessionBackup();
 }
 
-export function resumeFromBackup(backup, timeGapMs) {
+export async function resumeFromBackup(backup, timeGapMs) {
+    if (await redirectIfBlocked()) return;
     console.log('[Training] 🔄 Resuming session from backup...');
     hydrateStateFromBackup(backup, timeGapMs);
 

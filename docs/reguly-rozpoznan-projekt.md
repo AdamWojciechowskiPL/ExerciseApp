@@ -82,6 +82,11 @@ Te rozpoznania zostały w ankiecie, bo mają reguły. Wymagają jednak potwierdz
 | Ból w trakcie powyżej 5/10: status żółty; powyżej 7/10: czerwony | `_pain-monitoring.js` | ☐ |
 | Zniesienie blokady kierunku i przejście etapu po 3 kolejnych dobrych sesjach | `shared/clinical-core`, `_phase-manager.js` | ☐ |
 | Bark: ból od 4/10 blokuje średnie i duże obciążenie nad głową | `shared/clinical-core` | ☐ |
+| Osteoporoza i długie leczenie sterydami: blokada także skłonów bocznych (ostrożność) | `shared/clinical-core` | ☐ |
+| „Koci grzbiet” blokowany osobom, którym szkodzi zginanie albo odchylanie, bo łączy oba ruchy | `shared/clinical-core` | ☐ |
+| Puste pole bezpieczeństwa w bazie: ćwiczenie niedostępne dla osób, których to ryzyko dotyczy | `shared/clinical-core` | ☐ |
+
+**Pytanie otwarte:** aplikacja nie ocenia ryzyka upadku. Czy osobom z osteoporozą lub w wieku 65+ blokować stanie na jednej nodze bez podparcia i deskę balansową, czy tylko wymagać podparcia?
 
 **Do decyzji lekarza:** poziomy pilności objawów alarmowych w `shared/clinical-core/triage.js`.
 

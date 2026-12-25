@@ -167,7 +167,7 @@ Centralny moduł "medyczny" odpowiedzialny za parametry czasowe.
 Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 *   **Safety Tests:** Weryfikacja czy Clinical Engine poprawnie blokuje ćwiczenia niebezpieczne (np. rotacja przy przepuklinie).
 *   **Data Integrity:** Sprawdzenie czy generator planów poprawnie wstrzykuje obiekt `calculated_timing`.
-*   **Plany na pełnej bazie:** `tests/test_clinical_plan_safety.v2.js` losuje plany dla 18 profili na 200 ćwiczeniach (`PLANS_PER_PROFILE=300` daje pełną symulację, `EXERCISES_FIXTURE` podmienia bazę).
+*   **Plany na pełnej bazie:** `tests/test_clinical_plan_safety.v2.js` losuje plany dla 18 profili na 235 ćwiczeniach (`PLANS_PER_PROFILE=300` daje pełną symulację, `EXERCISES_FIXTURE` podmienia bazę).
 *   **Calc Logic:** Testy jednostkowe przeliczania przerw na frontendzie.
 
 ---

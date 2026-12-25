@@ -1,14 +1,13 @@
 -- Audyt medyczny 12.2026, skrypt B: zmiany kliniczne.
 --
 -- NIE URUCHAMIAĆ PRZED ZATWIERDZENIEM PRZEZ FIZJOTERAPEUTĘ.
--- WSTRZYMANY: powstał na eksporcie 200 ćwiczeń, który prawdopodobnie nie obejmuje całej bazy.
--- Najpierw trzeba sprawdzić resztę ćwiczeń, m.in. czy ćwiczenia z części 3 już nie istnieją.
--- Każda z części 1–5 wymaga zgody. Część niezatwierdzoną trzeba usunąć z pliku przed uruchomieniem.
+-- Sprawdzony na pełnej bazie 235 ćwiczeń.
+-- Każda z części 1–8 wymaga zgody. Część niezatwierdzoną trzeba usunąć z pliku przed uruchomieniem.
 --
---   Zatwierdzam części: 1 [ ]  2 [ ]  3 [ ]  4 [ ]  5 [ ]
+--   Zatwierdzam części: 1 [ ]  2 [ ]  3 [ ]  4 [ ]  5 [ ]  6 [ ]  7 [ ]  8 [ ]
 --   Imię i nazwisko, nr prawa wykonywania zawodu: ______________________   Data: ____________
 --
--- Wymaga wcześniejszego uruchomienia skryptu A. Kopia tabeli: exercises_kopia_przed_b.
+-- Wymaga wcześniejszego uruchomienia skryptów A i C. Kopia tabeli: exercises_kopia_przed_b.
 
 BEGIN;
 
@@ -26,14 +25,16 @@ FROM (VALUES
     ('quadSetTowelRoll', 10, '3-5-3: Napnij udo i dociśnij kolano do wałka, przytrzymaj i powoli rozluźnij.'),
     ('seatedStraightLegRaiseHold', 6, '3-6-3: Unieś wyprostowaną nogę, przytrzymaj ze stabilnym tułowiem i powoli opuść.'),
     ('sidePlankKnees', 4, '3-8-3: Unieś biodra, utrzymaj prostą linię tułowia i oddychaj spokojnie, potem powoli opuść.'),
-    ('sidePlankProgression', 4, '3-8-3: Unieś biodra, utrzymaj prostą linię ciała i oddychaj spokojnie, potem powoli opuść.')
+    ('sidePlankProgression', 4, '3-8-3: Unieś biodra, utrzymaj prostą linię ciała i oddychaj spokojnie, potem powoli opuść.'),
+    ('supineAbdominalDrawingInManeuverHooklying', 10, '3-5-3: Delikatnie wciągnij dolną część brzucha, przytrzymaj, oddychając spokojnie, i powoli rozluźnij.')
 ) AS d(id, powtorzenia, tempo)
 WHERE e.id = d.id;
 
 -- CZĘŚĆ 2. Ćwiczenia, które mogą zginać odcinek lędźwiowy mimo oznaczenia „neutral”.
 -- Pytanie: czy blokować je u osób, którym zginanie nasila ból, i przy osteoporozie?
+-- Przy pochyleniach miednicy zakres jest mały i bez obciążenia; można zatwierdzić tylko część listy.
 UPDATE exercises SET spine_motion_profile = 'lumbar_flexion_loaded', updated_at = now()
-WHERE id IN ('piriformisStretch', 'standingPelvicTiltsWall');
+WHERE id IN ('piriformisStretch', 'standingPelvicTiltsWall', 'supinePelvicTilts', 'supinePelvicTiltAroundNeutral');
 
 -- CZĘŚĆ 3. Nowe ćwiczenia, dziś nieobecne w bazie. Bez filmu.
 -- Wzorcem każdego wiersza jest istniejące ćwiczenie; pola podane w JSON zastępują jego wartości.
@@ -89,11 +90,33 @@ WHERE e.id = p.id;
 UPDATE exercises SET description = description || ' W ciąży, przy chorobie serca lub wysokim ciśnieniu nie wstrzymuj oddechu; wybierz równy oddech bez pauz.', updated_at = now()
 WHERE id = 'boxBreathing' AND description NOT LIKE '%nie wstrzymuj oddechu%';
 
+-- CZĘŚĆ 6. Podstawowe ćwiczenia pleców bez oznaczenia „plecy”. ROZSZERZA dostęp.
+-- Przy silnym bólu aplikacja wybiera tylko ćwiczenia oznaczone dla bolesnego miejsca, więc tych ośmiu dziś nie proponuje.
+-- Pytanie: czy proponować je osobom z silnym bólem pleców?
+UPDATE exercises SET pain_relief_zones = (jsonb_populate_record(NULL::exercises, '{"pain_relief_zones": ["low_back", "lumbar_general"]}'::jsonb)).pain_relief_zones, updated_at = now()
+WHERE id IN ('supineAbdominalDrawingInManeuverHooklying', 'supineBentKneeFallout', 'supineHeelSlides', 'supineMarchingCore',
+             'supineSingleKneeFalloutCoreActivation', 'supportedStandingHipExtension', 'supportedStandingHipFlexion', 'yogaSavasana');
+
+-- CZĘŚĆ 7. Ćwiczenia stabilizacji z neutralnymi plecami, zapisane w płaszczyźnie „wyprost”. ROZSZERZA dostęp.
+-- Dziś są blokowane osobom, którym nasila ból odchylanie, choć opis zakazuje wyginania lędźwi.
+-- Pytanie: czy dopuścić je tym osobom?
+UPDATE exercises SET tolerance_tags = (jsonb_populate_record(NULL::exercises, '{"tolerance_tags": ["ok_for_extension_intolerant"]}'::jsonb)).tolerance_tags, updated_at = now()
+WHERE id IN ('supineAbdominalDrawingInManeuverHooklying', 'supineHeelSlides', 'supineMarchingCore', 'supineResistedHipExtension');
+
+-- CZĘŚĆ 8. Kąt zgięcia kolana. ROZSZERZA dostęp.
+-- Wyprost biodra w staniu ma wpisane 90 stopni, choć opis nie przewiduje zginania kolana. Przy bólu kolana bywa blokowany.
+-- Pytanie: czy przyjąć 20 stopni?
+UPDATE exercises SET knee_flexion_max_deg = 20, updated_at = now()
+WHERE id = 'supportedStandingHipExtension';
+
 DO $$
 DECLARE
     zle_progresje integer;
     zly_limit integer;
 BEGIN
+    IF to_regclass('exercises_kopia_przed_c') IS NULL THEN
+        RAISE EXCEPTION 'Najpierw trzeba uruchomić skrypt C (2026-12-audyt-c-pozostale-35.sql). Nic nie zapisano.';
+    END IF;
     SELECT count(*) INTO zle_progresje
     FROM exercises e JOIN exercises n ON n.id = e.next_progression_id
     WHERE n.difficulty_level - e.difficulty_level NOT BETWEEN 0 AND 1
@@ -106,5 +129,6 @@ END $$;
 
 COMMIT;
 
-SELECT id, name, max_recommended_duration, max_recommended_reps, default_tempo, spine_motion_profile, next_progression_id
+SELECT id, name, max_recommended_duration, max_recommended_reps, default_tempo, spine_motion_profile, next_progression_id,
+       pain_relief_zones, tolerance_tags, knee_flexion_max_deg
 FROM exercises WHERE updated_at > (SELECT max(updated_at) FROM exercises_kopia_przed_b) ORDER BY id;

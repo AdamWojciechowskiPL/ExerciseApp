@@ -1,6 +1,6 @@
 'use strict';
 
-// Uruchamia prawdziwe handlery na bazie 200 ćwiczeń; logowanie i Postgres są zaślepione.
+// Uruchamia prawdziwe handlery na bazie 235 ćwiczeń; logowanie i Postgres są zaślepione.
 const Module = require('node:module');
 const path = require('node:path');
 

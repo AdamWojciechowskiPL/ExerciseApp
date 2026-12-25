@@ -1,7 +1,7 @@
 ﻿id;nazwa_obecna;nazwa_proponowana;akceptacja_tak_nie;uwagi
 abWheelRollout;Ab Wheel Rollout (Kneeling);Wyjazd z kółkiem do brzucha w klęku;;
 activeAnkleCircles;Active Ankle Circles;Krążenia stopą;;
-advancedRadicularPainMobilization;Advanced Radicular Pain Mobilization;Ślizg nerwu kulszowego w siadzie zaokrąglonym (trudniejszy);;
+advancedRadicularPainMobilization;Seated Slump Nerve Slider (Advanced);Ślizg nerwu kulszowego w siadzie zaokrąglonym (trudniejszy);;
 autogenicRelaxationHeavinessWarmth;Autogenic Relaxation (Heaviness & Warmth);Trening autogenny: ciężar i ciepło;;
 backBridgeHipExternalRotation;Back Bridge with Hip External Rotation;Mostek z rozchylaniem kolan;;
 bandHipHingeStanding;Standing Banded Hip Hinge;Skłon w biodrach z gumą;;
@@ -19,7 +19,7 @@ cervicalRetractionChinTuck;Neck Retraction / Cervical Retraction (Chin Tuck);Cof
 clamshell;Side-Lying Clamshell;Otwieranie kolan w leżeniu bokiem;;
 clamshellBanded;Banded Clamshell;Otwieranie kolan w leżeniu bokiem z gumą;;
 deadBugBasic;Dead Bug (Basic);Martwy robak (wersja podstawowa);;
-deepCervicalFlexorEnduranceTest;Deep Cervical Flexor Endurance Test;Unoszenie głowy z cofniętą brodą, leżąc tyłem;;
+deepCervicalFlexorEnduranceTest;Deep Neck Flexor Hold (Supine);Unoszenie głowy z cofniętą brodą, leżąc tyłem;;
 diaphragmaticBreathing;Diaphragmatic Breathing;Oddech przeponowy;;
 farmersCarry;Farmer's Carry;Spacer farmera;;
 femoralNerveSliderSupine;Femoral Nerve Slider (Supine);Ślizg nerwu udowego, leżąc tyłem;;
@@ -199,3 +199,38 @@ starExcursionReachAnteromedial;Star Excursion Balance Reach — Anteromedial;Ró
 straightLegRaiseSupine;Supine Straight Leg Raise (SLR);Unoszenie prostej nogi, leżąc tyłem;;
 suitcaseCarry;Suitcase Carry;Spacer z ciężarem w jednej ręce;;
 supineAbdominalBracing;Supine Abdominal Bracing;Napinanie brzucha, leżąc tyłem;;
+supineAbdominalDrawingInManeuverHooklying;Supine Abdominal Drawing-In Maneuver (Hook-Lying);Delikatne wciąganie brzucha w leżeniu;;
+supineAlternatingKneeToChest;Hip Flexion / Knee-to-Chest (Alternating);Przyciąganie kolan do klatki piersiowej na zmianę;;
+supineAnklePumpsLegsElevated;Supine Ankle Pumps (Legs Elevated);Ruchy stóp w leżeniu z uniesionymi nogami;;
+supineBentKneeFallout;Supine Bent Knee Fallout;Opuszczanie ugiętego kolana na bok w leżeniu;;
+supineHeelSlides;Supine Heel Slides;Wysuwanie pięty po podłodze w leżeniu;;
+supineMarchingCore;Supine Marching;Marsz w leżeniu na plecach;;
+supinePelvicTiltAroundNeutral;Supine Pelvic Tilt Around Neutral;Małe pochylenia miednicy w obie strony w leżeniu;;
+supinePelvicTilts;Supine Pelvic Tilts;Dociskanie lędźwi do podłogi w leżeniu;;
+supineResistedHipExtension;Supine Resisted Hip Extension;Prostowanie nogi z gumą w leżeniu;;
+supineSingleKneeFalloutCoreActivation;Supine Single Knee Fall-Out with Core Activation;Opuszczanie kolana na bok z napiętym brzuchem;;"Prawie to samo co supineBentKneeFallout; do rozważenia zostawienie jednego"
+supportedStandingHipExtension;Supported Standing Hip Extension;Cofanie nogi w staniu z podparciem;;
+supportedStandingHipFlexion;Supported Standing Hip Flexion;Unoszenie nogi w przód w staniu z podparciem;;
+supportedStandingPelvicRotationTable;Supported Standing Pelvic Rotation at Table;Obroty miednicy w staniu przy stole;;
+tallKneelingOverheadPress;Tall-Kneeling Overhead Press;Wyciskanie hantli nad głowę w klęku;;
+tallKneelingSingleArmLandminePress;Tall-Kneeling Single-Arm Landmine Press;Wyciskanie sztangi po skosie jedną ręką w klęku;;
+talocruralApGlideMobilization;Talocrural Joint Mobilization (Anterior-to-Posterior Glide) for Dorsiflexion;Ruchomość kostki z gumą w klęku na jednej nodze;;
+wallPushUpPlusStanding;Wall Push-Up Plus (Plus Phase);Wypychanie łopatek w przód przy ścianie;;
+wallSitIsometric;Wall Sit (Isometric Hold);Krzesełko przy ścianie;;
+wallSlideSquat;Wall Slide Squat;Półprzysiad z plecami na ścianie;;
+weightBearingDorsiflexionLunge;Weight-Bearing Dorsiflexion Lunge;Kolano do ściany z piętą na podłodze;;
+weightBearingMWMTalocruralDorsiflexion;Weight-Bearing MWM for Talocrural Dorsiflexion;Kolano nad stopę z gumą na kostce;;
+wholeBodyTensionAndRelease;Whole-Body Tension & Release (Squeeze and Let Go);Napinanie i rozluźnianie całego ciała;;"Prawie to samo co progressiveMuscleRelaxation; do rozważenia zostawienie jednego"
+wobbleBoardSingleLegBalance;Single-Leg Balance — Wobble Board;Stanie na jednej nodze na desce balansowej;;
+woodChop;Woodchop;Ściąganie gumy lub wyciągu po skosie w dół;;
+yBalanceReach;Y-Balance Test (3-Direction Reach);Sięganie stopą w trzech kierunkach;;Skrypt C usuwa słowo „Test” z nazwy angielskiej
+yogaCatCow;Cat-cow (full);Koci grzbiet;;
+yogaChildsPoseBalasana;Child's Pose;Pozycja dziecka;;
+yogaDownwardDog;Downward-Facing Dog;Pies z głową w dół;;
+yogaHappyBaby;Happy Baby Pose;Leżenie z kolanami przy klatce i chwytem za stopy;;
+yogaSavasana;Corpse Pose;Leżenie odprężające na plecach;;
+yogaSupineSpinalTwist;Supine Spinal Twist;Skręt w leżeniu na plecach;;
+yogaToeSquat;Toe Squat;Siad na piętach z podwiniętymi palcami;;
+yogaTreePose;Tree Pose (Vrksasana);Pozycja drzewa;;
+yogaTriangle;Triangle Pose;Pozycja trójkąta;;
+yogaWarriorI;Warrior I;Pozycja wojownika I;;

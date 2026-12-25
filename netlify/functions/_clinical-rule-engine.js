@@ -2,7 +2,7 @@
 
 const { derivePainZoneSet, normalizeDiagnosisArray } = require('./_pain-taxonomy.js');
 const { normalizeWizardPayload } = require('./_wizard-canonical.js');
-const { createClinicalRules, KNOWN_POSITIONS, isRotationalPlane } = require('../../shared/clinical-core/index.js');
+const { createClinicalRules, findSafetyDataGaps, KNOWN_POSITIONS, isRotationalPlane } = require('../../shared/clinical-core/index.js');
 
 function isExerciseSafeForFatigue(ex, strictLevel = 0) {
     const impact = (ex.impact_level || 'low').toLowerCase();
@@ -36,6 +36,7 @@ module.exports = {
     getKneeRomPolicy: sharedClinicalRules.getKneeRomPolicy,
     detectTolerancePattern: sharedClinicalRules.detectTolerancePattern,
     passesTolerancePattern: sharedClinicalRules.passesTolerancePattern,
+    findSafetyDataGaps,
     KNOWN_POSITIONS,
     isRotationalPlane,
     isExerciseSafeForFatigue

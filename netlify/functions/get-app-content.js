@@ -1,6 +1,6 @@
 const { Pool } = require('@neondatabase/serverless');
 const { getUserIdFromEvent } = require('./_auth-helper.js');
-const { buildUserContext, checkExerciseAvailability } = require('./_clinical-rule-engine.js');
+const { buildUserContext, checkExerciseAvailability, findSafetyDataGaps } = require('./_clinical-rule-engine.js');
 const { calculateTiming } = require('./_pacing-engine.js'); // IMPORT NOWEGO SILNIKA (Task B3)
 const { analyzePainResponse, PAIN_HISTORY_SESSIONS } = require('./_pain-monitoring.js');
 
@@ -164,6 +164,7 @@ exports.handler = async (event) => {
         shoulderLoadLevel: ex.shoulder_load_level || 'low',
         overheadRequired: ex.overhead_required === true,
         spineMotionProfile: ex.spine_motion_profile || 'neutral',
+        safetyDataGaps: findSafetyDataGaps(ex),
         toleranceTags: normalizeArray(ex.tolerance_tags),
         conditioningStyle: ex.conditioning_style || 'none',
         recommendedInterval: ex.recommended_interval_sec || null,

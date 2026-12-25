@@ -20,7 +20,9 @@ const EQUIPMENT_LABELS = {
     bench: 'Ławka',
     pillow: 'Poduszka',
     desk: 'Biurko',
-    'landmine attachment': 'Uchwyt landmine'
+    'landmine attachment': 'Uchwyt landmine',
+    table: 'Stół',
+    'wobble board': 'Deska balansowa'
 };
 const ALIASES = { mata: 'exercise mat', mat: 'exercise mat' };
 const NO_EQUIPMENT = new Set(['', 'none', 'brak', 'brak sprzętu', 'masa własna', 'bodyweight']);

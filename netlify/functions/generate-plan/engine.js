@@ -5,7 +5,8 @@ const {
     buildUserContext,
     checkExerciseAvailability,
     getKneeRomPolicy,
-    isExerciseSafeForFatigue
+    isExerciseSafeForFatigue,
+    findSafetyDataGaps
 } = require('../_clinical-rule-engine.js');
 const { calculateTiming } = require('../_pacing-engine.js');
 const { applyMicroLoading } = require('../_amps-engine.js');
@@ -158,6 +159,7 @@ function normalizeExerciseRow(row, userExperience = 'intermediate') {
         kneeFlexionApplicability,
         spineMotionProfile,
         overheadRequired,
+        safetyDataGaps: findSafetyDataGaps(row),
         shoulderLoadLevel,
         intendedPainResponse,
 

@@ -75,19 +75,19 @@ test('Relief movement alone is only a soft hint until two worsenings confirm it'
   assert.equal(clinical.checkExerciseAvailability(flexion, confirmed).allowed, false);
 });
 
-test('US-11: engine tolerates new spine_motion_profile field (NULL-safe)', () => {
+test('US-11: empty spine_motion_profile is treated as unknown, not as neutral', () => {
   const ctx = clinical.buildUserContext({}); // Neutral context
   
   const ex = { 
     id: 'test_us11',
-    spineMotionProfile: null, // Should be handled safely
+    spineMotionProfile: null,
     primary_plane: 'sagittal'
   };
 
   // Direct check of passesTolerancePattern which uses this field
   const res = clinical.passesTolerancePattern(ex, 'flexion_intolerant');
   assert.equal(typeof res, 'boolean');
-  assert.equal(res, true, 'Should default to neutral behavior on null profile');
+  assert.equal(res, false, 'Unknown profile must not pass a direction filter');
 });
 
 test('Diagnosis hard contraindications apply even with zero pain inputs', () => {

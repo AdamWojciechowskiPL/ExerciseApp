@@ -26,8 +26,13 @@ const ClinicalRulesCore = (() => {
     const DEEP_KNEE_FLEXION_DEG = 90;
     const GREEN_SESSIONS_TO_RELAX_DIRECTION = 3;
 
-    // Wykrok wielokierunkowy zawiera skręt tułowia, choć w bazie ma płaszczyznę „multi”.
-    const ROTATIONAL_EXERCISE_IDS = new Set(['multiDirectionalLungeMatrix']);
+    // Baza ma jedno pole na profil ruchu, a te ćwiczenia łączą dwa kierunki.
+    const ROTATIONAL_EXERCISE_IDS = new Set(['multiDirectionalLungeMatrix', 'sphinxPoseGentleRotation']);
+    const EXTENSION_EXERCISE_IDS = new Set(['yogaCatCow', 'seatedCatCowBreathingStretch']);
+    const SPINE_PROFILES = new Set([
+        'neutral', 'lumbar_flexion_loaded', 'lumbar_extension_loaded',
+        'lumbar_rotation_loaded', 'lumbar_lateral_flexion_loaded', 'thoracic_rotation_loaded'
+    ]);
     const SEAT_EQUIPMENT = ['chair', 'bench', 'bed', 'desk', 'krzesło', 'ławka', 'łóżko', 'biurko'];
     const IGNORABLE_EQUIPMENT = new Set(['none', 'brak', '', 'brak sprzętu', 'masa własna', 'bodyweight']);
     const EQUIPMENT_ALIASES = { mata: 'exercise mat', mat: 'exercise mat' };
@@ -48,6 +53,16 @@ const ClinicalRulesCore = (() => {
         'nerve_flossing', 'breathing', 'hip_mobility', 'spine_mobility'
     ]);
 
+    // Puste pole w bazie znaczy „nie wiadomo”, a nie „bezpieczne”. Pole nieobecne (undefined) nie jest luką.
+    const findSafetyDataGaps = (row) => {
+        const spine = row?.spine_motion_profile !== undefined ? row.spine_motion_profile : row?.spineMotionProfile;
+        const gaps = [];
+        if (spine !== undefined && !SPINE_PROFILES.has(norm(spine))) gaps.push('spine');
+        if (row?.metabolic_intensity === null) gaps.push('metabolic');
+        if (row?.overhead_required === null) gaps.push('overhead');
+        return gaps;
+    };
+
     // Jeden odczyt pól dla zapisu z bazy (snake_case), z biblioteki przeglądarki i z silnika planu.
     const readExercise = (ex) => {
         const kneeLoadRaw = getField(ex, 'knee_load_level', 'kneeLoadLevel', null);
@@ -58,8 +73,10 @@ const ClinicalRulesCore = (() => {
         const tags = getField(ex, 'tolerance_tags', 'toleranceTags', []);
         const zones = getField(ex, 'pain_relief_zones', 'painReliefZones', []);
         const equipment = ex?.equipment;
+        const gaps = Array.isArray(ex?.safetyDataGaps) ? ex.safetyDataGaps : findSafetyDataGaps(ex);
         return {
             id: ex?.id,
+            gaps,
             category: norm(ex?.category_id ?? ex?.categoryId ?? ex?.categoryid),
             plane: norm(getField(ex, 'primary_plane', 'primaryPlane', 'multi')) || 'multi',
             position: norm(ex?.position),
@@ -70,7 +87,7 @@ const ClinicalRulesCore = (() => {
             impact: norm(getField(ex, 'impact_level', 'impactLevel', 'low')) || 'low',
             difficulty: Number(getField(ex, 'difficulty_level', 'difficultyLevel', 1)) || 1,
             metabolic: Number(getField(ex, 'metabolic_intensity', 'metabolicIntensity', 1)) || 1,
-            overhead: getField(ex, 'overhead_required', 'overheadRequired', false) === true,
+            overhead: gaps.includes('overhead') || getField(ex, 'overhead_required', 'overheadRequired', false) === true,
             tempo: norm(getField(ex, 'default_tempo', 'defaultTempo', '')),
             tags: Array.isArray(tags) ? tags.map(norm) : [],
             zones: Array.isArray(zones) ? zones.map(norm) : [],
@@ -124,16 +141,17 @@ const ClinicalRulesCore = (() => {
         return 'neutral';
     };
 
-    const hasRotationProfile = (e) => e.spineProfile.includes('rotation_loaded') || ROTATIONAL_EXERCISE_IDS.has(e.id);
+    const hasRotationProfile = (e) => e.gaps.includes('spine') || e.spineProfile.includes('rotation_loaded') || ROTATIONAL_EXERCISE_IDS.has(e.id);
 
     // Pytanie o ruch nasilający dotyczy tułowia, dlatego ćwiczenia kontroli szyi są poza tą regułą.
     const loadsDirection = (e, direction) => {
         if (e.category === 'cervical_motor_control') return false;
+        if (e.gaps.includes('spine')) return true;
         if (direction === 'flexion') {
             return e.spineProfile === 'lumbar_flexion_loaded' || (e.plane === 'flexion' && !e.tags.includes('ok_for_flexion_intolerant'));
         }
         if (direction === 'extension') {
-            return e.spineProfile === 'lumbar_extension_loaded' || (e.plane === 'extension' && !e.tags.includes('ok_for_extension_intolerant'));
+            return e.spineProfile === 'lumbar_extension_loaded' || EXTENSION_EXERCISE_IDS.has(e.id) || (e.plane === 'extension' && !e.tags.includes('ok_for_extension_intolerant'));
         }
         if (direction === 'rotation') return hasRotationProfile(e);
         return false;
@@ -313,7 +331,7 @@ const ClinicalRulesCore = (() => {
 
         const violatesMedicalPrecaution = (ex, ctx) => {
             const e = readExercise(ex);
-            if (ctx.hasCardiometabolicCondition && e.metabolic > MAX_METABOLIC_INTENSITY_WITH_CONDITION) return true;
+            if (ctx.hasCardiometabolicCondition && (e.gaps.includes('metabolic') || e.metabolic > MAX_METABOLIC_INTENSITY_WITH_CONDITION)) return true;
 
             const conditions = ctx.healthConditions || [];
             const hasFragileBones = conditions.includes('osteoporosis') || conditions.includes('steroids_longterm');
@@ -323,7 +341,7 @@ const ClinicalRulesCore = (() => {
             if ((hasFragileBones || isPregnant || conditions.includes('anticoagulants') || conditions.includes('recent_surgery_12w')) && isImpact) return true;
             if (hasFragileBones) {
                 if (loadsDirection(e, 'flexion')) return true;
-                if (e.spineProfile === 'lumbar_rotation_loaded') return true;
+                if (['lumbar_rotation_loaded', 'lumbar_lateral_flexion_loaded'].includes(e.spineProfile)) return true;
                 if (hasRotationProfile(e) && e.spineLoad !== 'low') return true;
                 if (e.spineLoad === 'high') return true;
             }
@@ -377,6 +395,7 @@ const ClinicalRulesCore = (() => {
         DECISION_REASONS,
         KNOWN_POSITIONS,
         isRotationalPlane,
+        findSafetyDataGaps,
         createClinicalRules
     };
 })();

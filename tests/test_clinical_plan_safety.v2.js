@@ -1,6 +1,6 @@
 'use strict';
 
-// Zachowanie prawdziwego generatora na pełnej bazie 200 ćwiczeń.
+// Zachowanie prawdziwego generatora na pełnej bazie 235 ćwiczeń.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { byId, EXERCISES, wizard, planExercises, resetDb, call, fn, NO_EXERTIONAL_SYMPTOMS } = require('./_clinical_harness.js');
@@ -66,10 +66,13 @@ for (const profile of Object.keys(PROFILES)) {
     });
 }
 
-const flexes = (ex) => ex.category_id !== 'cervical_motor_control' && (byId[ex.id].spine_motion_profile === 'lumbar_flexion_loaded'
+const isUnknownSpine = (ex) => byId[ex.id].spine_motion_profile === null;
+const flexes = (ex) => ex.category_id !== 'cervical_motor_control' && (isUnknownSpine(ex) || byId[ex.id].spine_motion_profile === 'lumbar_flexion_loaded'
     || (byId[ex.id].primary_plane === 'flexion' && !(byId[ex.id].tolerance_tags || []).includes('ok_for_flexion_intolerant')));
-const extendsSpine = (ex) => ex.category_id !== 'cervical_motor_control' && byId[ex.id].primary_plane === 'extension'
-    && !(byId[ex.id].tolerance_tags || []).includes('ok_for_extension_intolerant');
+const extendsSpine = (ex) => ex.category_id !== 'cervical_motor_control' && (isUnknownSpine(ex)
+    || byId[ex.id].spine_motion_profile === 'lumbar_extension_loaded'
+    || ['yogaCatCow', 'seatedCatCowBreathingStretch'].includes(ex.id)
+    || (byId[ex.id].primary_plane === 'extension' && !(byId[ex.id].tolerance_tags || []).includes('ok_for_extension_intolerant')));
 
 async function assertNever(profile, predicate, label) {
     const found = new Set((await plansFor(profile)).flatMap(planExercises).filter(predicate).map((ex) => ex.id));
@@ -84,7 +87,7 @@ test('reported aggravating directions never appear in the plan', async () => {
 });
 
 test('cardiometabolic condition excludes metabolic intensity 3 and more', async () => {
-    await assertNever('back_cvd', (ex) => byId[ex.id].metabolic_intensity >= 3, 'intensity');
+    await assertNever('back_cvd', (ex) => byId[ex.id].metabolic_intensity === null || byId[ex.id].metabolic_intensity >= 3, 'intensity');
 });
 
 test('osteoporosis excludes loaded flexion, lumbar rotation and impact', async () => {

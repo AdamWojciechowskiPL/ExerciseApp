@@ -42,3 +42,32 @@ test('the browser and the server take the same decision for every exercise and p
         }
     }
 });
+
+test('an exercise with empty safety fields is never treated as harmless', async () => {
+    const be = fn('_clinical-rule-engine.js');
+    const { normalizeExerciseRow } = fn('generate-plan.js');
+    const complete = EXERCISES.find((ex) => ex.id === 'gluteBridgeIsometric') || EXERCISES[0];
+    const allowed = (gap, overrides) => be.checkExerciseAvailability(normalizeExerciseRow({ ...complete, ...gap }), be.buildUserContext(wizard(overrides))).allowed;
+    const cardiac = { exercise_medical_clearance: { ...NO_EXERTIONAL_SYMPTOMS, cvd: true } };
+
+    for (const overrides of [{ trigger_movements: ['bending_forward'] }, { trigger_movements: ['bending_backward'] }, { trigger_movements: ['twisting'] }, { health_conditions: ['osteoporosis'] }, { physical_restrictions: ['no_twisting'] }]) {
+        assert.equal(allowed({}, overrides), true, JSON.stringify(overrides));
+        assert.equal(allowed({ spine_motion_profile: null }, overrides), false, JSON.stringify(overrides));
+        assert.equal(allowed({ spine_motion_profile: 'literowka' }, overrides), false, JSON.stringify(overrides));
+    }
+    assert.equal(allowed({}, cardiac), true);
+    assert.equal(allowed({ metabolic_intensity: null }, cardiac), false);
+    assert.equal(allowed({ spine_motion_profile: null, metabolic_intensity: null, overhead_required: null }, {}), true, 'no matching risk, no block');
+});
+
+test('exercises that bend the spine both ways are blocked in both directions', () => {
+    const be = fn('_clinical-rule-engine.js');
+    const { normalizeExerciseRow } = fn('generate-plan.js');
+    for (const id of ['yogaCatCow', 'seatedCatCowBreathingStretch']) {
+        const row = normalizeExerciseRow(EXERCISES.find((ex) => ex.id === id));
+        for (const trigger of ['bending_forward', 'bending_backward']) {
+            const ctx = be.buildUserContext(wizard({ trigger_movements: [trigger] }));
+            assert.equal(be.checkExerciseAvailability(row, ctx).allowed, false, `${id}, ${trigger}`);
+        }
+    }
+});

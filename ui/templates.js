@@ -1,3 +1,4 @@
+import { formatEquipmentList } from './equipmentLabels.js';
 import { state } from '../state.js';
 import { extractYoutubeId, calculateSystemLoad, calculateClinicalProfile, getSessionFocus, getISODate } from '../utils.js';
 import { BADGES_CONFIG } from '../gamification.js';
@@ -7,18 +8,18 @@ import { BADGES_CONFIG } from '../gamification.js';
 const PHASE_NAMES = {
     'control': 'Kontrola',
     'mobility': 'Mobilność',
-    'capacity': 'Pojemność',
+    'capacity': 'Wytrzymałość',
     'strength': 'Siła',
-    'metabolic': 'Metabolizm',
-    'deload': 'Deload',
-    'rehab': 'Rehab'
+    'metabolic': 'Kondycja',
+    'deload': 'Lżejszy tydzień',
+    'rehab': 'Tryb ochronny'
 };
 
 const GOAL_NAMES = {
     'pain_relief': 'Redukcja Bólu',
     'fat_loss': 'Redukcja Tłuszczu',
-    'strength': 'Siła & Hipertrofia',
-    'prevention': 'Zdrowie & Prewencja',
+    'strength': 'Siła',
+    'prevention': 'Zapobieganie',
     'mobility': 'Sprawność',
     'sport_return': 'Powrót do Sportu',
     'default': 'Ogólnorozwojowy'
@@ -126,12 +127,12 @@ function generatePhaseWidget(phaseData) {
         target = 0;
 
         if (activePhaseId === 'rehab') {
-            overrideLabel = '🚑 REHAB';
-            educationalMessage = "Priorytet: Bezpieczeństwo. Zmniejszyliśmy obciążenia, by wyciszyć objawy.";
+            overrideLabel = 'Po nasileniu bólu';
+            educationalMessage = "Treningi są krótsze i lżejsze, bo ból się nasilił.";
         }
         else if (activePhaseId === 'deload') {
-            overrideLabel = '🔋 DELOAD';
-            educationalMessage = "Priorytet: Regeneracja. Lżejszy tydzień pozwoli na superkompensację.";
+            overrideLabel = 'Mniej serii';
+            educationalMessage = "Mniej serii, bo wzrósł ból lub zmęczenie.";
         }
     }
 
@@ -219,7 +220,7 @@ export function generateHeroDashboardHTML(stats) {
             </div>
             <div class="hero-metrics-grid">
                 <div class="metric-item" title="Twoja aktualna seria"><svg class="metric-icon" width="16" height="16"><use href="#icon-streak-fire"/></svg><div class="metric-text"><span class="metric-label">Seria</span><span class="metric-value ${loadingClass}">${stats.streak !== undefined ? stats.streak : '-'} Dni</span></div></div>
-                <div class="metric-item" title="Wskaźnik odporności"><svg class="metric-icon" width="16" height="16"><use href="#icon-shield-check"/></svg><div class="metric-text"><span class="metric-label">Tarcza</span><span class="metric-value shield-score ${shieldClass} ${loadingClass}">${resilienceScore}${isLoading ? '' : '%'}</span></div></div>
+                <div class="metric-item" title="Regularność treningów"><svg class="metric-icon" width="16" height="16"><use href="#icon-shield-check"/></svg><div class="metric-text"><span class="metric-label">Tarcza</span><span class="metric-value shield-score ${shieldClass} ${loadingClass}">${resilienceScore}${isLoading ? '' : '%'}</span></div></div>
                 <div class="metric-item" title="Poziom zmęczenia"><svg class="metric-icon" width="16" height="16"><use href="#icon-battery"/></svg><div class="metric-text"><span class="metric-label">Zmęczenie</span><span class="metric-value fatigue-score ${fatigueClass} ${loadingClass}">${fatigueLabel}</span></div></div>
             </div>
         </div>
@@ -242,25 +243,21 @@ export function generateSkeletonDashboardHTML() {
     </div>`;
 }
 
+// Samopoczucie tylko zmniejsza obciążenie. O ból pytamy osobno, w skali 0–10.
+export const WELLNESS_OPTIONS = [
+    { level: 0, icon: '🚀', label: 'Świetnie' },
+    { level: 3, icon: '🙂', label: 'Dobrze' },
+    { level: 5, icon: '😐', label: 'Średnio' },
+    { level: 7, icon: '😞', label: 'Źle' }
+];
+export const DEFAULT_WELLNESS = 3;
+
 export function generateCalendarPageHTML(dayData, estimatedMinutes, dateObj, wizardData = null) {
     const dayName = dateObj.toLocaleDateString('pl-PL', { weekday: 'long' });
     const dayNumber = dateObj.getDate();
     const monthYear = dateObj.toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' });
 
-    const equipmentSet = new Set();
-    [...(dayData.warmup || []), ...(dayData.main || []), ...(dayData.cooldown || [])].forEach(ex => {
-        if (Array.isArray(ex.equipment)) {
-            ex.equipment.forEach(item => equipmentSet.add(item.trim().toLowerCase()));
-        } else if (ex.equipment) {
-            ex.equipment.split(',').forEach(item => equipmentSet.add(item.trim().toLowerCase()));
-        }
-    });
-    const ignoreList = ['brak', 'none', 'brak sprzętu', 'masa własna', 'bodyweight', ''];
-    const filteredEquipment = [...equipmentSet].filter(item => !ignoreList.includes(item));
-
-    const equipmentText = filteredEquipment.length > 0
-        ? filteredEquipment.map(item => item.charAt(0).toUpperCase() + item.slice(1)).join(', ')
-        : 'Bodyweight';
+    const equipmentText = formatEquipmentList([...(dayData.warmup || []), ...(dayData.main || []), ...(dayData.cooldown || [])]);
 
     const systemLoad = calculateSystemLoad(dayData, false);
     const clinicalTags = calculateClinicalProfile(dayData);
@@ -380,11 +377,7 @@ export function generateCalendarPageHTML(dayData, estimatedMinutes, dateObj, wiz
                 <div class="sheet-wellness">
                     <div class="sheet-wellness-label">Jak się czujesz?</div>
                     <div class="pain-selector">
-                        <div class="pain-option" data-level="0">🚀 <span>Świetnie</span></div>
-                        <div class="pain-option selected" data-level="3">🙂 <span>Dobrze</span></div>
-                        <div class="pain-option" data-level="5">😐 <span>Średnio</span></div>
-                        <div class="pain-option" data-level="7">🤕 <span>Boli</span></div>
-                        <div class="pain-option" data-level="9">🛑 <span>Źle</span></div>
+                        ${WELLNESS_OPTIONS.map(({ level, icon, label }) => `<div class="pain-option ${level === DEFAULT_WELLNESS ? 'selected' : ''}" data-level="${level}">${icon} <span>${label}</span></div>`).join('')}
                     </div>
                 </div>
 
@@ -643,16 +636,8 @@ export function generatePreTrainingCardHTML(ex, index) {
     const lvl = ex.difficultyLevel || 1;
     const categoryName = formatCategoryName(ex.categoryId);
 
-    let equipLabel = '';
-    if (Array.isArray(ex.equipment)) {
-        equipLabel = ex.equipment.join(', ');
-    } else {
-        equipLabel = ex.equipment || '';
-    }
-
-    const ignoreList = ['brak', 'none', 'brak sprzętu', 'masa własna', 'bodyweight', ''];
-    const showEquipBadge = equipLabel.length > 0 && !ignoreList.includes(equipLabel.toLowerCase().trim());
-    const formattedEquipLabel = equipLabel.split(',').map(item => item.trim().charAt(0).toUpperCase() + item.trim().slice(1)).join(', ');
+    const formattedEquipLabel = formatEquipmentList([ex], '');
+    const showEquipBadge = formattedEquipLabel.length > 0;
 
     const hasAnimation = !!ex.hasAnimation;
     const affinityBadge = getAffinityBadge(exerciseId);
@@ -681,15 +666,11 @@ export function generatePreTrainingCardHTML(ex, index) {
         let border = '#ccc';
         let tip = '';
 
-        if (ex.modification.type === 'boost') {
-            bg = '#fdf4ff'; color = '#86198f'; border = '#f0abfc';
-            tip = "Zwiększamy liczbę serii dla lepszego efektu.";
-        }
-        else if (ex.modification.type === 'eco') {
+        if (ex.modification.type === 'eco') {
             bg = '#eff6ff'; color = '#1d4ed8'; border = '#93c5fd';
             tip = "Oszczędzamy energię.";
         }
-        else if (ex.modification.type === 'care' || ex.modification.type === 'sos') {
+        else if (ex.modification.type === 'care') {
             bg = '#fff7ed'; color = '#c2410c'; border = '#fdba74';
             tip = "Zmniejszona objętość dla bezpieczeństwa.";
         }

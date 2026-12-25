@@ -1,8 +1,9 @@
 
 const assert = require('assert');
 const {
-    violatesDiagnosisHardContraindications,
-    violatesSeverePainRules
+    buildUserContext,
+    checkExerciseAvailability,
+    violatesDiagnosis
 } = require('../netlify/functions/_clinical-rule-engine.js');
 const {
     analyzePainResponse
@@ -26,26 +27,29 @@ function runTest(name, testFn) {
     }
 }
 
+const severeContext = (location) => ({
+    ...buildUserContext({ pain_locations: [location], pain_intensity: 8, daily_impact: 8 }),
+    difficultyCap: 5
+});
+const isBlocked = (ex, ctx, zone) => !checkExerciseAvailability({ ...ex, pain_relief_zones: [zone] }, ctx).allowed;
+
 // --- US-01: Safer Knee Flexion Logic ---
 runTest('US-01: Chondromalacia + Severe + CKC + 45° -> Allowed', () => {
     const ex = { knee_load_level: 'low', is_foot_loading: true, kneeFlexionApplicability: true, kneeFlexionMaxDeg: 45 };
-    const ctx = { isSevere: true };
-    const diagnosis = new Set(['chondromalacia']);
-    assert.strictEqual(violatesDiagnosisHardContraindications(ex, diagnosis, ctx), false);
+    const ctx = { isSevere: true, medicalDiagnosis: ['chondromalacia'] };
+    assert.strictEqual(violatesDiagnosis(ex, ctx), false);
 });
 
 runTest('US-01: Chondromalacia + Severe + CKC + 70° -> Blocked', () => {
     const ex = { knee_load_level: 'low', is_foot_loading: true, kneeFlexionApplicability: true, kneeFlexionMaxDeg: 70 };
-    const ctx = { isSevere: true };
-    const diagnosis = new Set(['chondromalacia']);
-    assert.strictEqual(violatesDiagnosisHardContraindications(ex, diagnosis, ctx), true);
+    const ctx = { isSevere: true, medicalDiagnosis: ['chondromalacia'] };
+    assert.strictEqual(violatesDiagnosis(ex, ctx), true);
 });
 
 runTest('US-01: Chondromalacia + Severe + OKC + 75° -> Allowed', () => {
     const ex = { knee_load_level: 'low', is_foot_loading: false, kneeFlexionApplicability: true, kneeFlexionMaxDeg: 75 };
-    const ctx = { isSevere: true };
-    const diagnosis = new Set(['chondromalacia']);
-    assert.strictEqual(violatesDiagnosisHardContraindications(ex, diagnosis, ctx), false);
+    const ctx = { isSevere: true, medicalDiagnosis: ['chondromalacia'] };
+    assert.strictEqual(violatesDiagnosis(ex, ctx), false);
 });
 
 // --- US-02: Pain Thresholds ---
@@ -93,44 +97,42 @@ runTest('US-03: Cervical + Severe + Overhead + ScapularStability + Diff=2 -> All
         difficulty_level: 2,
         primary_plane: 'sagittal'
     };
-    const ctx = { isSevere: true, painFilters: new Set(['cervical']) };
-    const diagnosis = new Set([]);
-    assert.strictEqual(violatesDiagnosisHardContraindications(ex, diagnosis, ctx), false);
+    const ctx = severeContext('cervical');
+    assert.strictEqual(isBlocked(ex, ctx, 'cervical'), false);
 });
 
 runTest('US-03: Cervical + Severe + Overhead + HipExtension (Wrong Cat) -> Blocked', () => {
     const ex = {
         overheadRequired: true,
-        category_id: 'hipextension',
+        category_id: 'hip_extension',
         difficulty_level: 2,
         primary_plane: 'sagittal'
     };
-    const ctx = { isSevere: true, painFilters: new Set(['cervical']) };
-    const diagnosis = new Set([]);
-    assert.strictEqual(violatesDiagnosisHardContraindications(ex, diagnosis, ctx), true);
+    const ctx = severeContext('cervical');
+    assert.strictEqual(isBlocked(ex, ctx, 'cervical'), true);
 });
 
 // --- US-04: Severe Pain Difficulty Cap Exception ---
 runTest('US-04: Severe + CoreAntiRotation + Diff=3 + Controlled -> Allowed', () => {
     const ex = {
-        category_id: 'coreantirotation',
+        category_id: 'core_anti_rotation',
         difficulty_level: 3,
         default_tempo: '3010', // Controlled
         metabolic_intensity: 2
     };
-    const ctx = { isSevere: true };
-    assert.strictEqual(violatesSeverePainRules(ex, ctx), false);
+    const ctx = severeContext('low_back');
+    assert.strictEqual(isBlocked(ex, ctx, 'low_back'), false);
 });
 
 runTest('US-04: Severe + HipExtension + Diff=3 + Dynamic (Wrong Tempo) -> Blocked', () => {
     const ex = {
-        category_id: 'hipextension',
+        category_id: 'hip_extension',
         difficulty_level: 3,
         default_tempo: 'Dynamicznie',
         metabolic_intensity: 2
     };
-    const ctx = { isSevere: true };
-    assert.strictEqual(violatesSeverePainRules(ex, ctx), true);
+    const ctx = severeContext('low_back');
+    assert.strictEqual(isBlocked(ex, ctx, 'low_back'), true);
 });
 
 console.log(`\nTests Completed: ${passed} Passed, ${failed} Failed.`);

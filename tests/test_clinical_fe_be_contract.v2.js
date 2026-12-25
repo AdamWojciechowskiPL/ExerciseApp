@@ -32,14 +32,14 @@ function ex(base = {}) {
   };
 }
 
-async function expectSame(caseName, wizard, exercise, options = {}) {
+async function expectSame(caseName, wizard, exercise) {
   const fe = await loadFrontend();
   const feCtx = fe.buildClinicalContext(wizard);
   const beCtx = be.buildUserContext(wizard);
   assert.deepEqual(feCtx.acuteGuard, beCtx.acuteGuard, `${caseName}: acuteGuard mismatch`);
   assert.deepEqual(feCtx.toleranceBias, beCtx.toleranceBias, `${caseName}: toleranceBias mismatch`);
-  const feResult = fe.checkExerciseAvailability(exercise, feCtx, options);
-  const beResult = be.checkExerciseAvailability(exercise, beCtx, options);
+  const feResult = fe.checkExerciseAvailability(exercise, feCtx);
+  const beResult = be.checkExerciseAvailability(exercise, beCtx);
   assert.deepEqual(feResult, beResult, `${caseName}: checkExerciseAvailability mismatch`);
 
   const fePass = fe.passesTolerancePattern(exercise, feCtx.tolerancePattern);
@@ -69,10 +69,10 @@ test('FE/BE contract parity matrix for clinical rules', async () => {
       expected: { allowed: false, reason: 'physical_restriction' }
     },
     {
-      name: 'disc_herniation_not_hard_blocked_by_diagnosis_only',
+      name: 'disc_herniation_blocks_high_impact',
       wizard: { medical_diagnosis: ['disc_herniation'] },
       exercise: ex({ impact_level: 'high', impactLevel: 'high' }),
-      expected: { allowed: true, reason: null }
+      expected: { allowed: false, reason: 'diagnosis_contraindication' }
     },
     {
       name: 'severe_pain_filters_high_spine_load',
@@ -105,8 +105,14 @@ test('FE/BE contract parity matrix for clinical rules', async () => {
       expected: { allowed: true, reason: null }
     },
     {
-      name: 'tolerance_pattern_soft_bias',
+      name: 'reported_trigger_blocks_from_first_day',
       wizard: { trigger_movements: ['bending_forward'] },
+      exercise: ex({ primary_plane: 'flexion', primaryPlane: 'flexion' }),
+      expected: { allowed: false, reason: 'biomechanics_mismatch' }
+    },
+    {
+      name: 'relief_only_is_soft_bias',
+      wizard: { relief_movements: ['bending_backward'] },
       exercise: ex({ primary_plane: 'flexion', primaryPlane: 'flexion' }),
       expected: { allowed: true, reason: 'directional_bias' }
     },

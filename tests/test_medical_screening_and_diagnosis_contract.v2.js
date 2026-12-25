@@ -27,7 +27,7 @@ function makeEvent(body) {
 test('canonical diagnosis list covers clinical rule-engine diagnoses', () => {
   const canonicalDiagnosis = new Set(canonical.CANONICAL.medical_diagnosis || []);
 
-  const clinicalSource = fs.readFileSync(path.resolve(__dirname, '..', 'netlify', 'functions', '_clinical-rule-engine.js'), 'utf8');
+  const clinicalSource = fs.readFileSync(path.resolve(__dirname, '..', 'shared', 'clinical-core', 'index.js'), 'utf8');
   const matches = [...clinicalSource.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
   const diagnosisFromRules = new Set(matches.filter((v) => v.includes('_rehab') || ['chondromalacia', 'meniscus_tear', 'knee_oa', 'disc_herniation', 'spondylolisthesis'].includes(v)));
 
@@ -48,7 +48,7 @@ test('canonical aliases normalize backend diagnosis variants', () => {
 
 test('knee_oa and osteoarthritis alias trigger identical OA weighting logic', () => {
   const pool = [
-    { category_id: 'vmo_activation' },
+    { category_id: 'patellofemoral_control' },
     { category_id: 'glute_activation' },
     { category_id: 'hip_extension' },
     { category_id: 'conditioning_cardio' }
@@ -62,7 +62,6 @@ test('knee_oa and osteoarthritis alias trigger identical OA weighting logic', ()
   const weightsKneeOa = plan.buildDynamicCategoryWeights(pool, kneeOaPayload, plan.safeBuildUserContext(kneeOaPayload));
   const weightsAlias = plan.buildDynamicCategoryWeights(pool, aliasPayload, plan.safeBuildUserContext(aliasPayload));
 
-  assert.equal(weightsKneeOa.vmo_activation > weightsBaseline.vmo_activation, true);
   assert.equal(weightsKneeOa.glute_activation > weightsBaseline.glute_activation, true);
   assert.equal(weightsKneeOa.hip_extension > weightsBaseline.hip_extension, true);
   assert.equal(weightsKneeOa.conditioning_cardio < weightsBaseline.conditioning_cardio, true);
@@ -103,7 +102,7 @@ test('current activity status normalization keeps only canonical values', () => 
 
 
 
-test('medical screening normalization persists explicit none and infers none for all-negative payload', () => {
+test('medical screening normalization lets a symptom win over none and never infers none', () => {
   const explicitNone = canonical.normalizeWizardPayload({
     exercise_medical_clearance: {
       none: true,
@@ -111,10 +110,8 @@ test('medical screening normalization persists explicit none and infers none for
     }
   });
 
-  assert.equal(explicitNone.exercise_medical_clearance.none, true);
-  for (const field of canonical.CANONICAL.exercise_medical_clearance_fields) {
-    assert.equal(explicitNone.exercise_medical_clearance[field], false);
-  }
+  assert.equal(explicitNone.exercise_medical_clearance.none, false);
+  assert.equal(explicitNone.exercise_medical_clearance.cvd, true);
 
   const allNegative = canonical.normalizeWizardPayload({
     exercise_medical_clearance: {
@@ -129,7 +126,7 @@ test('medical screening normalization persists explicit none and infers none for
     }
   });
 
-  assert.equal(allNegative.exercise_medical_clearance.none, true);
+  assert.equal(allNegative.exercise_medical_clearance.none, false);
 });
 
 
@@ -246,20 +243,25 @@ test('helpers detect high-intensity intent and positive screening flags', () => 
   assert.equal(plan.isCautiousOnlyIntent({ primary_goal: 'fat_loss' }), false);
 });
 
-test('frontend diagnosis step renders full list independent from pain locations map', () => {
+test('frontend diagnosis step renders only approved diagnoses, independent from pain locations map', () => {
   const wizardSource = fs.readFileSync(path.resolve(__dirname, '..', 'ui', 'wizard.js'), 'utf8');
 
   assert.doesNotMatch(wizardSource, /diagnosisTriggerMap/, 'pain-location diagnosis filtering should be removed');
   assert.match(
     wizardSource,
-    /renderMultiSelect\(c, title, MEDICAL_DIAGNOSIS_OPTIONS, 'medical_diagnosis', hint\);/,
-    'wizard should always render full diagnosis option list'
+    /MEDICAL_DIAGNOSIS_OPTIONS\.filter\(\(opt\) => APPROVED_DIAGNOSES\.has\(opt\.val\) \|\| savedDiagnoses\.has\(opt\.val\)\)/,
+    'diagnoses without approved rules stay hidden'
   );
+  // Zapisane wcześniej urazy więzadeł zostają, bo mają reguły chroniące kolano. Pozostałe ukryte zamieniamy na „inne”.
+  assert.match(wizardSource, /KEPT_WHEN_SAVED = new Set\(\['acl_rehab', 'mcl_rehab', 'lcl_rehab'\]\)/);
+  assert.match(wizardSource, /savedDiagnoses = new Set\(normalizeSavedDiagnoses\(/, 'raw saved values never reach the list');
 });
 
 
-test('wizard normalizes medical screening state to keep explicit negative answer on reopen', () => {
+test('wizard never assumes a negative medical answer and asks again on reopen', () => {
   const wizardSource = fs.readFileSync(path.resolve(__dirname, '..', 'ui', 'wizard.js'), 'utf8');
   assert.match(wizardSource, /function normalizeMedicalScreeningState\(source = \{\}\)/);
-  assert.match(wizardSource, /exercise_medical_clearance: normalizeMedicalScreeningState\(saved\.exercise_medical_clearance\)/);
+  assert.match(wizardSource, /out\.none = raw\.none === true && !hasPositive;/);
+  assert.match(wizardSource, /exercise_medical_clearance: getSavedCardiometabolicConditions\(saved\.exercise_medical_clearance\)/);
+  assert.match(wizardSource, /red_flags: \[\],/);
 });

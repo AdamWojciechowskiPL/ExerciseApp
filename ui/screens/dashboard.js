@@ -11,7 +11,8 @@ import {
     generateCalendarPageHTML,
     generateRestCalendarPageHTML,
     generateCompletedMissionCardHTML,
-    generateSkeletonDashboardHTML
+    generateSkeletonDashboardHTML,
+    DEFAULT_WELLNESS
 } from '../templates.js';
 import { renderPreTrainingScreen, renderProtocolStart } from './training.js';
 import { renderDayDetailsScreen } from './history.js';
@@ -20,6 +21,8 @@ import { renderMoveDayModal, renderDetailAssessmentModal } from '../modals.js';
 import dataStore from '../../dataStore.js';
 import { initWizard } from '../wizard.js';
 import { handleHistoryInteractions } from '../historyInteractions.js';
+import { generateSafetyBlockHTML, getActiveSafetyBlock } from '../../safetyGate.js';
+import { createNextDayCard, getSessionAwaitingNextDayAnswer } from '../painCheck.js';
 
 // --- POMOCNICZE FUNKCJE STORAGE ---
 // savePlanToStorage is now imported from utils.js
@@ -190,7 +193,7 @@ const createGlobalMenu = () => {
             closeGlobalMenu();
 
             if (action === 'preview') {
-                renderPreTrainingScreen(parseInt(dayId, 10), 3, true);
+                renderPreTrainingScreen(parseInt(dayId, 10), DEFAULT_WELLNESS, true);
             }
             if (action === 'rest') handleTurnToRest(date);
             if (action === 'move') handleMoveDay(date);
@@ -292,6 +295,15 @@ function attachLongPressHandlers(element, dataCallback) {
     });
 }
 
+function renderPlanUpdateError(error) {
+    const needsQuestionnaire = error.status === 422;
+    containers.days.innerHTML = needsQuestionnaire
+        ? `<div class="error-msg"><p>Nie możemy przygotować planu na podstawie zapisanych odpowiedzi. Wypełnij ankietę ponownie.</p>
+            <button type="button" id="plan-error-wizard-btn" class="action-btn">Wypełnij ankietę</button></div>`
+        : `<div class="error-msg">${error.body?.message || 'Plan nie został zaktualizowany. Sprawdź połączenie i otwórz aplikację ponownie.'}</div>`;
+    containers.days.querySelector('#plan-error-wizard-btn')?.addEventListener('click', () => initWizard(true));
+}
+
 // --- GŁÓWNA FUNKCJA RENDERUJĄCA ---
 
 export const renderMainScreen = async (isLoading = false) => {
@@ -321,15 +333,24 @@ export const renderMainScreen = async (isLoading = false) => {
         return;
     }
 
+    const safetyBlock = getActiveSafetyBlock();
+    if (safetyBlock) {
+        document.getElementById('hero-dashboard')?.classList.add('hidden');
+        containers.days.innerHTML = generateSafetyBlockHTML(safetyBlock);
+        containers.days.querySelector('#safety-recheck-btn').addEventListener('click', () => initWizard(true));
+        navigateTo('main');
+        return;
+    }
+
     const wizardData = state.settings.wizardData;
     const hasWizardData = wizardData && Object.keys(wizardData).length > 0;
 
     if (!hasWizardData) {
         containers.days.innerHTML = `
             <div style="text-align:center; padding: 3rem 1rem;">
-                <h3>Witaj w Virtual Physio</h3>
-                <p>Nie mamy Twoich danych. Wypełnij ankietę, aby wygenerować program.</p>
-                <button id="start-wizard-btn" class="action-btn" style="margin-top:1rem;">Uruchom Kreatora</button>
+                <h3>Zacznij od ankiety</h3>
+                <p>Zapytamy o ból, zdrowie i sprzęt, a potem ułożymy plan ćwiczeń.</p>
+                <button id="start-wizard-btn" class="action-btn" style="margin-top:1rem;">Wypełnij ankietę</button>
             </div>
         `;
         document.getElementById('start-wizard-btn').addEventListener('click', () => initWizard(true));
@@ -355,13 +376,17 @@ export const renderMainScreen = async (isLoading = false) => {
             return renderMainScreen(false);
         } catch (e) {
             console.error(e);
-            containers.days.innerHTML = `<div class="error-msg">Błąd aktualizacji planu.</div>`;
+            if (getActiveSafetyBlock()) return renderMainScreen(false);
+            renderPlanUpdateError(e);
             return;
         }
     }
 
     renderHero();
     containers.days.innerHTML = '';
+
+    const unansweredSession = getSessionAwaitingNextDayAnswer();
+    if (unansweredSession) containers.days.appendChild(createNextDayCard(unansweredSession, () => renderMainScreen(false)));
 
     const todaysSessions = state.userProgress[todayISO] || [];
     const completedSession = todaysSessions.find(s => s.status === 'completed');
@@ -462,11 +487,10 @@ export const renderMainScreen = async (isLoading = false) => {
             opt.addEventListener('click', () => {
                 painOptions.forEach(o => o.classList.remove('selected'));
                 opt.classList.add('selected');
-                const painLevel = parseInt(opt.dataset.level, 10);
+                const wellness = parseInt(opt.dataset.level, 10);
 
                 // 1. Przeliczenie planu przez Asystenta
-                const checkPlan = assistant.adjustTrainingVolume(finalPlan, painLevel);
-                const isSOS = checkPlan?._modificationInfo?.shouldSuggestSOS;
+                const checkPlan = assistant.adjustTrainingVolume(finalPlan, wellness);
 
                 // --- FIX: WYMUSZENIE PRZELICZENIA CZASU ---
                 // Usuwamy właściwość estimatedDurationMin, jeśli została skopiowana
@@ -504,35 +528,14 @@ export const renderMainScreen = async (isLoading = false) => {
                     }
                 }
 
-                if (isSOS) {
-                    startBtn.textContent = "🏥 Aktywuj Protokół SOS";
-                    startBtn.style.backgroundColor = "var(--danger-color)";
-                    startBtn.dataset.mode = 'sos';
-                } else {
-                    startBtn.innerHTML = `<div class="btn-content-wrapper"><span class="btn-icon-bg"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5v14l11-7z"></path></svg></span><span>Rozpocznij Trening</span></div>`;
-                    startBtn.style.backgroundColor = "";
-                    startBtn.dataset.mode = 'normal';
-                }
-                startBtn.dataset.initialPain = painLevel;
+                startBtn.dataset.wellness = wellness;
             });
         });
 
         startBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            const pain = parseInt(startBtn.dataset.initialPain, 10) || 0;
-            if (startBtn.dataset.mode === 'sos') {
-                if (confirm("Uruchomić bezpieczny Protokół SOS?")) {
-                    const protocol = generateBioProtocol({
-                        mode: 'sos',
-                        focusZone: state.settings.wizardData?.pain_locations?.[0] || 'lumbar_general',
-                        durationMin: 10,
-                        userContext: state.settings.wizardData || {}
-                    });
-                    renderProtocolStart(protocol);
-                    return;
-                }
-            }
-            renderPreTrainingScreen(finalPlan.dayNumber, pain, true);
+            const wellness = parseInt(startBtn.dataset.wellness ?? DEFAULT_WELLNESS, 10);
+            renderPreTrainingScreen(finalPlan.dayNumber, wellness, true);
         });
     }
 
@@ -570,20 +573,21 @@ function renderBioHub() {
     const wz = state.settings.wizardData || {};
     const protocols = [];
 
-    const canBurn = state.userStats?.resilience?.status !== 'Critical';
-    if (canBurn) protocols.push({ mode: 'burn', zone: 'metabolic', time: 15, title: 'Metabolic Burn', desc: 'Low-impact Fat Loss', icon: '🔥', styleClass: 'bio-card-booster' });
+    const clearance = wz.exercise_medical_clearance || {};
+    const hasCardiometabolicCondition = ['cvd', 'metabolic', 'renal'].some((field) => clearance[field] === true);
+    const canDoConditioning = state.userStats?.resilience?.status !== 'Critical' && !hasCardiometabolicCondition;
+    if (canDoConditioning) protocols.push({ mode: 'burn', zone: 'metabolic', time: 15, title: 'Lekka kondycja', desc: 'Wyższe tętno, bez skoków', tag: 'KONDYCJA', icon: '🔥', styleClass: 'bio-card-booster' });
 
-    protocols.push({ mode: 'booster', zone: 'core', time: 5, title: 'Brzuch ze stali', desc: 'Szybki obwód', icon: '⚡' });
+    protocols.push({ mode: 'booster', zone: 'core', time: 5, title: 'Mięśnie brzucha', desc: 'Krótki obwód', icon: '⚡' });
     protocols.push({ mode: 'flow', zone: 'full_body', time: 8, title: 'Mobility Flow', desc: 'Płynny ruch całego ciała', icon: '🌊' });
     protocols.push({ mode: 'calm', zone: 'sleep', time: 10, title: 'Głęboki Reset', desc: 'Oddech i wyciszenie', icon: '🌙' });
 
     if (wz.work_type === 'sedentary') protocols.unshift({ mode: 'flow', zone: 'office', time: 5, title: 'Anty-Biuro', desc: 'Rozprostuj się po pracy', icon: '🪑' });
-    if (wz.pain_locations?.includes('cervical')) protocols.unshift({ mode: 'sos', zone: 'cervical', time: 4, title: 'Szyja: Ratunek', desc: 'Ulga w napięciu karku', icon: '💊' });
 
     const cardsHTML = protocols.map(p => `
         <div class="bio-card ${p.styleClass || `bio-card-${p.mode}`}" data-mode="${p.mode}" data-zone="${p.zone}" data-time="${p.time}">
             <div class="bio-bg-icon">${p.icon}</div>
-            <div class="bio-header"><span class="bio-tag">${p.mode.toUpperCase()}</span><span class="bio-duration">⏱ ${p.time} min</span></div>
+            <div class="bio-header"><span class="bio-tag">${p.tag || p.mode.toUpperCase()}</span><span class="bio-duration">⏱ ${p.time} min</span></div>
             <div><div class="bio-title">${p.title}</div><div class="bio-desc">${p.desc}</div></div>
         </div>
     `).join('');
@@ -662,7 +666,7 @@ function renderUpcomingQueue(days, todayISO) {
             if (card.dataset.longPressTriggered === "true") return;
             if (e.target.closest('.ctx-menu-btn')) return;
             e.stopPropagation();
-            renderPreTrainingScreen(parseInt(card.dataset.dayId, 10), 3, true);
+            renderPreTrainingScreen(parseInt(card.dataset.dayId, 10), DEFAULT_WELLNESS, true);
         });
     });
 }

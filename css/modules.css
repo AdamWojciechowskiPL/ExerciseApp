@@ -1974,3 +1974,184 @@ input[type="range"] {
 .modal-full-btn {
     width: 100%;
 }
+
+/* BÓL I BEZPIECZEŃSTWO */
+.pain-scale {
+    margin: 1rem 0;
+    padding: 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    background: var(--card-background);
+}
+
+.pain-scale.missing {
+    border-color: var(--danger-color);
+}
+
+.pain-scale legend {
+    padding: 0 6px;
+    font-weight: 700;
+    font-size: 0.95rem;
+}
+
+.pain-scale-options {
+    display: grid;
+    grid-template-columns: repeat(11, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.pain-scale-option {
+    position: relative;
+    cursor: pointer;
+}
+
+.pain-scale-option input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.pain-scale-option span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    font-weight: 700;
+}
+
+.pain-scale-option input:focus-visible + span {
+    outline: 3px solid var(--accent-color);
+}
+
+.pain-scale-option input:checked + span {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: var(--light-text-color);
+}
+
+.pain-scale-ends {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: 0.75rem;
+    color: var(--muted-text-color);
+}
+
+.next-day-card,
+.no-training-panel,
+.safety-block {
+    margin-bottom: 1.25rem;
+    padding: 1rem;
+    border: 1px solid var(--border-color);
+    border-left: 5px solid var(--primary-color);
+    border-radius: var(--radius-lg);
+    background: var(--card-background);
+    box-shadow: var(--shadow-card);
+}
+
+.next-day-card h3,
+.no-training-panel h3,
+.safety-block h2 {
+    margin: 0 0 0.5rem;
+}
+
+.next-day-options {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+
+.no-training-panel,
+.safety-block {
+    border-left-color: var(--danger-color);
+}
+
+.safety-block-planned {
+    border-left-color: var(--inprogress-color);
+}
+
+.safety-block h3 {
+    margin: 1rem 0 0.25rem;
+    font-size: 1rem;
+}
+
+.safety-call-btn {
+    display: block;
+    padding: 14px;
+    border-radius: var(--radius-lg);
+    background: var(--danger-color);
+    color: var(--light-text-color);
+    font-size: 1.1rem;
+    font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+}
+
+.check-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 0;
+    cursor: pointer;
+}
+
+.check-row input {
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+    margin: 2px 0 0;
+}
+
+.wizard-check-row {
+    margin-bottom: 1rem;
+    color: #fff;
+}
+
+#wizard-container .wizard-step-desc a {
+    color: var(--accent-color);
+}
+
+.form-error {
+    min-height: 1.2em;
+    margin: 0.5rem 0;
+    color: var(--danger-color);
+    font-weight: 600;
+}
+
+.pain-stop-btn {
+    display: block;
+    width: 100%;
+    margin: 8px 0;
+    padding: 12px;
+    border: 2px solid var(--danger-color);
+    border-radius: var(--radius-lg);
+    background: #fff;
+    color: #9b2c12;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+/* Ekran treningu ma z-index 9999. */
+.modal-over-training {
+    z-index: 10001;
+}
+
+.pain-stop-modal button {
+    display: block;
+    width: 100%;
+    margin: 8px 0 0;
+}
+
+.wide-chip {
+    display: block;
+    margin: 10px auto 0;
+    padding: 8px 14px;
+    border: 1px solid rgb(255 255 255 / 20%);
+    border-radius: 999px;
+    background: transparent;
+    color: #fff;
+}

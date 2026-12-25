@@ -8,6 +8,8 @@ const ClinicalContracts = (() => {
         PHYSICAL_RESTRICTION: 'physical_restriction',
         BIOMECHANICS_MISMATCH: 'biomechanics_mismatch',
         SEVERITY_FILTER: 'severity_filter',
+        DIAGNOSIS_CONTRAINDICATION: 'diagnosis_contraindication',
+        MEDICAL_PRECAUTION: 'medical_precaution',
         DIRECTIONAL_BIAS: 'directional_bias'
     });
 

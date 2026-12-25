@@ -78,7 +78,7 @@ const PHASE_CONFIG = {
             difficulty: { 1: 1.5, 2: 1.2, 3: 0.8, 4: 0.1, 5: 0.0 },
             metabolicPenalty: 2.0, // Unikaj wysokiego tętna
             // US-10/11: Control Phase is good for initial control and exposure
-            categoryKeywords: ['control', 'activation', 'patellofemoralcontrol']
+            categoryKeywords: ['control', 'activation', 'patellofemoral_control']
         },
         prescription: {
             sets: '2-4',
@@ -100,7 +100,7 @@ const PHASE_CONFIG = {
         bias: {
             difficulty: { 1: 1.5, 2: 1.2, 3: 0.5, 4: 0.0, 5: 0.0 },
             metabolicPenalty: 0.0,
-            categoryKeywords: ['mobility', 'stretch', 'flow', 'thoracic', 'hip']
+            categoryKeywords: ['mobility', 'stretch', 'thoracic', 'hip']
         },
         prescription: {
             sets: '2-3',
@@ -205,7 +205,7 @@ const PHASE_CONFIG = {
             difficulty: { 1: 2.0, 2: 1.0, 3: 0.0, 4: 0.0, 5: 0.0 },
             metabolicPenalty: 3.0,
             // US-10/11: Rehab specifically triggers specific therapeutic categories
-            categoryKeywords: ['isometric', 'stability', 'activation', 'nerve', 'patellofemoralcontrol']
+            categoryKeywords: ['stability', 'activation', 'patellofemoral_control']
         },
         prescription: {
             sets: '3-5',

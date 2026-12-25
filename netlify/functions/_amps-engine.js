@@ -1,6 +1,8 @@
 // netlify/functions/_amps-engine.js
 'use strict';
 
+const { isExplicitlyHard, isExplicitlyEasy } = require('./_pain-monitoring.js');
+
 const SCORE_LIKE_INCREMENT = 15;
 const SCORE_DISLIKE_DECREMENT = 30;
 const SCORE_MAX = 100;
@@ -43,7 +45,7 @@ function inferMissingSessionData(sessionLog, userSettings = {}) {
     const pace = userSettings.secondsPerRep || 6;
 
     return sessionLog.map(entry => {
-        if (entry.status === 'skipped' || entry.isRest) return entry;
+        if (entry.status !== 'completed' || entry.isRest) return entry;
 
         // Jeśli dane zostały już wpisane ręcznie przez modal "Detail Assessment" (i nie jest to szybka ocena), zostawiamy je
         if (entry.rating && !entry.inferred && entry.difficultyDeviation === undefined) {
@@ -116,8 +118,8 @@ function inferMissingSessionData(sessionLog, userSettings = {}) {
                 newEntry.tech = 8;
                 newEntry.inferenceReason = "Auto-detected Grind (Slow)";
             } else if (paceRatio < 0.7) {
-                // Bardzo szybko -> Prawdopodobnie za łatwo / niedbale
-                newEntry.rir = 3;
+                // Szybkie tempo nie jest dowodem, że było łatwo: może oznaczać pośpiech albo ból.
+                newEntry.rir = 2;
                 newEntry.tech = 9;
                 newEntry.inferenceReason = "Auto-detected Speed (Fast)";
             } else {
@@ -186,11 +188,19 @@ async function updatePreferences(client, userId, ratings = [], difficultyRatings
     }
 }
 
+function wasEasyLastTime(exerciseId, previousSessions) {
+    for (const session of previousSessions) {
+        const logs = (session.logs || []).filter(l => (l.exerciseId || l.id) === exerciseId && l.status !== 'skipped');
+        if (logs.length > 0) return logs.some(isExplicitlyEasy) && !logs.some(isExplicitlyHard);
+    }
+    return false;
+}
+
 /**
  * AMPS: PROGRESSION ENGINE
  * Analizuje twarde dane z logów (RIR, Tech) i decyduje o Ewolucji/Dewolucji.
  */
-async function analyzeAndAdjustPlan(client, userId, sessionLog) {
+async function analyzeAndAdjustPlan(client, userId, sessionLog, { painStatus = 'unknown', previousSessions = [] } = {}) {
     if (!sessionLog || !sessionLog.length) return null;
 
     // Szukamy kandydatów do zmian w oparciu o RIR i Technikę
@@ -199,11 +209,10 @@ async function analyzeAndAdjustPlan(client, userId, sessionLog) {
     // 1. KRYTYCZNE PROBLEMY (RIR 0, Tech <= 4, Rating 'hard')
     // Kolejność AMPS: najpierw redukcja objętości (micro_dose),
     // dewolucja wariantu dopiero po kolejnym sygnale trudności.
-    const hardEx = sessionLog.find(l =>
-        l.status === 'completed' &&
-        !l.isRest &&
-        (l.rating === 'hard' || (l.rir !== undefined && l.rir <= 0) || (l.tech !== undefined && l.tech <= 4))
-    );
+    const hardEx = sessionLog.find(l => !l.isRest && (
+        isExplicitlyHard(l)
+        || (l.status === 'completed' && ((l.rir !== undefined && l.rir <= 0) || (l.tech !== undefined && l.tech <= 4)))
+    ));
 
     if (hardEx) {
         const currentId = hardEx.exerciseId || hardEx.id;
@@ -259,13 +268,9 @@ async function analyzeAndAdjustPlan(client, userId, sessionLog) {
         return { original: hardEx.name, type: 'micro_dose', newName: `${hardEx.name} (Redukcja objętości)` };
     }
 
-    // 2. PROGRESJA (RIR >= 4, Tech >= 9, Rating 'good')
-    // Tylko jeśli nie było problemów
-    const easyEx = sessionLog.find(l =>
-        l.status === 'completed' &&
-        !l.isRest &&
-        (l.rir >= 4 && (l.tech === undefined || l.tech >= 8))
-    );
+    // 2. PROGRESJA: jawne „łatwe” w dwóch kolejnych sesjach z tym ćwiczeniem i zielony status bólu.
+    if (painStatus !== 'green') return null;
+    const easyEx = sessionLog.find(l => !l.isRest && isExplicitlyEasy(l) && wasEasyLastTime(l.exerciseId || l.id, previousSessions));
 
     if (easyEx) {
         const currentId = easyEx.exerciseId || easyEx.id;
@@ -309,47 +314,17 @@ async function applyImmediatePlanAdjustmentsInMemory(client, ratings, sessionLog
 
 /**
  * AMPS: MICRO-LOADING
- * Dostosowuje liczbę serii na podstawie historii (RIR/Rating).
+ * Dokłada serię tylko po jawnej ocenie „łatwe” i zielonym statusie bólu. Brak oceny niczego nie zmienia.
  */
-function applyMicroLoading(sets, historyEntry) {
+function applyMicroLoading(sets, historyEntry, { painStatus = 'unknown' } = {}) {
     if (!historyEntry) return sets;
-    let newSets = sets;
+    if (historyEntry.forceMicroDose === true) return Math.max(1, sets - 1);
 
-    if (historyEntry.forceMicroDose === true) {
-        const reduced = Math.max(1, newSets - 1);
-        console.log('[AMPS] Micro-Loading: Forced volume reduction from micro_dose override');
-        return reduced;
-    }
-
-    const hardByRir = Number.isFinite(Number(historyEntry.rir)) && Number(historyEntry.rir) <= 0;
-    const easyByRir = Number.isFinite(Number(historyEntry.rir)) && Number(historyEntry.rir) >= 3;
-    const isHard = hardByRir || historyEntry.rating === 'hard' || historyEntry.difficultyDeviation === 'hard';
-    const isEasy = easyByRir || historyEntry.rating === 'good' || historyEntry.difficultyDeviation === 'easy';
-
-    const parsedCurrentSet = Number.parseInt(historyEntry.currentSet, 10);
-    const parsedTotalSets = Number.parseInt(historyEntry.totalSets, 10);
-    const currentSet = Number.isFinite(parsedCurrentSet) && parsedCurrentSet > 0 ? parsedCurrentSet : 1;
-    const totalSets = Number.isFinite(parsedTotalSets) && parsedTotalSets > 0 ? parsedTotalSets : 1;
-    const isLastSetOfMultiple = totalSets > 1 && currentSet === totalSets;
-    const isMultiSetExercise = totalSets > 1;
-
-    if (isEasy) {
-        newSets += 1;
-        console.log(`[AMPS] Micro-Loading: Boosted sets (+1 due to easy rating/RIR >= 3)`);
-    } else if (isHard) {
-        if (isLastSetOfMultiple) {
-            newSets -= 1;
-            console.log(`[AMPS] Micro-Loading: Reduced sets (-1 due to last-set fatigue)`);
-        } else if (!isMultiSetExercise) {
-            newSets -= 1;
-            console.log(`[AMPS] Micro-Loading: Reduced sets (-1 due to single-set struggle)`);
-        } else {
-            newSets -= 1;
-            console.log(`[AMPS] Micro-Loading: Reduced sets (-1 due to early difficulty)`);
-        }
-    }
-
-    return newSets;
+    const rir = historyEntry.rir;
+    const hardByRir = historyEntry.inferred !== true && rir !== undefined && rir !== null && Number(rir) <= 0;
+    if (isExplicitlyHard(historyEntry) || hardByRir) return Math.max(1, sets - 1);
+    if (historyEntry.difficultyDeviation === 'easy' && painStatus === 'green') return sets + 1;
+    return sets;
 }
 
 module.exports = {

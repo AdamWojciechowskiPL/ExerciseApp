@@ -69,17 +69,8 @@ function normalizeMedicalClearance(raw) {
         normalized[field] = source[field] === true;
     }
 
-    const hasPositiveFlag = fields.some((field) => normalized[field] === true);
-    const hasExplicitNone = source.none === true;
-
-    normalized.none = hasExplicitNone || (!hasPositiveFlag && source.none !== false);
-
-    if (normalized.none) {
-        for (const field of fields) {
-            normalized[field] = false;
-        }
-    }
-
+    // Objaw wygrywa z „żadne z powyższych”, a brak odpowiedzi nie jest odpowiedzią przeczącą.
+    normalized.none = source.none === true && !fields.some((field) => normalized[field]);
     return normalized;
 }
 
@@ -104,7 +95,9 @@ function normalizeWizardPayload(payload = {}) {
         symptom_duration: normalizeCanonicalValue(payload.symptom_duration, 'symptom_duration'),
         symptom_trend: normalizeCanonicalValue(payload.symptom_trend, 'symptom_trend'),
         current_activity_status: normalizeCanonicalValue(payload.current_activity_status, 'current_activity_status'),
-        exercise_medical_clearance: normalizeMedicalClearance(payload.exercise_medical_clearance)
+        exercise_medical_clearance: normalizeMedicalClearance(payload.exercise_medical_clearance),
+        age_group: normalizeCanonicalValue(payload.age_group, 'age_group'),
+        health_conditions: normalizeCanonicalArray(payload.health_conditions, 'health_conditions')
     };
 }
 

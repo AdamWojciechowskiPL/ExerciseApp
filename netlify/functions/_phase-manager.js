@@ -9,6 +9,11 @@ const {
 } = require('./phase-catalog');
 const { normalizeDiagnosisArray } = require('./_pain-taxonomy.js');
 
+// Kryteria przejścia między fazami; wartości do zatwierdzenia przez fizjoterapeutę.
+const GREEN_SESSIONS_TO_ADVANCE = 3;
+const MIN_PHASE_SHARE = 0.5;
+const REVIEW_EXTENSION_SESSIONS = 3;
+
 // ============================================================================
 // HELPERY
 // ============================================================================
@@ -133,7 +138,9 @@ function resolveActivePhase(state, safetyCtx) {
         overrideReason = 'monotony_strain_spike';
     }
 
-    if (newOverrideMode && state.override.mode !== newOverrideMode) {
+    // Ból zgłoszony w trakcie lżejszego tygodnia ze zmęczenia zaostrza warunek wyjścia.
+    const isNewPainReason = newOverrideMode && overrideReason.includes('pain') && !String(state.override.reason || '').includes('pain');
+    if (newOverrideMode && (state.override.mode !== newOverrideMode || isNewPainReason)) {
         return {
             activePhaseId: newOverrideMode,
             isOverride: true,
@@ -151,7 +158,9 @@ function resolveActivePhase(state, safetyCtx) {
             }
         }
         else if (state.override.mode === PHASE_IDS.DELOAD) {
-            const isPainGreen = safetyCtx.painStatus === 'green';
+            // Po ostrzeżeniu bólowym wyjście wymaga potwierdzonej poprawy, nie braku odpowiedzi.
+            const enteredByPain = String(state.override.reason || '').includes('pain');
+            const isPainGreen = safetyCtx.painStatus === 'green' || (safetyCtx.painStatus === 'unknown' && !enteredByPain);
             const isFatigueOk = safetyCtx.fatigueScore < thresholdExit;
             if (isPainGreen && isFatigueOk && state.override.stats.sessions_completed >= 1) {
                 shouldExit = true;
@@ -236,23 +245,10 @@ function updateRomProgress(romProfile, painStatus) {
     }
 }
 
-function updatePhaseStateAfterSession(state, completedPhaseId, userCtx) {
+function updatePhaseStateAfterSession(state, completedPhaseId, userCtx, progress = {}) {
     const newState = JSON.parse(JSON.stringify(state));
     const now = getTodayISO();
 
-    // 1. Aktualizacja ROM (niezależnie od fazy)
-    // Potrzebujemy statusu bólu z tej konkretnej sesji.
-    // userCtx tutaj to wizardData, który jest statyczny.
-    // W save-session.js musimy przekazać painStatus do tej funkcji.
-    // (Wymaga małej zmiany w sygnaturze wywołania w save-session.js lub analizy userCtx.painStatus,
-    // ale generate-plan.js wstrzykuje painStatus do ctx.
-    // Tutaj zakładamy, że `userCtx` ma pole `lastSessionPainStatus` przekazane z handlera)
-
-    if (userCtx.lastSessionPainStatus && newState.rom_profile) {
-        updateRomProgress(newState.rom_profile, userCtx.lastSessionPainStatus);
-    }
-
-    // 2. Liczniki Faz
     if (state.override.mode === completedPhaseId) {
         newState.override.stats.sessions_completed++;
         return { newState, transition: null };
@@ -265,14 +261,21 @@ function updatePhaseStateAfterSession(state, completedPhaseId, userCtx) {
         const stats = newState.current_phase_stats;
         const weeksInPhase = getWeeksDiff(stats.start_date);
 
+        const isPainFlagged = ['amber', 'red'].includes(progress.painStatus);
+        const isReady = Number(progress.greenStreak) >= GREEN_SESSIONS_TO_ADVANCE && !progress.hasRecentHard;
+        const minSessions = Math.ceil(stats.target_sessions * MIN_PHASE_SHARE);
+
         let transitionReason = null;
         let isSoft = false;
 
-        if (stats.sessions_completed >= stats.target_sessions) {
-            transitionReason = 'target_reached';
-        } else if (weeksInPhase >= stats.cap_weeks) {
+        if (isReady && stats.sessions_completed >= minSessions) {
+            transitionReason = stats.sessions_completed >= stats.target_sessions ? 'target_reached' : 'criteria_met';
+        } else if (!isPainFlagged && weeksInPhase >= stats.cap_weeks) {
             transitionReason = 'time_cap';
             isSoft = true;
+        } else if (stats.sessions_completed >= stats.target_sessions) {
+            // Górna granica bez spełnionych kryteriów: faza trwa dalej do ponownej oceny.
+            stats.target_sessions = stats.sessions_completed + REVIEW_EXTENSION_SESSIONS;
         }
 
         if (transitionReason) {
@@ -368,5 +371,6 @@ module.exports = {
     applySuggestedUpdate,
     updatePhaseStateAfterSession,
     checkDetraining,
+    updateRomProgress,
     applyGoalChangePolicy
 };

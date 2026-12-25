@@ -63,6 +63,14 @@ export const historyStore = {
         return result;
     },
 
+    // Odpowiedź z następnego dnia po treningu. Zwraca { painStatus, safety_block }.
+    async saveNextDayFeedback(session, answer) {
+        const result = await callAPI('patch-session-feedback', { method: 'POST', body: { sessionId: session.sessionId, ...answer } });
+        session.feedback = { ...session.feedback, after24h: answer };
+        state.loadedMonths.clear();
+        return result;
+    },
+
     async updateExerciseLog(sessionId, exerciseId, tech, rir, difficultyDeviation, rating) {
         const body = { sessionId, exerciseId };
         if (tech !== undefined && tech !== null) body.tech = tech;

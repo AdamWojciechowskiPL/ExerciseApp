@@ -13,11 +13,14 @@ const defaultSettings = {
     ttsEnabled: true,
     secondsPerRep: 6,
     restTimeFactor: 1.0,
-    wizardData: {}
+    wizardData: {},
+    safety_block: null, // { level, flags, created_at } – wstrzymuje plan i protokoły (safetyGate.js)
+    phase_manager: null
 };
 
 const defaultSessionParams = {
     initialPainLevel: 0,
+    baselinePain: null, // ból 0–10 podany przed treningiem; null = brak odpowiedzi
     timeFactor: 1.0
 };
 

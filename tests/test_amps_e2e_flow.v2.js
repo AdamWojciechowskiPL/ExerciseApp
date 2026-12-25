@@ -120,7 +120,7 @@ test('AMPS E2E: repeated hard signal after micro_dose creates devolution overrid
   assert.equal(insertedDevolution, true, 'repeated hard signal should persist devolution override');
 });
 
-test('AMPS E2E: easy signal supports progression policy (evolution)', async () => {
+test('AMPS E2E: evolution needs two consecutive easy sessions and green pain status', async () => {
   const client = makeMockClient({
     currentExercise: { id: 'ex-base', name: 'Base Variant', next_progression_id: 'ex-next' },
     nextExercise: { id: 'ex-next', name: 'Next Variant' }
@@ -131,11 +131,16 @@ test('AMPS E2E: easy signal supports progression policy (evolution)', async () =
     isRest: false,
     exerciseId: 'ex-base',
     name: 'Base Variant',
+    difficultyDeviation: 'easy',
     rir: 4,
     tech: 9
   }];
+  const previousSessions = [{ logs: [{ ...sessionLog[0] }] }];
 
-  const adaptation = await amps.analyzeAndAdjustPlan(client, 'user-1', sessionLog);
+  assert.equal(await amps.analyzeAndAdjustPlan(client, 'user-1', sessionLog, { painStatus: 'green' }), null, 'one easy session is not enough');
+  assert.equal(await amps.analyzeAndAdjustPlan(client, 'user-1', sessionLog, { painStatus: 'unknown', previousSessions }), null, 'unknown pain status blocks progression');
+
+  const adaptation = await amps.analyzeAndAdjustPlan(client, 'user-1', sessionLog, { painStatus: 'green', previousSessions });
 
   assert.equal(adaptation?.type, 'evolution');
   assert.equal(adaptation?.newId, 'ex-next');
@@ -178,7 +183,7 @@ test('AMPS E2E: generator respects devolution override in plan selection', async
       }
 
       if (s.includes('from user_settings')) {
-        if (s.includes('select')) return { rows: [{ settings: { phase_manager: null } }] };
+        if (s.includes('select')) return { rows: [{ settings: { phase_manager: null, wizardData: { primary_goal: 'strength' } } }] };
         return { rowCount: 1, rows: [] };
       }
 

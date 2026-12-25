@@ -102,7 +102,7 @@ export function hydrateStateFromBackup(backup, timeGapMs) {
     state.todaysDynamicPlan = backup.todaysDynamicPlan;
     state.flatExercises = backup.flatExercises;
     state.sessionLog = backup.sessionLog || [];
-    mergeSessionParams(backup.sessionParams || { initialPainLevel: 0, timeFactor: 1.0 });
+    mergeSessionParams({ initialPainLevel: 0, baselinePain: null, timeFactor: 1.0, ...backup.sessionParams });
     state.sessionDetailPromptCount = backup.sessionDetailPromptCount || 0;
 
     state.stopwatch.seconds = backup.stopwatchSeconds || 0;

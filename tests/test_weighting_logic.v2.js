@@ -20,7 +20,7 @@ const ALL_CATS = [
   'spine_mobility', 'thoracic_mobility', 'core_anti_extension',
   'nerve_flossing', 'hip_extension', 'hip_flexor_stretch',
   'cervical_motor_control', 'scapular_stability',
-  'core_anti_rotation', 'breathing', 'breathing_control', 'muscle_relaxation'
+  'core_anti_rotation', 'breathing', 'patellofemoral_control', 'muscle_relaxation'
 ];
 
 function basePool() { return makeCategoryPool(ALL_CATS); }
@@ -60,11 +60,9 @@ test('Ankle pain boosts: ankle_mobility (+0.8), balance_proprioception (+0.5), c
   assertApprox(assert, w.calves, 1.6, 1e-9, 'calves');
 });
 
-test('Running boosts: core_stability (+1.0), vmo_activation (+0.3)', () => {
+test('Running boosts: core_stability (+1.0)', () => {
   const w = weights({ hobby: ['running', 'cycling'] });
   assertApprox(assert, w.core_stability, 2.0, 1e-9, 'core_stability');
-  // FIX: Updated expectation to 1.3 (Base 1.0 + 0.3 Boost per US-06)
-  assertApprox(assert, w.vmo_activation, 1.3, 1e-9, 'vmo_activation');
   assertApprox(assert, w.thoracic_mobility, 1.8, 1e-9, 'thoracic_mobility from cycling');
 });
 
@@ -78,7 +76,8 @@ test('Knee pain retune (v1): mild vs severe', () => {
   const mild = weights({ pain_locations: ['knee'], severity: 'mild' });
   const severe = weights({ pain_locations: ['knee'], severity: 'severe' });
 
-  assertApprox(assert, mild.vmo_activation, 2.0, 1e-9, 'mild vmo');
+  assertApprox(assert, mild.vmo_activation, 1.0, 1e-9, 'vmo isolation is not boosted');
+  assertApprox(assert, mild.patellofemoral_control, 3.5, 1e-9, 'patellofemoral_control');
   assertApprox(assert, mild.knee_stability, 3.2, 1e-9, 'mild knee_stability');
   assertApprox(assert, mild.glute_activation, 3.0, 1e-9, 'mild glute');
   assertApprox(assert, mild.terminal_knee_extension, 2.3, 1e-9, 'mild TKE');
@@ -101,9 +100,9 @@ test('Sciatica + low_back: lumbar location alone does not auto-bias anti-extensi
   assertApprox(assert, mild.nerve_flossing, 3.0, 1e-9, 'nerve_flossing mild (boosted)');
 });
 
-test('Diagnosis: chondromalacia adds vmo_activation (+0.3) and conditioning multiplier 0.90', () => {
+test('Diagnosis: chondromalacia adds patellofemoral_control (+2.0) and conditioning multiplier 0.90', () => {
   const w = weights({ diagnoses: ['chondromalacia'], severity: 'mild' });
-  assertApprox(assert, w.vmo_activation, 1.3, 1e-9, 'vmo');
+  assertApprox(assert, w.patellofemoral_control, 3.0, 1e-9, 'patellofemoral_control');
   assertApprox(assert, w.conditioning_low_impact, 0.90, 1e-9, 'conditioning');
 });
 
@@ -209,7 +208,6 @@ test('Component weights: breathing boosts breathing categories', () => {
   }, plan.safeBuildUserContext({}));
 
   assertApprox(assert, ws.breathing, 2.0, 1e-9, 'breathing breathing');
-  assertApprox(assert, ws.breathing_control, 2.0, 1e-9, 'breathing breathing_control');
   assertApprox(assert, ws.muscle_relaxation, 1.8, 1e-9, 'breathing muscle_relaxation');
 });
 
@@ -283,7 +281,6 @@ test('Weighted knee diagnoses still affect category weights', () => {
 
   for (const diagnosis of ['chondromalacia', 'knee_oa']) {
     const weighted = weights({ diagnoses: [diagnosis] });
-    assert.ok(weighted.vmo_activation > baseline.vmo_activation, `${diagnosis} should boost vmo_activation`);
     assert.ok(weighted.glute_activation > baseline.glute_activation, `${diagnosis} should boost glute_activation`);
   }
 });
@@ -300,4 +297,22 @@ test('Spondylolisthesis with worsening trend still needs directional signal for 
   };
   const w = plan.buildDynamicCategoryWeights(basePool(), data, plan.safeBuildUserContext(data));
   assertApprox(assert, w.core_anti_extension, 1.0, 1e-9, 'no diagnosis-only anti-extension boost');
+});
+
+test('Every category used in the weights and phase rules exists in the exercise base', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const read = (file) => fs.readFileSync(path.resolve(__dirname, '..', 'netlify', 'functions', file), 'utf8');
+  const categories = new Set(require('./fixtures/exercises.json').map((ex) => ex.category_id));
+
+  const boosted = [...read('generate-plan/engine.js').matchAll(/boost\(weights, '([a-z_]+)'/g)].map((m) => m[1]);
+  assert.ok(boosted.length > 20);
+  for (const key of boosted) assert.ok(categories.has(key), `unknown category in weights: ${key}`);
+
+  const { PHASE_IDS, getPhaseConfig } = requireApp('phase-catalog.js');
+  for (const phaseId of Object.values(PHASE_IDS)) {
+    for (const keyword of getPhaseConfig(phaseId).bias.categoryKeywords || []) {
+      assert.ok([...categories].some((cat) => cat.includes(keyword)), `${phaseId}: keyword without category: ${keyword}`);
+    }
+  }
 });

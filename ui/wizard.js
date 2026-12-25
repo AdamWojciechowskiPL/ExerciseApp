@@ -3,20 +3,32 @@ import { state } from '../state.js';
 import dataStore from '../dataStore.js';
 import { navigateTo, showLoader, hideLoader } from './core.js';
 import { renderMainScreen } from './screens/dashboard.js';
-import { HOBBY_OPTIONS, MEDICAL_DIAGNOSIS_OPTIONS, RESTRICTION_OPTIONS } from './wizardCanonical.js';
+import { APPROVED_DIAGNOSES, HOBBY_OPTIONS, MEDICAL_DIAGNOSIS_OPTIONS, RESTRICTION_OPTIONS } from './wizardCanonical.js';
+import { formatEquipmentList, getEquipmentLabel, getUniqueEquipment, normalizeEquipment } from './equipmentLabels.js';
+import '../shared/clinical-core/triage.js';
+import { getActiveSafetyBlock, raiseSafetyBlock } from '../safetyGate.js';
+
+const { CODES, collectBlockingCodes, getRedFlagsForLocations } = globalThis.__ClinicalTriage;
+
+const SCREENING_VERSION = 2;
+const HEALTH_CONSENT_VERSION = 1;
 
 let currentStep = 0;
 let wizardAnswers = {};
 
 const STEPS = [
     { id: 'start', title: 'Witaj', render: renderIntro },
+    { id: 'consent', title: 'Dane o zdrowiu', render: renderConsent },
+    { id: 'about', title: 'O Tobie', render: renderAbout },
     { id: 'p1', title: 'Mapa Ciała', render: renderP1 },
     { id: 'p2', title: 'Nasilenie', render: renderP2 },
     { id: 'p3', title: 'Charakter', render: renderP3 },
-    { id: 'p4', title: 'Rozpoznanie zgłoszone', render: renderP4 },
+    { id: 'p4', title: 'Rozpoznanie', render: renderP4 },
     { id: 'p4b', title: 'Objawy alarmowe', render: renderP4b },
     { id: 'p4c', title: 'Przebieg objawów', render: renderP4c },
-    { id: 'p4d', title: 'Screening ogólnomedyczny', render: renderP4d },
+    { id: 'p16b', title: 'Aktualna aktywność', render: renderP16b },
+    { id: 'p4d', title: 'Serce i krążenie', render: renderP4d },
+    { id: 'clearance', title: 'Zgoda lekarza', render: renderClearance },
     { id: 'p5', title: 'Co nasila?', render: renderP5 },
     { id: 'p6', title: 'Co pomaga?', render: renderP6 },
     { id: 'p7', title: 'Wpływ na życie', render: renderP7 },
@@ -29,20 +41,45 @@ const STEPS = [
     { id: 'p14', title: 'Główny Cel', render: renderP14 },
     { id: 'p15', title: 'Cele Extra', render: renderP15 },
     { id: 'p16', title: 'Ograniczenia', render: renderP16 },
-    { id: 'p16b', title: 'Aktualna aktywność', render: renderP16b },
     { id: 'summary', title: 'Gotowe', render: renderSummary },
     { id: 'generating', title: 'Przetwarzanie', render: renderProcessing }
 ];
 
+// Etykiety: shared/clinical-core/triage.js. Pytamy tylko o objawy pasujące do miejsca bólu.
 const RED_FLAG_OPTIONS = [
-    { val: 'trauma_major_recent', label: '🚨 Świeży duży uraz (np. wypadek/upadek z wysokości) + silny ból' },
-    { val: 'minor_trauma_high_fragility', label: '🚨 Mniejszy uraz przy dużej kruchości (np. wiek/kruchość) + ból' },
-    { val: 'cauda_equina_symptoms', label: '🚨 Problemy z oddawaniem moczu/stolca lub drętwienie krocza' },
-    { val: 'progressive_neuro_deficit', label: '🚨 Narastające objawy neurologiczne (siła/czucie/chód)' },
-    { val: 'oncologic_history_or_cancer_suspicion', label: '🚨 Wywiad onkologiczny lub podejrzenie nowotworu' },
-    { val: 'infection_risk_significant', label: '🚨 Istotne ryzyko infekcji (gorączka/dreszcze/immunosupresja) + ból' },
-    { val: 'fracture_risk_osteoporosis_steroids', label: '🚨 Osteoporoza / przewlekłe steroidy / podejrzenie złamania po małym urazie' },
-    { val: 'night_rest_pain_unrelenting', label: '🚨 Stały ból nocny, nieustępujący w spoczynku' },
+    { val: 'trauma_major_recent', label: CODES.trauma_major_recent.label },
+    { val: 'minor_trauma_high_fragility', label: CODES.minor_trauma_high_fragility.label },
+    { val: 'cauda_equina_symptoms', label: CODES.cauda_equina_symptoms.label },
+    { val: 'progressive_neuro_deficit', label: CODES.progressive_neuro_deficit.label },
+    { val: 'oncologic_history_or_cancer_suspicion', label: CODES.oncologic_history_or_cancer_suspicion.label },
+    { val: 'infection_risk_significant', label: CODES.infection_risk_significant.label },
+    { val: 'fracture_risk_osteoporosis_steroids', label: CODES.fracture_risk_osteoporosis_steroids.label },
+    { val: 'night_rest_pain_unrelenting', label: CODES.night_rest_pain_unrelenting.label },
+    { val: 'neck_vascular_symptoms', label: CODES.neck_vascular_symptoms.label },
+    { val: 'calf_dvt_suspected', label: CODES.calf_dvt_suspected.label },
+    { val: 'new_pain_after_cancer', label: CODES.new_pain_after_cancer.label },
+    { val: 'hot_swollen_joint', label: CODES.hot_swollen_joint.label },
+    { val: 'knee_unable_to_bear_weight', label: CODES.knee_unable_to_bear_weight.label },
+    { val: 'myelopathy_symptoms', label: CODES.myelopathy_symptoms.label },
+    { val: 'unexplained_weight_loss', label: CODES.unexplained_weight_loss.label },
+    { val: 'knee_locking_giving_way', label: CODES.knee_locking_giving_way.label },
+    { val: 'none', label: '✅ Żadna z powyższych' }
+];
+
+const AGE_OPTIONS = [
+    { val: 'under_18', label: 'Mniej niż 18 lat' },
+    { val: 'age_18_39', label: '18–39 lat' },
+    { val: 'age_40_64', label: '40–64 lata' },
+    { val: 'age_65_plus', label: '65 lat i więcej' }
+];
+
+const HEALTH_CONDITION_OPTIONS = [
+    { val: 'pregnancy_postpartum', label: 'Ciąża lub pierwsze 12 tygodni po porodzie' },
+    { val: 'recent_surgery_12w', label: 'Operacja w ostatnich 12 tygodniach' },
+    { val: 'osteoporosis', label: 'Osteoporoza' },
+    { val: 'anticoagulants', label: 'Leki przeciwkrzepliwe („na rozrzedzenie krwi”)' },
+    { val: 'steroids_longterm', label: 'Steroidy przyjmowane przewlekle' },
+    { val: 'cancer_history', label: 'Choroba nowotworowa, obecnie lub w przeszłości' },
     { val: 'none', label: '✅ Żadna z powyższych' }
 ];
 
@@ -60,14 +97,12 @@ const MEDICAL_SCREENING_OPTIONS = [
     { val: 'none', label: '✅ Żadna z powyższych' }
 ];
 
+const PAIN_ONLY_ZONES = new Set(['calf', 'thigh', 'ankle', 'shoulder']);
 const MEDICAL_SCREENING_VALUES = new Set(MEDICAL_SCREENING_OPTIONS.map((opt) => opt.val));
-const HARD_STOP_MEDICAL_SCREENING_FIELDS = new Set([
-    'chest_pain_exertional',
-    'syncope_exertional',
-    'dyspnea_disproportionate',
-    'recent_cardiac_event',
-    'uncontrolled_hypertension'
-]);
+const CARDIOMETABOLIC_FIELDS = ['cvd', 'metabolic', 'renal'];
+const HIGH_INTENSITY_GOALS = new Set(['fat_loss', 'sport_return']);
+
+const hasCardiometabolicCondition = () => CARDIOMETABOLIC_FIELDS.some((field) => wizardAnswers.exercise_medical_clearance?.[field] === true);
 
 function normalizeMedicalScreeningState(source = {}) {
     const out = {};
@@ -79,36 +114,51 @@ function normalizeMedicalScreeningState(source = {}) {
     }
 
     const hasPositive = screeningFields.some((field) => out[field] === true);
-    out.none = raw.none === true || (!hasPositive && raw.none !== false);
-
-    if (out.none) {
-        for (const field of screeningFields) out[field] = false;
-    }
+    // Objaw wygrywa z „żadna z powyższych”, a brak odpowiedzi zostaje brakiem odpowiedzi.
+    out.none = raw.none === true && !hasPositive;
 
     return out;
 }
 
+const normalizeSavedLocations = (locations = []) => [...new Set(locations.map((loc) => (loc === 'cervical' ? 'neck' : loc)))];
+
+// Rozpoznania ukryte dla nowych osób, ale z działającymi regułami. Zapisanych wcześniej nie zamieniamy, bo zniknęłaby ochrona kolana.
+const KEPT_WHEN_SAVED = new Set(['acl_rehab', 'mcl_rehab', 'lcl_rehab']);
+const normalizeSavedDiagnoses = (diagnoses = []) => [...new Set(diagnoses.map((d) => (APPROVED_DIAGNOSES.has(d) || KEPT_WHEN_SAVED.has(d) ? d : 'other')))];
+
+// Przenosimy tylko rozpoznane choroby. Objawy wysiłkowe i odpowiedź „żadna” wymagają nowego zaznaczenia.
+const getSavedCardiometabolicConditions = (clearance = {}) => normalizeMedicalScreeningState(
+    Object.fromEntries(CARDIOMETABOLIC_FIELDS.map((field) => [field, clearance?.[field] === true]))
+);
+
 export function initWizard(forceStart = false) {
-    if (state.settings.onboardingCompleted && !forceStart) return false;
+    if (!forceStart && (state.settings.onboardingCompleted || getActiveSafetyBlock())) return false;
     const saved = state.settings.wizardData || {};
 
     wizardAnswers = {
-        pain_locations: saved.pain_locations || [],
+        screening_version: SCREENING_VERSION,
+        health_data_consent: saved.health_data_consent || null,
+        age_group: saved.age_group || '',
+        health_conditions: saved.health_conditions || [],
+        clinician_clearance: null,
+        clinician_clearance_at: null,
+        cleared_block_created_at: null,
+        pain_locations: normalizeSavedLocations(saved.pain_locations),
         focus_locations: saved.focus_locations || [],
         pain_intensity: saved.pain_intensity !== undefined ? saved.pain_intensity : 0,
         pain_character: saved.pain_character || [],
-        medical_diagnosis: saved.medical_diagnosis || [],
-        red_flags: saved.red_flags || [],
+        medical_diagnosis: normalizeSavedDiagnoses(saved.medical_diagnosis),
+        red_flags: [], // objawy alarmowe zawsze pytamy od nowa
         symptom_onset: saved.symptom_onset || '',
         symptom_duration: saved.symptom_duration || '',
         symptom_trend: saved.symptom_trend || '',
-        exercise_medical_clearance: normalizeMedicalScreeningState(saved.exercise_medical_clearance),
+        exercise_medical_clearance: getSavedCardiometabolicConditions(saved.exercise_medical_clearance),
         trigger_movements: saved.trigger_movements || [],
         relief_movements: saved.relief_movements || [],
         daily_impact: saved.daily_impact !== undefined ? saved.daily_impact : 0,
         work_type: saved.work_type || '',
         hobby: saved.hobby || [],
-        equipment_available: saved.equipment_available || [],
+        equipment_available: [...new Set((saved.equipment_available || []).map(normalizeEquipment))],
         exercise_experience: saved.exercise_experience || '',
         schedule_pattern: saved.schedule_pattern || [1, 3, 5],
         target_session_duration_min: saved.target_session_duration_min || 30,
@@ -151,11 +201,27 @@ function closeWizardWithoutSaving() {
     renderMainScreen();
 }
 
+const needsClinicianClearance = () => getActiveSafetyBlock() !== null
+    || collectBlockingCodes({ ...wizardAnswers, clinician_clearance: false }).some((code) => CODES[code].clearable);
+
 function getStepsToSkip() {
-    if (wizardAnswers.pain_locations.length === 0) {
-        return ['p2', 'p3', 'p5', 'p6', 'p7'];
-    }
-    return [];
+    const skipped = wizardAnswers.pain_locations.length === 0 ? ['p2', 'p3', 'p4c', 'p5', 'p6', 'p7'] : [];
+    if (!needsClinicianClearance()) skipped.push('clearance');
+    return skipped;
+}
+
+// Kończy kreator, gdy odpowiedzi wymagają najpierw pomocy lekarza.
+function stopIfUnsafe(stepId) {
+    const codes = collectBlockingCodes({ ...wizardAnswers, clinician_clearance: wizardAnswers.clinician_clearance === true });
+    const blocking = stepId === 'clearance' ? codes : codes.filter((code) => !CODES[code].clearable);
+    const isStillBlocked = stepId === 'clearance' && wizardAnswers.clinician_clearance === false && getActiveSafetyBlock() !== null;
+    if (blocking.length === 0 && !isStillBlocked) return false;
+    // Pomyłkowe zaznaczenie nie powinno wstrzymać konta.
+    const labels = blocking.map((code) => `• ${CODES[code].label}`).join('\n');
+    if (blocking.length > 0 && !confirm(`Zaznaczona odpowiedź:\n${labels}\n\nCzy to się zgadza?`)) return true;
+    raiseSafetyBlock(blocking);
+    closeWizardWithoutSaving();
+    return true;
 }
 
 function calculateNextStep(current) {
@@ -181,7 +247,7 @@ function resetSkippedStepData(stepId) {
     switch (stepId) {
         case 'p2': wizardAnswers.pain_intensity = 0; break;
         case 'p3': wizardAnswers.pain_character = []; break;
-        case 'p4b': wizardAnswers.red_flags = []; break;
+        case 'clearance': wizardAnswers.clinician_clearance = false; wizardAnswers.clinician_clearance_at = null; wizardAnswers.cleared_block_created_at = null; break;
         case 'p4c': wizardAnswers.symptom_onset = ''; wizardAnswers.symptom_duration = ''; wizardAnswers.symptom_trend = ''; break;
         case 'p5': wizardAnswers.trigger_movements = []; break;
         case 'p6': wizardAnswers.relief_movements = []; break;
@@ -248,6 +314,7 @@ async function renderStep() {
         wizardAnswers.hasPain = wizardAnswers.pain_locations.length > 0;
 
         if (validateStep(step.id)) {
+            if (stopIfUnsafe(step.id)) return;
             currentStep = calculateNextStep(currentStep);
             renderStep();
         } else {
@@ -258,6 +325,9 @@ async function renderStep() {
 
 function validateStep(stepId) {
     switch (stepId) {
+        case 'consent': return wizardAnswers.health_data_consent !== null;
+        case 'about': return wizardAnswers.age_group !== '' && wizardAnswers.health_conditions.length > 0;
+        case 'clearance': return wizardAnswers.clinician_clearance !== null;
         case 'p1': return (wizardAnswers.pain_locations.length > 0 || wizardAnswers.focus_locations.length > 0);
         case 'p3': return wizardAnswers.pain_locations.length === 0 || wizardAnswers.pain_character.length > 0;
         case 'p4': return wizardAnswers.medical_diagnosis.length > 0;
@@ -285,15 +355,49 @@ function hasExplicitRedFlagsAnswer() {
         return false;
     }
 
-    const selectedFlags = wizardAnswers.red_flags.filter((flag) => RED_FLAG_VALUES.has(flag));
-    if (selectedFlags.length === 0) {
-        return false;
-    }
-
-    return selectedFlags.includes('none') || selectedFlags.some((flag) => flag !== 'none');
+    return wizardAnswers.red_flags.some((flag) => RED_FLAG_VALUES.has(flag));
 }
 
-function renderIntro(c) { c.innerHTML = `<p class="wizard-step-desc">Moduł <strong>Virtual Physio</strong> wykorzysta Twoje odpowiedzi do doboru planu ćwiczeń.<br><br>Odpowiedz na kilka pytań, abyśmy mogli bezpiecznie dopasować trening do Twoich potrzeb.</p><div style="font-size:5rem; text-align:center; margin:2rem; animation: pulse-fade 2s infinite;">🧬</div>`; }
+function renderIntro(c) { c.innerHTML = `<p class="wizard-step-desc">Zapytamy o ból, zdrowie, sprzęt i cele, a potem ułożymy plan ćwiczeń. Zajmie to kilka minut.<br><br>Aplikacja nie stawia diagnozy i nie zastępuje lekarza ani fizjoterapeuty.</p><div style="font-size:5rem; text-align:center; margin:2rem; animation: pulse-fade 2s infinite;">🧬</div>`; }
+
+function renderConsent(c) {
+    c.innerHTML = `
+        <p class="wizard-step-desc">Do ułożenia planu potrzebujemy informacji o Twoim zdrowiu: bólu, rozpoznaniach, chorobach i samopoczuciu po treningu.</p>
+        <p class="wizard-step-desc">Zapisujemy je na Twoim koncie. Zgodę możesz wycofać w każdej chwili, usuwając konto w Ustawieniach. Szczegóły: <a href="/privacy.html" target="_blank" rel="noopener">Polityka prywatności</a>.</p>
+        <label class="check-row wizard-check-row">
+            <input type="checkbox" id="health-consent" ${wizardAnswers.health_data_consent ? 'checked' : ''}>
+            <span>Zgadzam się na przetwarzanie moich danych o zdrowiu w celu dobrania planu ćwiczeń.</span>
+        </label>
+        <p class="wizard-step-desc">Bez tej zgody nie ułożymy planu. Atlas ćwiczeń działa bez niej.</p>`;
+    c.querySelector('#health-consent').addEventListener('change', (event) => {
+        wizardAnswers.health_data_consent = event.target.checked
+            ? { version: HEALTH_CONSENT_VERSION, accepted_at: new Date().toISOString() }
+            : null;
+    });
+}
+
+function renderAbout(c) {
+    c.innerHTML = '<div id="about-age"></div><div id="about-conditions"></div>';
+    renderSingleSelect(c.querySelector('#about-age'), 'Ile masz lat?', AGE_OPTIONS, 'age_group');
+    renderMultiSelect(c.querySelector('#about-conditions'), 'Czy dotyczy Cię coś z tej listy?', HEALTH_CONDITION_OPTIONS, 'health_conditions');
+}
+
+function renderClearance(c) {
+    c.innerHTML = `
+        <p class="wizard-step-desc">Twoje odpowiedzi wymagają zgody lekarza na ćwiczenia. Czy lekarz ocenił te dolegliwości i zgodził się na ćwiczenia?</p>
+        <div class="options-list">
+            <div class="option-btn ${wizardAnswers.clinician_clearance === true ? 'selected' : ''}" data-clearance="yes">Tak, mam zgodę lekarza</div>
+            <div class="option-btn ${wizardAnswers.clinician_clearance === false ? 'selected' : ''}" data-clearance="no">Nie albo nie wiem</div>
+        </div>`;
+    c.querySelectorAll('[data-clearance]').forEach((button) => {
+        button.addEventListener('click', () => {
+            wizardAnswers.clinician_clearance = button.dataset.clearance === 'yes';
+            wizardAnswers.clinician_clearance_at = wizardAnswers.clinician_clearance ? new Date().toISOString() : null;
+            wizardAnswers.cleared_block_created_at = wizardAnswers.clinician_clearance ? getActiveSafetyBlock()?.created_at || null : null;
+            renderClearance(c);
+        });
+    });
+}
 
 async function renderP1(c) {
     const initialMode = (wizardAnswers.pain_locations.length === 0 && wizardAnswers.focus_locations.length > 0) ? 'focus' : 'pain';
@@ -343,8 +447,10 @@ async function renderP1(c) {
                 Dotknij obszarów na modelu.
             </p>
 
+            <button type="button" id="radiating-pain-btn" class="chip-toggle wide-chip" data-pain="sciatica">Ból schodzi z pleców do nogi</button>
+
             <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 6px;">
-                <div style="font-size: 0.8rem; opacity: 0.75; text-align: center;">Dodatkowe cele (tryb CEL)</div>
+                <div style="font-size: 0.8rem; opacity: 0.75; text-align: center;">Dodatkowe cele</div>
                 <div id="focus-quick-goals" style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
                     <button type="button" class="chip-toggle" data-focus="core" style="padding:6px 10px; border-radius:999px; border:1px solid rgba(255,255,255,0.2); background:transparent; color:#fff;">Brzuch (core)</button>
                     <button type="button" class="chip-toggle" data-focus="glute" style="padding:6px 10px; border-radius:999px; border:1px solid rgba(255,255,255,0.2); background:transparent; color:#fff;">Pośladki</button>
@@ -378,17 +484,18 @@ async function renderP1(c) {
          <rect x="132" y="98" width="16" height="110" rx="5" />
       </g>
       <g id="zones">
-        <circle id="neck" class="zone" cx="100" cy="66" r="8" data-val="neck" data-label="Kark"/>
+        <rect id="neck" class="zone" x="86" y="58" width="28" height="20" rx="5" data-val="neck" data-label="Szyja / kark"/>
         <circle id="shoulder_left" class="zone" cx="68" cy="98" r="10" data-val="shoulder" data-label="Bark L"/>
         <circle id="shoulder_right" class="zone" cx="132" cy="98" r="10" data-val="shoulder" data-label="Bark P"/>
-        <rect id="cervical" class="zone" x="86" y="60" width="28" height="20" rx="5" data-label="Szyja"/>
         <path id="thoracic" class="zone" d="M80 85 C84 80 116 80 120 85 L116 145 C114 150 86 150 84 145 Z" data-label="Plecy (Góra)"/>
         <path id="low_back" class="zone" d="M84 148 C88 145 112 145 116 148 L114 185 C112 190 88 190 86 185 Z" data-label="Lędźwia"/>
         <path id="si_joint" class="zone" d="M100 188 L116 200 L100 215 L84 200 Z" data-label="Krzyż"/>
         <circle id="hip_left" class="zone" cx="74" cy="210" r="14" data-val="hip" data-label="Biodro L"/>
         <circle id="hip_right" class="zone" cx="126" cy="210" r="14" data-val="hip" data-label="Biodro P"/>
-        <rect id="sciatica_left" class="zone" x="65" y="235" width="22" height="100" rx="5" data-val="sciatica" data-label="Noga L"/>
-        <rect id="sciatica_right" class="zone" x="113" y="235" width="22" height="100" rx="5" data-val="sciatica" data-label="Noga P"/>
+        <rect id="thigh_left" class="zone" x="65" y="228" width="22" height="42" rx="5" data-val="thigh" data-label="Udo L"/>
+        <rect id="thigh_right" class="zone" x="113" y="228" width="22" height="42" rx="5" data-val="thigh" data-label="Udo P"/>
+        <rect id="calf_left" class="zone" x="66" y="300" width="20" height="40" rx="5" data-val="calf" data-label="Łydka L"/>
+        <rect id="calf_right" class="zone" x="114" y="300" width="20" height="40" rx="5" data-val="calf" data-label="Łydka P"/>
         <circle id="knee_left" class="zone" cx="76" cy="285" r="12" data-val="knee" data-label="Kolano L"/>
         <circle id="knee_right" class="zone" cx="124" cy="285" r="12" data-val="knee" data-label="Kolano P"/>
         <circle id="ankle_left" class="zone" cx="76" cy="352" r="10" data-val="ankle" data-label="Kostka L"/>
@@ -411,10 +518,13 @@ async function renderP1(c) {
         });
 
         c.querySelectorAll('.chip-toggle').forEach(btn => {
-            const val = btn.dataset.focus;
-            const active = wizardAnswers.focus_locations.includes(val);
-            btn.style.background = active ? '#3b82f6' : 'transparent';
-            btn.style.borderColor = active ? '#3b82f6' : 'rgba(255,255,255,0.2)';
+            const isPain = Boolean(btn.dataset.pain);
+            const active = isPain
+                ? wizardAnswers.pain_locations.includes(btn.dataset.pain)
+                : wizardAnswers.focus_locations.includes(btn.dataset.focus);
+            const activeColor = isPain ? 'var(--danger-color)' : '#3b82f6';
+            btn.style.background = active ? activeColor : 'transparent';
+            btn.style.borderColor = active ? activeColor : 'rgba(255,255,255,0.2)';
         });
     };
 
@@ -442,7 +552,7 @@ async function renderP1(c) {
                     wizardAnswers.pain_locations.push(val);
                     wizardAnswers.focus_locations = wizardAnswers.focus_locations.filter(x => x !== val);
                 }
-            } else {
+            } else if (!PAIN_ONLY_ZONES.has(val)) {
                 if (wizardAnswers.focus_locations.includes(val)) {
                     wizardAnswers.focus_locations = wizardAnswers.focus_locations.filter(x => x !== val);
                 } else {
@@ -454,7 +564,15 @@ async function renderP1(c) {
         });
     });
 
-    c.querySelectorAll('.chip-toggle').forEach(btn => {
+    c.querySelector('#radiating-pain-btn').addEventListener('click', () => {
+        const isSelected = wizardAnswers.pain_locations.includes('sciatica');
+        wizardAnswers.pain_locations = isSelected
+            ? wizardAnswers.pain_locations.filter(x => x !== 'sciatica')
+            : [...wizardAnswers.pain_locations, 'sciatica'];
+        updateVisuals();
+    });
+
+    c.querySelectorAll('.chip-toggle[data-focus]').forEach(btn => {
         btn.addEventListener('click', () => {
             const val = btn.dataset.focus;
             if (!val) return;
@@ -490,14 +608,17 @@ function renderP2(c) {
 function renderP3(c) { renderMultiSelect(c, 'Jakie objawy dominują?', [{ val: 'sharp', label: '🔪 Ostry / Kłujący' }, { val: 'dull', label: '🪨 Tępy / Uciskający' }, { val: 'burning', label: '🔥 Palący' }, { val: 'stiffness', label: '🪵 Sztywność' }, { val: 'radiating', label: '⚡ Promieniujący' }, { val: 'numbness', label: '🧊 Mrowienie' }], 'pain_character'); }
 
 function renderP4(c) {
-    const title = 'Czy masz rozpoznanie zgłoszone przez specjalistę?';
-    const hint = '<p class="wizard-step-desc" style="margin-top:-8px; opacity:0.85;">Wybierz tylko rozpoznania potwierdzone przez lekarza lub fizjoterapeutę. Część rozpoznań działa jako guardrail bezpieczeństwa (ROM/obciążenia), a nie osobny profil wag.</p>';
-    renderMultiSelect(c, title, MEDICAL_DIAGNOSIS_OPTIONS, 'medical_diagnosis', hint);
+    const savedDiagnoses = new Set(normalizeSavedDiagnoses(state.settings.wizardData?.medical_diagnosis));
+    const options = MEDICAL_DIAGNOSIS_OPTIONS.filter((opt) => APPROVED_DIAGNOSES.has(opt.val) || savedDiagnoses.has(opt.val));
+    const hint = '<p class="wizard-step-desc">Zaznacz tylko rozpoznania postawione przez lekarza lub fizjoterapeutę. Jeżeli Twojego nie ma na liście, wybierz „Inne rozpoznanie”. Plan powstanie wtedy na podstawie objawów, a dobór ćwiczeń omów ze specjalistą.</p>';
+    renderMultiSelect(c, 'Czy masz rozpoznanie od specjalisty?', options, 'medical_diagnosis', hint);
 }
 
 
 function renderP4b(c) {
-    renderMultiSelect(c, 'Czy występuje coś z poniższych objawów alarmowych?', RED_FLAG_OPTIONS, 'red_flags');
+    const relevant = new Set([...getRedFlagsForLocations(wizardAnswers.pain_locations), 'none']);
+    wizardAnswers.red_flags = wizardAnswers.red_flags.filter((flag) => relevant.has(flag));
+    renderMultiSelect(c, 'Czy masz teraz któryś z tych objawów?', RED_FLAG_OPTIONS.filter((opt) => relevant.has(opt.val)), 'red_flags');
 }
 
 
@@ -570,7 +691,7 @@ function hasExplicitMedicalScreeningAnswer() {
 }
 
 function renderP4d(c) {
-    c.innerHTML = '<p class="wizard-step-desc">To standardowy screening bezpieczeństwa, który pomaga dobrać plan ćwiczeń odpowiedni do Twojego stanu zdrowia.</p><div class="options-list" id="medical-screening-list"></div>';
+    c.innerHTML = '<p class="wizard-step-desc">Zaznacz wszystko, co Cię dotyczy. Od tego zależy dozwolona intensywność ćwiczeń.</p><div class="options-list" id="medical-screening-list"></div>';
     const list = c.querySelector('#medical-screening-list');
 
     wizardAnswers.exercise_medical_clearance = normalizeMedicalScreeningState(wizardAnswers.exercise_medical_clearance);
@@ -629,38 +750,20 @@ function renderP8(c) { renderSingleSelect(c, 'Twój typowy dzień?', [{ val: 'se
 function renderP9(c) { renderMultiSelect(c, 'Twoje aktywności?', HOBBY_OPTIONS, 'hobby'); }
 
 function renderP10(c) {
-    const uniqueEquipment = new Set(['Mata']);
-    if (state.exerciseLibrary) {
-        Object.values(state.exerciseLibrary).forEach(ex => {
-            if (Array.isArray(ex.equipment)) {
-                ex.equipment.forEach(item => {
-                    const niceName = item.charAt(0).toUpperCase() + item.slice(1);
-                    uniqueEquipment.add(niceName);
-                });
-            } else if (ex.equipment) {
-                ex.equipment.split(',').forEach(rawItem => {
-                    let item = rawItem.trim();
-                    if (item && !['brak', 'none', 'brak sprzętu', 'masa własna', 'bodyweight', ''].includes(item.toLowerCase())) {
-                        const niceName = item.charAt(0).toUpperCase() + item.slice(1);
-                        uniqueEquipment.add(niceName);
-                    }
-                });
-            }
-        });
-    }
-    const sortedList = Array.from(uniqueEquipment).sort((a, b) => a.localeCompare(b));
-    c.innerHTML = `<p class="wizard-step-desc">Co masz w domu?</p><div class="equipment-grid"></div>`;
+    const available = ['none', ...getUniqueEquipment(Object.values(state.exerciseLibrary || {}))];
+    c.innerHTML = '<p class="wizard-step-desc">Co masz pod ręką?</p><div class="equipment-grid"></div>';
     const grid = c.querySelector('.equipment-grid');
-    sortedList.forEach(eq => {
-        const isSel = wizardAnswers.equipment_available.includes(eq);
-        const el = document.createElement('div');
-        el.className = `eq-card ${isSel ? 'selected' : ''}`;
-        el.innerHTML = `<span class="eq-name">${eq}</span>`;
-        el.addEventListener('click', () => {
-            el.classList.toggle('selected');
-            if (el.classList.contains('selected')) { wizardAnswers.equipment_available.push(eq); } else { wizardAnswers.equipment_available = wizardAnswers.equipment_available.filter(x => x !== eq); }
+    available.forEach((name) => {
+        const isSelected = wizardAnswers.equipment_available.includes(name);
+        const card = document.createElement('div');
+        card.className = `eq-card ${isSelected ? 'selected' : ''}`;
+        card.innerHTML = `<span class="eq-name">${name === 'none' ? 'Nic z tej listy' : getEquipmentLabel(name)}</span>`;
+        card.addEventListener('click', () => {
+            const others = wizardAnswers.equipment_available.filter((item) => item !== name && item !== 'none');
+            wizardAnswers.equipment_available = isSelected ? others : (name === 'none' ? ['none'] : [...others, name]);
+            renderP10(c);
         });
-        grid.appendChild(el);
+        grid.appendChild(card);
     });
 }
 
@@ -729,29 +832,31 @@ function renderP12(c) {
 }
 
 function renderP13(c) {
+    if (hasCardiometabolicCondition()) wizardAnswers.session_component_weights = wizardAnswers.session_component_weights.filter((item) => item !== 'conditioning');
     renderMultiSelect(c, 'Priorytety treningowe?', [
         { val: 'mobility', label: '🤸 Mobilność' },
         { val: 'stability', label: '🧱 Stabilizacja' },
         { val: 'strength', label: '💪 Siła' },
         { val: 'conditioning', label: '🔥 Kondycja' },
         { val: 'breathing', label: '🌬️ Oddech' }
-    ], 'session_component_weights');
+    ].filter((opt) => opt.val !== 'conditioning' || !hasCardiometabolicCondition()), 'session_component_weights');
 }
 
 function renderP14(c) {
-    renderSingleSelect(c, 'Główny cel na 6 tygodni?', [
+    if (hasCardiometabolicCondition() && HIGH_INTENSITY_GOALS.has(wizardAnswers.primary_goal)) wizardAnswers.primary_goal = '';
+    renderSingleSelect(c, 'Główny cel?', [
         { val: 'pain_relief', label: '💊 Redukcja bólu' },
         { val: 'fat_loss', label: '🔥 Redukcja tłuszczu' },
         { val: 'prevention', label: '🛡️ Zapobieganie' },
         { val: 'mobility', label: '🤸 Sprawność' },
         { val: 'sport_return', label: '🏆 Powrót do sportu' }
-    ], 'primary_goal');
+    ].filter((opt) => !hasCardiometabolicCondition() || !HIGH_INTENSITY_GOALS.has(opt.val)), 'primary_goal');
 }
 
 function renderP15(c) {
     renderMultiSelect(c, 'Cele dodatkowe? (opcjonalnie)', [
         { val: 'posture', label: 'Prosta postawa' },
-        { val: 'core_side', label: 'Talia / Boczny brzuch' },
+        { val: 'core_side', label: 'Boczne mięśnie brzucha' },
         { val: 'energy', label: 'Więcej energii' },
         { val: 'strength', label: 'Siła ogólna' },
         { val: 'flexibility', label: 'Elastyczność' }
@@ -771,6 +876,20 @@ function renderP16b(c) {
     ], 'current_activity_status');
 }
 
+const LOCATION_LABELS = {
+    neck: 'szyja / kark', thoracic: 'plecy (góra)', low_back: 'lędźwie', si_joint: 'okolica krzyżowa', hip: 'biodro',
+    sciatica: 'ból schodzący do nogi', thigh: 'udo', knee: 'kolano', calf: 'łydka', ankle: 'kostka', shoulder: 'bark',
+    core: 'brzuch', glute: 'pośladki'
+};
+const GOAL_LABELS = {
+    pain_relief: 'Redukcja bólu', fat_loss: 'Redukcja tłuszczu', prevention: 'Zapobieganie', mobility: 'Sprawność',
+    sport_return: 'Powrót do sportu', strength: 'Siła'
+};
+const ACTIVITY_LABELS = {
+    inactive: 'brak regularnej', light_regular: 'lekka regularna', regular_moderate: 'umiarkowana regularna', regular_vigorous: 'intensywna regularna'
+};
+const formatLocations = (locations) => locations.map((loc) => LOCATION_LABELS[loc] || loc).join(', ');
+
 function renderSummary(c) {
     const painCount = wizardAnswers.pain_locations.length;
     const focusCount = wizardAnswers.focus_locations.length;
@@ -778,7 +897,7 @@ function renderSummary(c) {
     let painSection = '';
     if (painCount > 0) {
         painSection = `
-            <li style="color:var(--danger-color)">🔴 <strong>Objawy:</strong> ${wizardAnswers.pain_locations.join(', ')}</li>
+            <li style="color:var(--danger-color)">🔴 <strong>Objawy:</strong> ${formatLocations(wizardAnswers.pain_locations)}</li>
             <li>🤕 <strong>Nasilenie objawów:</strong> ${wizardAnswers.pain_intensity}/10</li>
         `;
     } else {
@@ -787,12 +906,8 @@ function renderSummary(c) {
 
     let focusSection = '';
     if (focusCount > 0) {
-        focusSection = `<li style="color:#3b82f6">🔵 <strong>Cel:</strong> ${wizardAnswers.focus_locations.join(', ')}</li>`;
+        focusSection = `<li style="color:#3b82f6">🔵 <strong>Cel:</strong> ${formatLocations(wizardAnswers.focus_locations)}</li>`;
     }
-
-    const hasRedFlags = Array.isArray(wizardAnswers.red_flags) && wizardAnswers.red_flags.some(flag => flag !== 'none');
-    const hasHardStopMedicalFlags = Object.entries(wizardAnswers.exercise_medical_clearance || {}).some(([key, val]) => HARD_STOP_MEDICAL_SCREENING_FIELDS.has(key) && val === true);
-    const hasConditionalMedicalFlags = Object.entries(wizardAnswers.exercise_medical_clearance || {}).some(([key, val]) => !HARD_STOP_MEDICAL_SCREENING_FIELDS.has(key) && key !== 'none' && val === true);
 
     const dayLabels = { 1: 'Pn', 2: 'Wt', 3: 'Śr', 4: 'Cz', 5: 'Pt', 6: 'So', 0: 'Nd' };
     const pattern = wizardAnswers.schedule_pattern || [];
@@ -804,17 +919,12 @@ function renderSummary(c) {
 
     let warningHTML = '';
     if (isGoalChanged) {
-        const translateGoal = (g) => {
-            const map = { 'pain_relief': 'Redukcja Bólu', 'fat_loss': 'Redukcja Tłuszczu', 'strength': 'Siła', 'mobility': 'Mobilność', 'prevention': 'Prewencja' };
-            return map[g] || g;
-        };
-
         warningHTML = `
         <div class="wizard-warning-box">
             <div class="warning-icon">⚠️</div>
             <div class="warning-content">
                 <strong>Zmiana Celu Głównego</strong>
-                <p>Zmieniasz cel z <span class="old-goal">${translateGoal(oldGoal)}</span> na <span class="new-goal">${translateGoal(newGoal)}</span>.</p>
+                <p>Zmieniasz cel z <span class="old-goal">${GOAL_LABELS[oldGoal] || oldGoal}</span> na <span class="new-goal">${GOAL_LABELS[newGoal] || newGoal}</span>.</p>
                 <p class="warning-sub">Twój obecny cykl treningowy (Faza i Liczniki) zostanie zresetowany, aby zbudować nową, bezpieczną progresję.</p>
             </div>
         </div>`;
@@ -826,14 +936,12 @@ function renderSummary(c) {
         <ul class="summary-list">
             ${painSection}
             ${focusSection}
-            <li>🛠️ <strong>Sprzęt:</strong> ${wizardAnswers.equipment_available.join(', ')}</li>
-            <li>🎯 <strong>Główny cel:</strong> ${wizardAnswers.primary_goal}</li>
-            <li>🏃 <strong>Aktualna aktywność:</strong> ${wizardAnswers.current_activity_status || 'Brak odpowiedzi'}</li>
+            <li>🛠️ <strong>Sprzęt:</strong> ${formatEquipmentList([{ equipment: wizardAnswers.equipment_available }])}</li>
+            <li>🎯 <strong>Główny cel:</strong> ${GOAL_LABELS[wizardAnswers.primary_goal] || wizardAnswers.primary_goal}</li>
+            <li>🏃 <strong>Aktualna aktywność:</strong> ${ACTIVITY_LABELS[wizardAnswers.current_activity_status] || 'Brak odpowiedzi'}</li>
             <li>📅 <strong>Dni:</strong> ${formattedDays || 'Brak'}</li>
             <li>⏱️ <strong>Czas:</strong> ${wizardAnswers.target_session_duration_min} min</li>
-            <li>${hasRedFlags ? '🚨' : '✅'} <strong>Objawy alarmowe:</strong> ${hasRedFlags ? 'Wymagana konsultacja medyczna przed doborem planu' : 'Brak'}</li>
-            <li>${hasHardStopMedicalFlags ? '⛔' : (hasConditionalMedicalFlags ? '⚠️' : '✅')} <strong>Screening medyczny:</strong> ${hasHardStopMedicalFlags ? 'Wykryto objawy wymagające zatrzymania flow i konsultacji medycznej' : (hasConditionalMedicalFlags ? 'Dozwolona wyłącznie ścieżka ostrożna (low-intensity / rehab / mobility)' : 'Bez dodatnich odpowiedzi')}</li>
-            <li>ℹ️ <strong>Rozpoznania:</strong> nie każde rozpoznanie ma osobny profil terapii. Część etykiet działa jako ograniczenia bezpieczeństwa (safety-only), a preferencje wag wynikają głównie z tolerancji ruchu i odpowiedzi objawowej.</li>
+            ${hasCardiometabolicCondition() ? '<li>🫀 <strong>Intensywność:</strong> plan bez ćwiczeń mocno podnoszących tętno</li>' : ''}
         </ul>
 
         ${warningHTML}
@@ -873,48 +981,9 @@ async function renderProcessing(c) {
 
 async function finalizeGeneration(consoleDiv) {
     try {
-        const hasRedFlags = Array.isArray(wizardAnswers.red_flags) && wizardAnswers.red_flags.some(flag => flag !== 'none');
-        if (hasRedFlags) {
-            const msg = 'Wskazano objawy alarmowe. Ze względów bezpieczeństwa dobór planu został zatrzymany. Skonsultuj się pilnie z lekarzem lub fizjoterapeutą.';
-            if (consoleDiv) {
-                consoleDiv.textContent = `⛔ ${msg}`;
-                consoleDiv.style.color = 'var(--danger-color)';
-            }
-            setTimeout(() => alert(msg), 150);
-            return;
-        }
-
-        const highIntensityIntent = wizardAnswers.primary_goal === 'fat_loss'
-            || (Array.isArray(wizardAnswers.session_component_weights) && wizardAnswers.session_component_weights.includes('conditioning'));
-        const hasHardStopMedicalFlags = Object.entries(wizardAnswers.exercise_medical_clearance || {}).some(([key, val]) => HARD_STOP_MEDICAL_SCREENING_FIELDS.has(key) && val === true);
-        const hasConditionalMedicalFlags = Object.entries(wizardAnswers.exercise_medical_clearance || {}).some(([key, val]) => !HARD_STOP_MEDICAL_SCREENING_FIELDS.has(key) && key !== 'none' && val === true);
-        const hasAnyMedicalFlags = hasHardStopMedicalFlags || hasConditionalMedicalFlags;
-        const hasLowActivityReadiness = wizardAnswers.current_activity_status === 'inactive' || wizardAnswers.current_activity_status === 'light_regular';
-
-        if (hasHardStopMedicalFlags) {
-            const msg = 'Wykryto objawy wymagające pilnej konsultacji medycznej. Ze względów bezpieczeństwa plan nie może zostać wygenerowany.';
-            if (consoleDiv) {
-                consoleDiv.textContent = `⛔ ${msg}`;
-                consoleDiv.style.color = 'var(--danger-color)';
-            }
-            setTimeout(() => alert(msg), 150);
-            currentStep = STEPS.findIndex((step) => step.id === 'summary');
-            return;
-        }
-
-        if (highIntensityIntent && (hasConditionalMedicalFlags || (hasLowActivityReadiness && hasAnyMedicalFlags))) {
-            const msg = 'Plan high-intensity jest niedostępny przy dodatnim screeningu warunkowym lub braku regularnej aktywności. Wybierz low-intensity / rehab / mobility.';
-            if (consoleDiv) {
-                consoleDiv.textContent = `⛔ ${msg}`;
-                consoleDiv.style.color = 'var(--danger-color)';
-            }
-            setTimeout(() => alert(msg), 150);
-            currentStep = STEPS.findIndex((step) => step.id === 'summary');
-            return;
-        }
-
         const payload = {
             ...wizardAnswers,
+            wizard_completed_at: new Date().toISOString(),
             secondsPerRep: state.settings.secondsPerRep || 6,
             restBetweenSets: state.settings.restBetweenSets || 30,
             restBetweenExercises: state.settings.restBetweenExercises || 30
@@ -937,7 +1006,8 @@ async function finalizeGeneration(consoleDiv) {
         }, 1500);
 
     } catch (e) {
-        alert("Błąd generowania planu: " + e.message);
+        if (e.body?.safety_block) { closeWizardWithoutSaving(); return; }
+        alert(e.body?.message || "Nie udało się ułożyć planu. Sprawdź połączenie i spróbuj ponownie.");
         currentStep--;
         renderStep();
     }

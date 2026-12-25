@@ -1,5 +1,7 @@
 'use strict';
 
+const { validatePainMonitoring } = require('../_data-contract.js');
+
 const ALLOWED_AFFINITY_ACTIONS = new Set(['like', 'dislike']);
 const ALLOWED_DIFFICULTY_RATINGS = new Set([-1, 0, 1]);
 
@@ -42,7 +44,13 @@ function validateSaveSessionRequest(body) {
     }
 
     if (feedback !== undefined) {
-        return { ok: false, response: { statusCode: 400, body: JSON.stringify({ error: 'Bad Request: feedback is no longer supported' }) } };
+        // Odpowiedź z następnego dnia przyjmuje tylko patch-session-feedback, bo tam działa blokada przy objawach.
+        const painValidation = feedback?.after24h === undefined
+            ? validatePainMonitoring(feedback)
+            : { valid: false, error: 'after24h is not accepted here' };
+        if (!painValidation.valid) {
+            return { ok: false, response: { statusCode: 400, body: JSON.stringify({ error: `Bad Request: ${painValidation.error}` }) } };
+        }
     }
 
     const affinityValidation = validateExerciseRatingsContract(exerciseRatings);

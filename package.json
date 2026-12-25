@@ -1,6 +1,6 @@
 {
   "name": "aplikacja-treningowa",
-  "version": "5.0.60",
+  "version": "5.1.0",
   "description": "Aplikacja do śledzenia planów treningowych.",
   "main": "app.js",
   "private": true,
@@ -28,6 +28,7 @@
     "pg": "^8.20.0"
   },
   "devDependencies": {
+    "eslint": "^10.17.0",
     "netlify-cli": "^12.14.0",
     "stylelint": "^16.26.1",
     "stylelint-config-standard": "^39.0.1"

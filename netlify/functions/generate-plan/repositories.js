@@ -1,5 +1,9 @@
 'use strict';
 
+const { HARD_LOG_STATUS, PAIN_HISTORY_SESSIONS, resolvePainAnswersAt } = require('../_pain-monitoring.js');
+
+const RPE_TREND_SESSIONS = 3;
+
 async function fetchPlanGenerationData(client, userId, userData, deps) {
     const {
         normalizeExerciseRow,
@@ -15,14 +19,18 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
         client.query('SELECT exercise_id, affinity_score, difficulty_rating FROM user_exercise_preferences WHERE user_id = $1', [userId]),
         client.query(`SELECT session_data->'sessionLog' as logs, completed_at FROM training_sessions WHERE user_id = $1 AND completed_at > NOW() - INTERVAL '30 days'`, [userId]),
         client.query('SELECT exercise_id, avg_seconds_per_rep FROM user_exercise_stats WHERE user_id = $1', [userId]),
-        client.query(`SELECT completed_at, session_data->'feedback' as feedback FROM training_sessions WHERE user_id = $1 ORDER BY completed_at DESC LIMIT 3`, [userId]),
+        client.query(`SELECT completed_at, session_data->'feedback' as feedback FROM training_sessions WHERE user_id = $1 ORDER BY completed_at DESC LIMIT ${PAIN_HISTORY_SESSIONS}`, [userId]),
         client.query('SELECT original_exercise_id, replacement_exercise_id, adjustment_type FROM user_plan_overrides WHERE user_id = $1', [userId]),
         calculateFatigueProfile(client, userId),
         client.query('SELECT settings FROM user_settings WHERE user_id = $1', [userId])
     ]);
 
     const exercises = eR.rows.map(r => normalizeExerciseRow(r, userData.exercise_experience));
-    const ctx = safeBuildUserContext(userData);
+    const recentSessions = recentSessionsR.rows;
+    const rpeData = analyzeRpeTrend(recentSessions.slice(0, RPE_TREND_SESSIONS));
+    const painAnswersAt = resolvePainAnswersAt(settingsR.rows[0]?.settings, userData);
+    const painData = analyzePainResponse(recentSessions, { painAnswersAt });
+    const ctx = safeBuildUserContext(userData, painData);
     bR.rows.forEach(r => ctx.blockedIds.add(r.exercise_id));
 
     const preferencesMap = {};
@@ -35,7 +43,7 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
         const sessionDate = new Date(r.completed_at);
         (r.logs || []).forEach(l => {
             const id = l.exerciseId || l.id;
-            if (!id) return;
+            if (!id || l.status === 'skipped') return;
 
             const existing = historyMap[id];
             const sameSession = existing && existing.date && sessionDate.getTime() === existing.date.getTime();
@@ -48,6 +56,8 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
             if (shouldReplace) {
                 historyMap[id] = {
                     date: sessionDate,
+                    status: sameSession && existing.status === HARD_LOG_STATUS ? HARD_LOG_STATUS : l.status,
+                    inferred: l.inferred === true,
                     rir: l.rir,
                     rating: l.rating,
                     difficultyDeviation: l.difficultyDeviation,
@@ -75,12 +85,6 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
     const paceMap = {};
     sR.rows.forEach(r => { paceMap[r.exercise_id] = parseFloat(r.avg_seconds_per_rep); });
 
-    const recentSessions = recentSessionsR.rows;
-    const rpeData = analyzeRpeTrend(recentSessions);
-    const painData = analyzePainResponse(recentSessions);
-    ctx.directionalNegative24hCount = painData.directionalNegative24hCount || 0;
-    if (ctx.toleranceBias && ctx.directionalNegative24hCount >= 2) ctx.toleranceBias.strength = 1;
-
     const settings = settingsR.rows[0]?.settings || {};
 
     return {
@@ -93,7 +97,8 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
         rpeData,
         painData,
         fatigueProfile,
-        settings
+        settings,
+        painAnswersAt
     };
 }
 

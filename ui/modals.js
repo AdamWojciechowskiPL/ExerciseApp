@@ -2,7 +2,12 @@
 import { state } from '../state.js';
 import dataStore from '../dataStore.js';
 import { processSVG } from '../utils.js';
-import { buildClinicalContext, checkExerciseAvailability } from '../clinicalEngine.js';
+import { checkExerciseAvailability } from '../clinicalEngine.js';
+import { getUserClinicalContext } from '../clinicalContext.js';
+import { formatEquipmentList } from './equipmentLabels.js';
+import { NO_TRAINING_PAIN, bindNoTrainingPanel, generateNoTrainingHTML, generatePainScaleHTML, readPainScale } from './painCheck.js';
+
+const FINISH_LABEL = 'Zakończ i zapisz';
 
 // Helper do zamykania przy kliknięciu w tło
 function attachBackdropClose(overlay) {
@@ -59,30 +64,14 @@ export function renderSwapModal(currentExercise, onConfirm) {
     if (!categoryId && libraryExercise) categoryId = libraryExercise.categoryId;
     if (!categoryId) { alert("Błąd danych: brak kategorii."); return; }
 
-    const wizardData = state.settings.wizardData;
-    let clinicalCtx = null;
-
-    if (wizardData) {
-        clinicalCtx = buildClinicalContext(wizardData);
-        if (clinicalCtx) {
-            clinicalCtx.blockedIds = new Set(state.blacklist || []);
-        }
-    }
+    const clinicalCtx = getUserClinicalContext();
 
     const alternatives = Object.entries(state.exerciseLibrary)
         .map(([id, data]) => ({ id, ...data }))
         .filter(ex => {
             if (ex.categoryId !== categoryId) return false;
             if (String(ex.id) === String(currentId)) return false;
-            if (clinicalCtx) {
-                const result = checkExerciseAvailability(ex, clinicalCtx, {
-                    ignoreEquipment: false,
-                    strictSeverity: true,
-                    ignoreDifficulty: false
-                });
-                return result.allowed;
-            }
-            return true;
+            return checkExerciseAvailability(ex, clinicalCtx).allowed;
         });
 
     if (alternatives.length === 0) {
@@ -96,7 +85,7 @@ export function renderSwapModal(currentExercise, onConfirm) {
         <div class="alt-exercise-card" data-id="${alt.id}">
             <div class="alt-info">
                 <h4>${alt.name}</h4>
-                <p><span class="alt-badge">Lvl ${alt.difficultyLevel || 1}</span> ${alt.equipment || 'Brak sprzętu'}</p>
+                <p><span class="alt-badge">Lvl ${alt.difficultyLevel || 1}</span> ${formatEquipmentList([alt])}</p>
             </div>
         </div>
     `).join('');
@@ -179,8 +168,8 @@ export function renderEvolutionModal(adaptation, onCheck) {
     const isEvo = adaptation.type === 'evolution';
 
     const config = isEvo
-        ? { title: "Ewolucja!", desc: "Twoja stabilność osiągnęła 100%. System odblokował trudniejszy wariant.", icon: "🏆", color: "var(--gold-color)", btnText: "Przyjmuję Wyzwanie" }
-        : { title: "Korekta", desc: "Wykryto przeciążenie. System tymczasowo cofa trudność.", icon: "🛡️", color: "var(--secondary-color)", btnText: "Zrozumiałem" };
+        ? { title: "Trudniejszy wariant", desc: "To ćwiczenie było łatwe w dwóch kolejnych treningach, bez wzrostu bólu. W następnym planie dostaniesz trudniejszą wersję.", icon: "🏆", color: "var(--gold-color)", btnText: "OK" }
+        : { title: "Lżejszy wariant", desc: "To ćwiczenie było za trudne albo sprawiło ból. W następnym planie dostaniesz lżejszą wersję.", icon: "🛡️", color: "var(--secondary-color)", btnText: "OK" };
 
     overlay.innerHTML = `
         <div class="evolution-modal" style="--glow-color: ${config.color}">
@@ -248,7 +237,30 @@ export function renderRewardModal(badge, onConfirm) {
     };
 }
 
-export function renderSessionRecoveryModal(backup, timeGapFormatted, onRestore, onDiscard) {
+export function renderPainStopModal({ onSkipExercise, onEndSession, onCancel }) {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay modal-over-training';
+    overlay.innerHTML = `
+        <div class="swap-modal pain-stop-modal" role="dialog" aria-modal="true" aria-labelledby="pain-stop-title">
+            <h2 id="pain-stop-title">Przerwać z powodu bólu?</h2>
+            <p>Nie musisz kończyć serii. Następny plan będzie lżejszy.</p>
+            <p>Jeżeli pojawiło się nowe drętwienie, osłabienie nogi albo problem z oddawaniem moczu, zakończ trening i zadzwoń pod 112.</p>
+            <button type="button" class="action-btn" data-choice="skip">Pomiń to ćwiczenie</button>
+            <button type="button" class="nav-btn" data-choice="end">Zakończ cały trening</button>
+            <button type="button" class="nav-btn" data-choice="cancel">Wróć do ćwiczenia</button>
+        </div>`;
+    const handlers = { skip: onSkipExercise, end: onEndSession, cancel: onCancel };
+    overlay.addEventListener('click', (event) => {
+        const { choice } = event.target.dataset;
+        if (!choice) return;
+        overlay.remove();
+        handlers[choice]();
+    });
+    document.body.appendChild(overlay);
+}
+
+// problem: powód, dla którego treningu nie wolno wznowić; można wtedy tylko zapisać wykonaną część.
+export function renderSessionRecoveryModal(backup, timeGapFormatted, { problem, onRestore, onFinish, onDiscard }) {
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
 
@@ -257,7 +269,7 @@ export function renderSessionRecoveryModal(backup, timeGapFormatted, onRestore, 
     const progressPercent = totalSteps > 0 ? Math.round((currentStep / totalSteps) * 100) : 0;
 
     overlay.innerHTML = `
-        <div class="swap-modal" style="max-width: 380px;">
+        <div class="swap-modal" style="max-width: 380px; overflow-y: auto;">
             <div class="modal-center-content">
                 <span style="font-size: 3rem;">⚠️</span>
                 <h2 style="margin: 0.5rem 0;">Przerwana sesja</h2>
@@ -279,21 +291,32 @@ export function renderSessionRecoveryModal(backup, timeGapFormatted, onRestore, 
                 </div>
             </div>
 
-            <p class="modal-note">
-                Czas przerwy zostanie dodany do całkowitego czasu pauzy.
-            </p>
+            ${problem
+        ? `<p class="modal-note">${problem} Możesz zapisać to, co już zrobiono.</p>`
+        : generatePainScaleHTML('resume-pain', 'Jaki ból czujesz teraz?')}
+            <div id="resume-no-training"></div>
 
             <div class="modal-actions-row" style="margin-top:0;">
                 <button id="discard-session" class="nav-btn" style="flex: 1;">Porzuć</button>
-                <button id="restore-session" class="action-btn" style="flex: 1; margin: 0;">Przywróć</button>
+                <button id="restore-session" class="action-btn" style="flex: 1; margin: 0;" ${problem ? '' : 'disabled'}>${problem ? FINISH_LABEL : 'Wznów'}</button>
             </div>
         </div>
     `;
 
     document.body.appendChild(overlay);
 
-    overlay.querySelector('#restore-session').addEventListener('click', () => { overlay.remove(); if (onRestore) onRestore(); });
-    overlay.querySelector('#discard-session').addEventListener('click', () => { overlay.remove(); if (onDiscard) onDiscard(); });
+    const restoreButton = overlay.querySelector('#restore-session');
+    const noTraining = overlay.querySelector('#resume-no-training');
+    let canResume = !problem;
+    overlay.querySelector('.pain-scale')?.addEventListener('change', () => {
+        canResume = readPainScale(overlay, 'resume-pain') < NO_TRAINING_PAIN;
+        noTraining.innerHTML = canResume ? '' : generateNoTrainingHTML();
+        if (!canResume) bindNoTrainingPanel(noTraining, () => overlay.remove());
+        restoreButton.textContent = canResume ? 'Wznów' : FINISH_LABEL;
+        restoreButton.disabled = false;
+    });
+    restoreButton.addEventListener('click', () => { overlay.remove(); if (canResume) onRestore(); else onFinish(); });
+    overlay.querySelector('#discard-session').addEventListener('click', () => { overlay.remove(); onDiscard(); });
 }
 
 export function renderTunerModal(exerciseId, onUpdate) {
@@ -438,50 +461,50 @@ export function renderDetailAssessmentModal(exerciseName, onConfirm) {
 }
 
 const PHASE_LABELS = {
-    'control': 'Kontrola & Stabilizacja',
+    'control': 'Kontrola i stabilizacja',
     'mobility': 'Mobilność',
-    'capacity': 'Budowa Pojemności',
-    'strength': 'Siła Maksymalna',
+    'capacity': 'Wytrzymałość',
+    'strength': 'Siła',
     'metabolic': 'Kondycja',
-    'deload': 'Roztrenowanie (Deload)',
-    'rehab': 'Regeneracja (Rehab)'
+    'deload': 'Lżejszy tydzień',
+    'rehab': 'Tryb ochronny'
 };
 
 const TRANSITION_MESSAGES = {
     'target_reached': {
-        title: "LEVEL UP! 🏆",
+        title: "Nowy etap",
         icon: "🚀",
         color: "var(--gold-color)",
-        btn: "Lecimy Dalej!",
-        getMessage: (phaseName) => `Gratulacje! Opanowałeś fazę <strong>${phaseName}</strong>. Twój organizm jest gotowy na nowe wyzwania. Zwiększamy intensywność, aby utrzymać progres.`
+        btn: "OK",
+        getMessage: (phaseName) => `Ostatnie treningi nie nasiliły bólu. Przechodzimy do etapu <strong>${phaseName}</strong>, więc obciążenie trochę wzrośnie.`
     },
     'deload_entry': {
-        title: "Tarcza Aktywna 🛡️",
+        title: "Lżejszy tydzień",
         icon: "🔋",
         color: "#60a5fa",
-        btn: "Zregeneruj się",
-        getMessage: () => `Wykryliśmy nagromadzone zmęczenie. To normalne w procesie treningowym. Przechodzimy w tryb <strong>Deload</strong> (mniejsza objętość), abyś mógł się w pełni zregenerować i wrócić silniejszy ("Superkompensacja").`
+        btn: "OK",
+        getMessage: () => `Zmęczenie lub ból po ostatnich treningach wzrosły. Najbliższe treningi będą miały mniej serii.`
     },
     'rehab_entry': {
-        title: "Tryb Ochronny 🚑",
+        title: "Tryb ochronny",
         icon: "❤️‍🩹",
         color: "#f87171",
-        btn: "Zadbaj o siebie",
-        getMessage: () => `Twoje raporty wskazują na nasilenie dolegliwości. Spokojnie – to nie regres, a sygnał od ciała. Tymczasowo zmieniamy plan na <strong>Rehab</strong>: skupimy się na bezbólowym ruchu i regeneracji, by wyciszyć objawy.`
+        btn: "OK",
+        getMessage: () => `Ból się nasilił, dlatego najbliższe treningi będą krótsze i lżejsze. Jeżeli ból nie słabnie, skontaktuj się z lekarzem lub fizjoterapeutą.`
     },
     'time_cap': {
-        title: "Zmiana Bodźca ⏱️",
+        title: "Zmiana etapu",
         icon: "🔄",
         color: "var(--secondary-color)",
         btn: "Rozumiem",
-        getMessage: (phaseName) => `Minął czas przewidziany na ten etap. Aby uniknąć stagnacji (przyzwyczajenia mięśni), przechodzimy do fazy <strong>${phaseName}</strong>. Zmiana bodźca to klucz do rozwoju.`
+        getMessage: (phaseName) => `Minął czas przewidziany na ten etap. Przechodzimy do etapu <strong>${phaseName}</strong>.`
     },
     'default': {
         title: "Nowy Etap",
         icon: "✨",
         color: "var(--primary-color)",
         btn: "OK",
-        getMessage: (phaseName) => `Rozpoczynasz fazę: <strong>${phaseName}</strong>.`
+        getMessage: (phaseName) => `Rozpoczynasz etap: <strong>${phaseName}</strong>.`
     }
 };
 

@@ -1,6 +1,7 @@
 // ExerciseApp/workoutMixer.js
 import { state } from './state.js';
-import { buildClinicalContext, checkExerciseAvailability } from './clinicalEngine.js';
+import { checkExerciseAvailability } from './clinicalEngine.js';
+import { getUserClinicalContext } from './clinicalContext.js';
 
 // workoutMixer.js v3.3 (Cleaned up Devolution Logic)
 
@@ -10,11 +11,7 @@ export const workoutMixer = {
     getAlternative: (originalExercise, currentId) => {
         const criteria = { categoryId: originalExercise.categoryId, targetLevel: originalExercise.difficultyLevel || 1 };
         const usedIds = new Set([currentId]);
-        const wizardData = state.settings.wizardData || {};
-        const clinicalCtx = buildClinicalContext(wizardData);
-        clinicalCtx.blockedIds = new Set(state.blacklist || []);
-
-        const variant = findBestVariant(originalExercise, criteria, usedIds, true, false, clinicalCtx);
+        const variant = findBestVariant(originalExercise, criteria, usedIds, true, false, getUserClinicalContext());
         return variant ? mergeExerciseData(originalExercise, variant) : originalExercise;
     },
 
@@ -42,8 +39,7 @@ function findBestVariant(originalEx, criteria, usedIds, forceShuffle = false, mu
 
             if (usedIds.has(ex.id)) return false;
 
-            const result = checkExerciseAvailability(ex, clinicalCtx, { ignoreDifficulty: true, ignoreEquipment: false });
-            return result.allowed;
+            return checkExerciseAvailability(ex, clinicalCtx).allowed;
         });
 
     if (candidates.length === 0) return null;
@@ -61,7 +57,7 @@ function findBestVariant(originalEx, criteria, usedIds, forceShuffle = false, mu
 function adaptVolumeInternal(originalEx, newEx) {
     const SECONDS_PER_REP = state.settings.secondsPerRep || 6;
 
-    if (['breathing', 'breathing_control', 'muscle_relaxation'].includes(newEx.categoryId)) {
+    if (['breathing', 'muscle_relaxation'].includes(newEx.categoryId)) {
         let minDuration = 60;
         if (newEx.maxDuration) minDuration = Math.max(60, Math.min(newEx.maxDuration, 120));
         return `${minDuration} s`;

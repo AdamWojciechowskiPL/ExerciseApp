@@ -18,12 +18,14 @@ const PAIN_MAPPING = {
     knee: ['knee', 'patella', 'knee_stability'],
     knee_anterior: ['patella', 'knee_anterior', 'knee'],
     patella: ['patella', 'knee_anterior'],
-    cervical: ['cervical', 'neck', 'upper_traps'],
-    neck: ['cervical', 'neck', 'upper_traps'],
+    cervical: ['cervical', 'neck', 'neck_general', 'upper_traps'],
+    neck: ['cervical', 'neck', 'neck_general', 'upper_traps'],
     thoracic: ['thoracic', 'posture', 'shoulder_mobility'],
     shoulder: ['shoulder', 'thoracic'],
     ankle: ['ankle', 'calves', 'foot'],
-    foot: ['foot', 'ankle', 'plantar_fascia']
+    foot: ['foot', 'ankle', 'plantar_fascia'],
+    calf: ['calves', 'ankle'],
+    thigh: ['hip', 'glute', 'knee_stability']
 };
 
 const norm = (v) => String(v || '').trim().toLowerCase();
@@ -63,4 +65,5 @@ export const buildClinicalContext = rules.buildClinicalContext;
 export const checkEquipment = rules.checkEquipment;
 export const violatesRestrictions = rules.violatesRestrictions;
 export const passesTolerancePattern = rules.passesTolerancePattern;
+export const getKneeRomPolicy = rules.getKneeRomPolicy;
 export const checkExerciseAvailability = rules.checkExerciseAvailability;

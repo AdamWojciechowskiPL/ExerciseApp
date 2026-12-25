@@ -1,45 +1,21 @@
-// ExerciseApp/netlify/functions/generate-plan.js
+// ExerciseApp/netlify/functions/generate-plan/engine.js
 'use strict';
 
-const { pool, getUserIdFromEvent } = require('../_auth-helper.js');
 const {
     buildUserContext,
     checkExerciseAvailability,
-    violatesDiagnosisHardContraindications,
-    violatesSeverePainRules,
-    isExerciseSafeForFatigue
+    getKneeRomPolicy,
+    isExerciseSafeForFatigue,
+    findSafetyDataGaps
 } = require('../_clinical-rule-engine.js');
 const { calculateTiming } = require('../_pacing-engine.js');
-const { calculateFatigueProfile } = require('../_fatigue-calculator.js');
 const { applyMicroLoading } = require('../_amps-engine.js');
+const { analyzePainResponse } = require('../_pain-monitoring.js');
 const { derivePainZoneSet, normalizeStringArray, normalizeLowerSet, normalizeDiagnosisSet } = require('../_pain-taxonomy.js');
 const { validateTempoString, enforceTempoByPhaseIntent, SAFE_FALLBACK_TEMPO } = require('../_tempo-validator.js');
-const { CANONICAL, normalizeWizardPayload, normalizeEquipmentList: normalizeCanonicalEquipmentList } = require('../_wizard-canonical.js');
+const { normalizeWizardPayload } = require('../_wizard-canonical.js');
 
-const {
-    initializePhaseState,
-    resolveActivePhase,
-    applySuggestedUpdate,
-    applyGoalChangePolicy
-} = require('../_phase-manager.js');
-
-const {
-    getPhaseConfig,
-    pickTargetSessions,
-    PHASE_IDS
-} = require('../phase-catalog.js');
-
-const {
-    safeJsonParse,
-    hasPositiveMedicalScreening,
-    hasHardStopMedicalScreening,
-    hasConditionalMedicalScreening,
-    isActivityInsufficientForHighIntensity,
-    isHighIntensityIntent,
-    isCautiousOnlyIntent,
-    validateGeneratePlanRequest
-} = require('./request-validation.js');
-const { fetchPlanGenerationData } = require('./repositories.js');
+const { PHASE_IDS } = require('../phase-catalog.js');
 
 // ============================================================================
 // 1. CONSTANTS & CONFIG
@@ -61,27 +37,16 @@ const AFFINITY_SCORE_TO_MULTIPLIER_FACTOR = 0.005;
 const AFFINITY_MULTIPLIER_MIN = 0.80;
 const AFFINITY_MULTIPLIER_MAX = 1.20;
 
-
-const PAIN_CONFIG = {
-    maxPainDuring: {
-        green: 5,
-        amber: 7
-    },
-    maxPainAfter24h: {
-        green: 2,
-        amber: 4
-    },
-    maxDeltaFromBaseline: {
-        green: 1,
-        amber: 3
-    },
-    redRequiresConsecutiveSessions: 2,
-    modifiers: {
-        green: 1.0,
-        amber: 0.9,
-        red: 0.75
-    }
-};
+const FIXED_KNEE_ANGLE_POSITIONS = new Set(['quadruped', 'kneeling', 'half_kneeling', 'sitting']);
+const SEAT_NAMES = new Set(['chair', 'bench']);
+const toEquipmentList = (ex) => (Array.isArray(ex.equipment) ? ex.equipment : String(ex.equipment || '').split(',')).map((item) => String(item).trim().toLowerCase());
+const OVERRIDE_TITLE_SUFFIX = { [PHASE_IDS.REHAB]: '(tryb ochronny)', [PHASE_IDS.DELOAD]: '(lżejszy)' };
+// Propozycja do zatwierdzenia przez fizjoterapeutę (docs/reguly-rozpoznan-projekt.md).
+const SEVERE_PAIN_MAX_SESSION_MIN = 20;
+const REHAB_MAX_REPS = 12;
+const REHAB_REPS = 10;
+const DEFAULT_MAX_HOLD_SEC = 60;
+const TRIGGER_POSITION_PENALTY = 0.35;
 
 // ============================================================================
 // 2. UTILITY HELPERS
@@ -106,10 +71,6 @@ function intersectionCount(aArr, bSet) {
 
 function cleanString(str) {
     return String(str || '').trim().toLowerCase();
-}
-
-function normalizeEquipmentList(raw) {
-    return new Set(normalizeCanonicalEquipmentList(Array.isArray(raw) ? raw : normalizeStringArray(raw)));
 }
 
 function normalizeHobbySet(rawHobby) {
@@ -198,6 +159,7 @@ function normalizeExerciseRow(row, userExperience = 'intermediate') {
         kneeFlexionApplicability,
         spineMotionProfile,
         overheadRequired,
+        safetyDataGaps: findSafetyDataGaps(row),
         shoulderLoadLevel,
         intendedPainResponse,
 
@@ -257,20 +219,10 @@ function weightedPick(items, weightFn) {
     return items[items.length - 1];
 }
 
-function safeBuildUserContext(userData) {
-    let ctx = {};
-    try { ctx = buildUserContext(userData) || {}; } catch (e) { ctx = {}; }
-
-    const painIntensity = clamp(toNumber(userData?.pain_intensity, 0), 0, 10);
-    const dailyImpact = clamp(toNumber(userData?.daily_impact, 0), 0, 10);
-    const fallbackSeverity = clamp(Math.round((painIntensity * 0.6) + (dailyImpact * 0.4)), 0, 10);
-
-    if (!Number.isFinite(ctx.severityScore)) ctx.severityScore = fallbackSeverity;
-    if (typeof ctx.isSevere !== 'boolean') ctx.isSevere = ctx.severityScore >= 7;
-    if (!ctx.blockedIds) ctx.blockedIds = new Set();
-    if (!ctx.painFilters) ctx.painFilters = new Set();
-    if (typeof ctx.tolerancePattern !== 'string') ctx.tolerancePattern = 'unknown';
-
+// Błąd budowy kontekstu ma zatrzymać generowanie planu, a nie wyłączyć reguły bezpieczeństwa.
+function safeBuildUserContext(userData, painData = {}) {
+    const ctx = buildUserContext(userData || {}, painData);
+    ctx.greenStreak = painData.greenStreak || 0;
     return ctx;
 }
 
@@ -288,6 +240,15 @@ function initCategoryWeightsFromExercises(exercises) {
 
 function boost(weights, categoryId, delta) { const key = String(categoryId); if (weights[key] != null) { weights[key] += delta; } }
 function multiplyMatching(weights, predicateFn, factor) { for (const cat of Object.keys(weights)) { if (predicateFn(cat)) { weights[cat] = weights[cat] * factor; } } }
+
+// Ślizgi nerwowe tylko przy bólu schodzącym do nogi albo mrowieniu, nie przy samym bólu pleców czy barku.
+function hasRadicularSymptoms(userData) {
+    const painLocs = normalizeLowerSet(userData?.pain_locations);
+    if (painLocs.has('sciatica')) return true;
+    const painChar = normalizeLowerSet(userData?.pain_character);
+    const hasSpinePain = ['low_back', 'lumbar', 'lumbar_general', 'si_joint', 'neck', 'cervical'].some((loc) => painLocs.has(loc));
+    return hasSpinePain && ['radiating', 'numbness', 'burning'].some((sign) => painChar.has(sign));
+}
 
 function buildDynamicCategoryWeights(exercises, userData, ctx) {
     const weights = initCategoryWeightsFromExercises(exercises);
@@ -312,11 +273,10 @@ function buildDynamicCategoryWeights(exercises, userData, ctx) {
 
     // 1. Pain Based Boosts
     if (painLocs.has('knee') || painLocs.has('knee_anterior')) {
-        boost(weights, 'vmo_activation', 1.0);
         boost(weights, 'glute_activation', 2.0);
         boost(weights, 'hip_extension', 1.5);
         boost(weights, 'knee_stability', 2.2);
-        boost(weights, 'patellofemoralcontrol', 2.5);
+        boost(weights, 'patellofemoral_control', 2.5);
 
         const tkeBoost = ctx.isSevere ? 1.1 : 1.3;
         boost(weights, 'terminal_knee_extension', tkeBoost);
@@ -349,12 +309,12 @@ function buildDynamicCategoryWeights(exercises, userData, ctx) {
         boost(weights, 'thoracic_mobility', 0.8);
         boost(weights, 'scapular_stability', 1.3);
         boost(weights, 'cervical_motor_control', 1.5);
-        boost(weights, 'breathing_control', 0.6);
+        boost(weights, 'breathing', 0.6);
         boost(weights, 'muscle_relaxation', 0.4);
     }
 
     if (diagnosis.has('chondromalacia')) {
-        boost(weights, 'patellofemoralcontrol', 2.0);
+        boost(weights, 'patellofemoral_control', 2.0);
     }
 
     if (painLocs.has('ankle') || painLocs.has('foot')) { boost(weights, 'calves', 0.6); boost(weights, 'ankle_mobility', 0.8); boost(weights, 'balance_proprioception', 0.5); }
@@ -373,16 +333,16 @@ function buildDynamicCategoryWeights(exercises, userData, ctx) {
     if (workType === 'sedentary') { boost(weights, 'thoracic_mobility', 0.7); boost(weights, 'hip_flexor_stretch', 0.5); boost(weights, 'glute_activation', 0.6); }
     else if (workType === 'standing') { boost(weights, 'spine_mobility', 0.4); boost(weights, 'calves', 0.4); }
 
-    if (hobbies.has('running')) { boost(weights, 'core_stability', 1.0); boost(weights, 'vmo_activation', 0.3); }
+    if (hobbies.has('running')) { boost(weights, 'core_stability', 1.0); }
     if (hobbies.has('cycling')) { boost(weights, 'thoracic_mobility', 0.8); boost(weights, 'hip_flexor_stretch', 0.9); }
 
     // 4. Diagnosis
     if (hasWeightedKneeDiagnosis) {
-        boost(weights, 'vmo_activation', 0.3); boost(weights, 'glute_activation', 1.2); boost(weights, 'hip_extension', 0.8);
+        boost(weights, 'glute_activation', 1.2); boost(weights, 'hip_extension', 0.8);
         multiplyMatching(weights, (cat) => isConditioningCategory(cat), 0.9);
     }
     if (diagnosis.has('scoliosis')) { boost(weights, 'core_anti_rotation', 0.6); boost(weights, 'core_anti_lateral_flexion', 0.6); }
-    if (diagnosis.has('piriformis') || painLocs.has('sciatica') || ctx.painFilters.has('sciatica')) {
+    if (hasRadicularSymptoms(userData)) {
         const nfBoost = ctx.isSevere ? 1.5 : 2.0;
         boost(weights, 'nerve_flossing', nfBoost); boost(weights, 'glute_activation', 0.4);
     }
@@ -404,7 +364,6 @@ function buildDynamicCategoryWeights(exercises, userData, ctx) {
     }
     if (componentWeights.has('breathing')) {
         boost(weights, 'breathing', 1.0);
-        boost(weights, 'breathing_control', 1.0);
         boost(weights, 'muscle_relaxation', 0.8);
     }
 
@@ -421,7 +380,7 @@ function buildDynamicCategoryWeights(exercises, userData, ctx) {
     }
     if (secondaryGoals.has('energy')) {
         multiplyMatching(weights, (cat) => isConditioningCategory(cat), 1.12);
-        boost(weights, 'breathing_control', 0.2);
+        boost(weights, 'breathing', 0.2);
     }
     if (secondaryGoals.has('strength')) {
         multiplyMatching(weights, (cat) => isCoreCategory(cat) || isLowerLimbCategory(cat), 1.1);
@@ -431,7 +390,7 @@ function buildDynamicCategoryWeights(exercises, userData, ctx) {
     }
 
     if (primaryGoal === 'pain_relief') {
-        multiplyMatching(weights, (cat) => isBreathingCategory(cat) || isMobilityCategory(cat) || String(cat).toLowerCase().includes('nerve') || cat === 'breathing_control' || cat === 'muscle_relaxation', 1.2);
+        multiplyMatching(weights, (cat) => isBreathingCategory(cat) || isMobilityCategory(cat) || String(cat).toLowerCase().includes('nerve'), 1.2);
         multiplyMatching(weights, (cat) => isConditioningCategory(cat), 0.8);
         multiplyMatching(weights, (cat) => isCoreCategory(cat), 1.15);
 
@@ -447,40 +406,8 @@ function buildDynamicCategoryWeights(exercises, userData, ctx) {
 // 4. FILTERING & SCORING
 // ============================================================================
 
-function parseNoPositionRestrictions(restrictionsSet) {
-    const disallowed = new Set();
-    for (const r of restrictionsSet) {
-        if (r.startsWith('no_')) { const pos = r.replace('no_', '').trim(); if (pos) disallowed.add(pos); }
-    }
-    return disallowed;
-}
-
-function isExerciseCompatibleWithEquipment(ex, userEquipmentSet) {
-    if (!ex.equipment || ex.equipment.length === 0) return true;
-    const req = ex.equipment.map(cleanString).filter(Boolean);
-    const ignorable = new Set(['none', 'bodyweight', 'brak', 'brak sprzętu', 'masa własna', '']);
-    const required = req.filter(x => !ignorable.has(x));
-    if (required.length === 0) return true;
-    if (!userEquipmentSet || userEquipmentSet.size === 0) return false;
-    for (const item of required) { if (!userEquipmentSet.has(item)) return false; }
-    return true;
-}
-
-function violatesPhysicalRestrictions(ex, restrictionsSet) {
-    const disallowedPositions = parseNoPositionRestrictions(restrictionsSet);
-    const pos = (ex.position || '').toLowerCase();
-    if (pos && disallowedPositions.has(pos)) return true;
-    if (restrictionsSet.has('no_kneeling') && (pos === 'kneeling' || pos === 'quadruped' || pos === 'half_kneeling')) return true;
-    if (restrictionsSet.has('foot_injury') && ex.is_foot_loading) return true;
-    return false;
-}
-
 function filterExerciseCandidates(exercises, userData, ctx, fatigueProfile, rpeData, options = {}) {
     const { debug = false } = options;
-    const userEquipment = normalizeEquipmentList(userData?.equipment_available);
-    const diagnosisSet = normalizeDiagnosisSet(userData?.medical_diagnosis);
-    const restrictionsSet = normalizeLowerSet(userData?.physical_restrictions);
-
     const isFatigued = fatigueProfile.fatigueScoreNow >= fatigueProfile.fatigueThresholdFilter;
     const isRelevantVolume = (fatigueProfile.weekLoad7d || 0) >= 1400;
 
@@ -496,21 +423,19 @@ function filterExerciseCandidates(exercises, userData, ctx, fatigueProfile, rpeD
     }
 
     const diagnostics = [];
+    const toCandidate = (ex, result) => ({
+        ...ex,
+        directionalBias: result.directionalBias === true,
+        kneeRomSoftPenalty: getKneeRomPolicy(ex, ctx).softPenalty
+    });
     const evaluateCandidate = (ex, fatigueLevel = null) => {
         if (!ex || !ex.id) return { allowed: false, reason: 'missing_id' };
 
         const validation = validateExerciseRecord(ex);
         if (!validation.valid) return { allowed: false, reason: validation.error || 'invalid_exercise_record' };
 
-        if (ctx.blockedIds && ctx.blockedIds.has(ex.id)) return { allowed: false, reason: 'blacklisted' };
-
-        const safetyCheck = checkExerciseAvailability(ex, ctx, userData);
+        const safetyCheck = checkExerciseAvailability(ex, ctx);
         if (!safetyCheck.allowed) return { allowed: false, reason: safetyCheck.reason || 'clinical_rejected' };
-
-        if (!isExerciseCompatibleWithEquipment(ex, userEquipment)) return { allowed: false, reason: 'missing_equipment' };
-        if (violatesPhysicalRestrictions(ex, restrictionsSet)) return { allowed: false, reason: 'physical_restriction' };
-        if (violatesDiagnosisHardContraindications(ex, diagnosisSet, ctx)) return { allowed: false, reason: 'diagnosis_contraindication' };
-        if (violatesSeverePainRules(ex, ctx)) return { allowed: false, reason: 'severe_pain_rules' };
 
         if (fatigueLevel !== null && !isExerciseSafeForFatigue(ex, fatigueLevel)) {
             return { allowed: false, reason: `fatigue_filter_level_${fatigueLevel}` };
@@ -528,7 +453,7 @@ function filterExerciseCandidates(exercises, userData, ctx, fatigueProfile, rpeD
         const result = evaluateCandidate(ex, applySafetyGate ? 0 : null);
         if (debug) diagnostics.push({ id: ex?.id, passed: result.allowed, reason: result.reason, stage: applySafetyGate ? 'strict' : 'base' });
         if (!result.allowed) continue;
-        filtered.push({ ...ex, directionalBias: result.directionalBias === true });
+        filtered.push(toCandidate(ex, result));
     }
 
     if (applySafetyGate && filtered.length < 5) {
@@ -538,7 +463,7 @@ function filterExerciseCandidates(exercises, userData, ctx, fatigueProfile, rpeD
             const result = evaluateCandidate(ex, 1);
             if (debug) diagnostics.push({ id: ex?.id, passed: result.allowed, reason: result.reason, stage: 'relaxed' });
             if (!result.allowed) continue;
-            filtered.push({ ...ex, directionalBias: result.directionalBias === true });
+            filtered.push(toCandidate(ex, result));
         }
     }
 
@@ -575,12 +500,11 @@ function goalMultiplierForExercise(ex, userData, ctx) {
         const cat = ex.category_id || '';
 
         // US-08 Check: Use ctx.painStatus (injected in main handler)
-        if (ctx.painStatus === 'green' || !ctx.painStatus) {
+        if (ctx.painStatus === 'green') {
             if (ex.intendedPainResponse === 'acceptable') m *= 1.1;
         }
 
         if (isBreathingCategory(cat) || isMobilityCategory(cat)) m *= 1.25;
-        else if (cat === 'breathing_control' || cat === 'muscle_relaxation') m *= 1.25;
     }
     return m;
 }
@@ -656,6 +580,15 @@ function varietyPenalty(ex, state, section) {
     if (sessionFamily > 0) { p *= 0.1; }
     else { p *= 1.0 / (1.0 + sessionCat * (section === 'main' ? 0.9 : 0.6)); }
     return p;
+}
+
+function matchesTriggerPosition(ex, triggerMovements) {
+    const position = String(ex.position || '');
+    const triggers = Array.isArray(triggerMovements) ? triggerMovements : [];
+    if (triggers.includes('sitting') && position === 'sitting') return true;
+    if (triggers.includes('lying_back') && position === 'supine') return true;
+    if (triggers.includes('standing') && position === 'standing') return true;
+    return triggers.includes('walking') && position === 'standing' && isConditioningCategory(ex.category_id);
 }
 
 function calculatePhaseFit(ex, phaseContext) {
@@ -775,11 +708,8 @@ function calculateScoreComponents(ex, section, userData, ctx, categoryWeights, s
         }
     }
 
-    const hasSingleDirectionalSignal = (ctx?.toleranceBias?.strength || 0) > 0 && (ctx?.toleranceBias?.strength || 0) < 1;
-    const hasConfirmedDirectionalIntolerance = (ctx?.directionalNegative24hCount || 0) >= 2 || ctx?.toleranceBias?.strength >= 1;
-    if (ex.directionalBias === true && hasSingleDirectionalSignal && !hasConfirmedDirectionalIntolerance) {
-        directionalBiasPenalty *= DIRECTIONAL_BIAS_PENALTY_MULTIPLIER;
-    }
+    if (ex.directionalBias === true) directionalBiasPenalty *= DIRECTIONAL_BIAS_PENALTY_MULTIPLIER;
+    if (matchesTriggerPosition(ex, userData?.trigger_movements)) painSafety *= TRIGGER_POSITION_PENALTY;
 
     if (typeof ex.kneeRomSoftPenalty === 'number' && ex.kneeRomSoftPenalty > 0 && ex.kneeRomSoftPenalty < 1) {
         kneeRomAdjust *= ex.kneeRomSoftPenalty;
@@ -964,7 +894,37 @@ function resolveValueFromRange(rangeStr, experienceLevel) {
     return min;
 }
 
-function prescribeForExercise(ex, section, userData, ctx, categoryWeights, fatigueState, targetMin, rpeModifier = 1.0, phaseContext = null, historyMap = {}, undulationFactor = 1.0) {
+function parseDose(repsOrTime) {
+    const text = String(repsOrTime || '').trim().toLowerCase();
+    const perSide = text.includes('/str');
+    const clean = text.replace(/\/str\.?/g, '').trim();
+    const value = parseInt(clean, 10);
+    const isMinutes = clean.includes('min');
+    const isTime = isMinutes || /\d\s*s$/.test(clean);
+    return { value: isMinutes ? value * 60 : value, isTime, isMinutes, perSide, isNumeric: Number.isFinite(value) };
+}
+
+// Ostatni krok wyliczania dawki: limit z bazy obowiązuje po wszystkich mnożnikach.
+function applyDoseLimits(ex, repsOrTime) {
+    const dose = parseDose(repsOrTime);
+    if (!dose.isNumeric) return repsOrTime;
+    const suffix = dose.perSide ? '/str.' : '';
+
+    if (dose.isTime) {
+        const max = ex.max_recommended_duration || 0;
+        if (max <= 0 || dose.value <= max) return repsOrTime;
+        return dose.isMinutes && max % 60 === 0 ? `${max / 60} min` : `${max} s${suffix}`;
+    }
+    const max = ex.max_recommended_reps || GLOBAL_MAX_REPS;
+    return `${clamp(dose.value, 1, max)}${suffix}`;
+}
+
+function prescribeForExercise(ex, section, ...rest) {
+    const rx = calculatePrescription(ex, section, ...rest);
+    return { ...rx, reps_or_time: applyDoseLimits(ex, rx.reps_or_time) };
+}
+
+function calculatePrescription(ex, section, userData, ctx, categoryWeights, fatigueState, targetMin, rpeModifier = 1.0, phaseContext = null, historyMap = {}, undulationFactor = 1.0) {
     const phaseId = phaseContext?.phaseId || 'capacity';
     const phaseConfig = phaseContext?.config || {};
     const prescriptionConfig = phaseConfig.prescription || {};
@@ -980,11 +940,14 @@ function prescribeForExercise(ex, section, userData, ctx, categoryWeights, fatig
         // Logika dla kolana
         if (ex.kneeFlexionApplicability && phaseContext.romProfile.knee_flexion) {
             const limit = phaseContext.romProfile.knee_flexion.current_limit;
-            if (limit < 130) { // Jeśli limit jest mniejszy niż pełny zakres
+            // W klęku i siadzie kąt kolana wynika z pozycji, więc ograniczenie zakresu byłoby niewykonalne.
+            const isKneeAngleFixed = FIXED_KNEE_ANGLE_POSITIONS.has(ex.position);
+            if (limit < 130 && !isKneeAngleFixed) {
+                const usesSeat = ex.is_foot_loading && toEquipmentList(ex).some((item) => SEAT_NAMES.has(item));
                 romConstraint = {
                     joint: 'knee',
                     limitDegrees: limit,
-                    instruction: `Zakres do ${limit}°`
+                    instruction: `Kolano: zgięcie do ${limit}°${usesSeat ? ', podwyższ siedzisko' : ''}`
                 };
             }
         }
@@ -997,6 +960,7 @@ function prescribeForExercise(ex, section, userData, ctx, categoryWeights, fatig
 
     // ... (reszta logiki sets/reps bez zmian) ...
     let sets = 1;
+    let volumeLocked = false;
     if (section === 'warmup') { sets = 2; }
     else if (section === 'cooldown') { sets = 1; }
     else {
@@ -1009,7 +973,9 @@ function prescribeForExercise(ex, section, userData, ctx, categoryWeights, fatig
     }
 
     if (section === 'main' && !isDeload && historyMap && historyMap[ex.id]) {
-        sets = applyMicroLoading(sets, historyMap[ex.id]);
+        const adjustedSets = Math.max(1, applyMicroLoading(sets, historyMap[ex.id], { painStatus: ctx?.painStatus }));
+        volumeLocked = adjustedSets < sets;
+        sets = adjustedSets;
     }
 
     if (isDeload) { sets = Math.max(1, Math.floor(sets * 0.6)); }
@@ -1062,13 +1028,7 @@ function prescribeForExercise(ex, section, userData, ctx, categoryWeights, fatig
         let breathDur = 90;
         if (experience === 'regular') breathDur = 120;
         if (experience === 'advanced') breathDur = 180;
-        if (ex.max_recommended_duration > 0) {
-            breathDur = Math.min(breathDur, ex.max_recommended_duration);
-            breathDur = Math.max(90, breathDur);
-        } else {
-            breathDur = Math.max(90, breathDur);
-        }
-        repsOrTime = `${breathDur} s`;
+        repsOrTime = ex.max_recommended_reps > 0 ? String(ex.max_recommended_reps) : `${breathDur} s`;
     }
     else if (ex.max_recommended_duration > 0) {
         const phaseRepsStr = prescriptionConfig.reps || "10";
@@ -1081,7 +1041,7 @@ function prescribeForExercise(ex, section, userData, ctx, categoryWeights, fatig
             const targetReps = resolveValueFromRange(phaseRepsStr, experience);
             let estimatedSec = targetReps * 4;
             if (!isDeload) estimatedSec = Math.round(estimatedSec * undulationFactor);
-            estimatedSec = clamp(estimatedSec, 15, ex.max_recommended_duration || 60);
+            estimatedSec = clamp(estimatedSec, 15, DEFAULT_MAX_HOLD_SEC);
             repsOrTime = `${Math.ceil(estimatedSec / 5) * 5} s`;
         }
     } else {
@@ -1112,6 +1072,7 @@ function prescribeForExercise(ex, section, userData, ctx, categoryWeights, fatig
     return {
         sets: String(sets),
         reps_or_time: repsOrTime,
+        volumeLocked,
         tempo_or_iso: selectedTempo,
         restFactor: prescriptionConfig.restFactor || 1.0,
         restAfterExercise: phaseAdjustedRest,
@@ -1262,6 +1223,9 @@ function shrinkSessionToTarget(session, userData, paceMap, targetMin, phaseConte
 }
 
 function expandSessionToTarget(session, candidates, userData, ctx, categoryWeights, sState, pZones, paceMap, fatigueProfile, fatigueState, targetMin, rpeModifier, phaseContext, historyMap, undulationFactor) {
+    // Dopełnianie sesji cofałoby zmniejszenie obciążenia przy silnym lub nasilonym bólu.
+    if (ctx?.isSevere || ['amber', 'red'].includes(ctx?.painStatus)) return;
+
     const targetSec = targetMin * 60;
     let guard = 0;
     const MAX_SETS_SAFE = 5;
@@ -1276,6 +1240,7 @@ function expandSessionToTarget(session, candidates, userData, ctx, categoryWeigh
             const candidatesForMoreSets = session.main
                 .filter(ex => {
                     const currentSets = parseInt(ex.sets, 10) || 1;
+                    if (ex.volumeLocked) return false;
                     if (ex.conditioning_style === 'interval') return false;
                     if (isBreathingCategory(ex.category_id)) return false;
                     if (ex.is_unilateral && currentSets >= 3) return false;
@@ -1305,69 +1270,6 @@ function expandSessionToTarget(session, candidates, userData, ctx, categoryWeigh
     }
 }
 
-function analyzePainResponse(recentSessions) {
-    const result = {
-        painStatus: 'green',
-        painDuringMax: 0,
-        pain24hDelta: 0,
-        consecutiveSymptomNegatives: 0,
-        directionalNegative24hCount: 0,
-        painModifier: 1.0,
-        painReason: 'ok'
-    };
-
-    if (!recentSessions || recentSessions.length === 0) return result;
-
-    let directionalCount = 0;
-    for (const session of recentSessions) {
-        const delta = session?.feedback?.after24h?.delta_vs_baseline || 0;
-        const directionalWorse = session?.feedback?.after24h?.directional_worse === true;
-        if (delta >= 2 || directionalWorse) directionalCount += 1;
-        else break;
-        if (directionalCount >= 2) break;
-    }
-    result.directionalNegative24hCount = directionalCount;
-
-    const lastSession = recentSessions[0];
-    const fb = lastSession.feedback;
-
-    if (fb && fb.type === 'pain_monitoring') {
-        const duringMax = fb.during?.max_nprs || 0;
-        const delta = fb.after24h?.delta_vs_baseline || 0;
-        const flags = fb.after24h || {};
-
-        result.painDuringMax = duringMax;
-        result.pain24hDelta = delta;
-
-        if (duringMax > PAIN_CONFIG.maxPainDuring.amber ||
-            delta > PAIN_CONFIG.maxDeltaFromBaseline.amber ||
-            flags.neuro_red_flags === true) {
-
-            result.painStatus = 'red';
-            result.painModifier = PAIN_CONFIG.modifiers.red;
-            result.painReason = flags.neuro_red_flags ? 'neuro_flags_detected' : 'high_pain_metrics';
-            return result;
-        }
-
-        if (duringMax > PAIN_CONFIG.maxPainDuring.green ||
-            delta > PAIN_CONFIG.maxDeltaFromBaseline.green ||
-            flags.night_pain === true ||
-            flags.stiffness_increased === true) {
-
-            result.painStatus = 'amber';
-            result.painModifier = PAIN_CONFIG.modifiers.amber;
-            result.painReason = 'moderate_symptoms';
-            return result;
-        }
-
-        result.painStatus = 'green';
-        result.painModifier = PAIN_CONFIG.modifiers.green;
-        return result;
-    }
-
-    return result;
-}
-
 function analyzeRpeTrend(recentSessions) {
     const defaultResult = { volumeModifier: 1.0, intensityCap: null, label: 'Standard', lastFeedback: null };
     if (!recentSessions || recentSessions.length === 0) return defaultResult;
@@ -1387,7 +1289,8 @@ function analyzeRpeTrend(recentSessions) {
 
 function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, historyMap, preferencesMap, paceMap, fatigueProfile, rpeData, progressionMap, phaseContext, currentSessionsDone, targetSessionsTotal) {
     const schedulePattern = userData?.schedule_pattern || DEFAULT_SCHEDULE_PATTERN;
-    const targetMin = clamp(toNumber(userData?.target_session_duration_min, DEFAULT_TARGET_MIN), 10, 90);
+    const requestedMin = clamp(toNumber(userData?.target_session_duration_min, DEFAULT_TARGET_MIN), 10, 90);
+    const targetMin = ctx.isSevere || ctx.painStatus === 'red' ? Math.min(requestedMin, SEVERE_PAIN_MAX_SESSION_MIN) : requestedMin;
     const forcedRestDates = new Set(normalizeStringArray(userData?.forced_rest_dates));
 
     const { anchorFamilies, targetExposure } = selectMicrocycleAnchors(candidates, userData, ctx, categoryWeights, phaseContext, fatigueProfile);
@@ -1400,6 +1303,9 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
             ...userData,
             severityScore: ctx.severityScore,
             isSevere: ctx.isSevere,
+            painStatus: ctx.painStatus || 'unknown',
+            greenStreak: ctx.greenStreak || 0,
+            directionalNegative24hCount: ctx.directionalNegative24hCount || 0,
             generatedAt: new Date().toISOString(),
             rpeStatus: rpeData.label,
             fatigueProfile: fatigueProfile,
@@ -1439,14 +1345,14 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
             }
 
             let costOfSession = 25 * dailyUndulation;
-            const sessionTitleSuffix = phaseContext.isOverride ? `(${phaseContext.phaseId.toUpperCase()})` : '';
+            const sessionTitleSuffix = phaseContext.isOverride ? OVERRIDE_TITLE_SUFFIX[phaseContext.phaseId] || '' : '';
             const session = createInitialSession(dayOffset + 1, targetMin);
 
             let intensityLabel = "";
             if (dailyUndulation > 1.1) intensityLabel = " (Mocny)";
             else if (dailyUndulation < 0.9) intensityLabel = " (Lekki)";
 
-            session.title = `Trening ${currentDate.toLocaleDateString('pl-PL', { weekday: 'long' })}${intensityLabel} ${sessionTitleSuffix}`;
+            session.title = `Trening ${currentDate.toLocaleDateString('pl-PL', { weekday: 'long' })}${intensityLabel} ${sessionTitleSuffix}`.trim();
             session.date = dateString;
             session.type = 'workout';
             const pZones = derivePainZoneSet(userData.pain_locations);
@@ -1538,187 +1444,35 @@ function validateAndCorrectPlan(plan, phaseContext) {
             day[section].forEach(ex => {
                 if (forbidden.maxDifficulty && ex.difficulty_level > forbidden.maxDifficulty) {
                     ex.sets = "1";
-                    ex.reps_or_time = "Spokojnie";
                     ex.validation_note = "Auto-scaled: Too hard for current phase";
                 }
                 if (isDeload) { const s = parseInt(ex.sets, 10); if (s > 2) ex.sets = "2"; }
                 if (isRehab) {
-                    if (!String(ex.reps_or_time).includes('s') && parseInt(ex.reps_or_time) > 12) { ex.reps_or_time = "10"; }
+                    const dose = parseDose(ex.reps_or_time);
+                    if (dose.isNumeric && !dose.isTime && dose.value > REHAB_MAX_REPS) ex.reps_or_time = `${REHAB_REPS}${dose.perSide ? '/str.' : ''}`;
                     if (ex.tempo_or_iso === 'normal' || ex.tempo_or_iso === 'fast') { ex.tempo_or_iso = 'slow'; }
                 }
+                ex.reps_or_time = applyDoseLimits(ex, ex.reps_or_time);
             });
         });
     });
 }
 
-// ============================================================================
-// MAIN HANDLER
-// ============================================================================
-
-exports.handler = async (event) => {
-    if (event.httpMethod !== 'POST') return { statusCode: 405 };
-
-    let userId;
-    try { userId = await getUserIdFromEvent(event); } catch (e) { return { statusCode: 401 }; }
-
-    const requestValidation = validateGeneratePlanRequest(event, userId, {
-        normalizeWizardPayload,
-        normalizeLowerSet,
-        CANONICAL
-    });
-    if (!requestValidation.ok) return requestValidation.response;
-
-    const { userData } = requestValidation;
-
-    const client = await pool.connect();
-    try {
-        const generationData = await fetchPlanGenerationData(client, userId, userData, {
-            normalizeExerciseRow,
-            safeBuildUserContext,
-            analyzeRpeTrend,
-            analyzePainResponse,
-            calculateFatigueProfile
-        });
-
-        const {
-            exercises,
-            ctx,
-            preferencesMap,
-            historyMap,
-            progressionMap,
-            paceMap,
-            rpeData,
-            painData,
-            fatigueProfile
-        } = generationData;
-
-        let settings = generationData.settings || {};
-        let phaseState = settings.phase_manager;
-
-        if (!phaseState) { phaseState = initializePhaseState(userData.primary_goal, userData); }
-        else { phaseState = applyGoalChangePolicy(phaseState, userData.primary_goal, userData); }
-
-        const safetyCtx = {
-            isSeverePain: ctx.isSevere, painStatus: painData.painStatus,
-            fatigueScore: fatigueProfile.fatigueScoreNow, fatigueThresholdEnter: fatigueProfile.fatigueThresholdEnter, fatigueThresholdExit: fatigueProfile.fatigueThresholdExit,
-            monotony7d: fatigueProfile.isMonotonyRelevant ? fatigueProfile.monotony7d : 1.0,
-            strain7d: fatigueProfile.isMonotonyRelevant ? fatigueProfile.strain7d : 0,
-            p85_strain_56d: fatigueProfile.p85_strain_56d,
-            lastFeedbackValue: rpeData.lastFeedback?.value, lastFeedbackType: rpeData.lastFeedback?.type
-        };
-
-        const resolved = resolveActivePhase(phaseState, safetyCtx);
-        if (resolved.suggestedUpdate) { phaseState = applySuggestedUpdate(phaseState, resolved.suggestedUpdate); }
-
-        let sessionsCompleted = phaseState.current_phase_stats?.sessions_completed || 0;
-        let targetSessions = phaseState.current_phase_stats?.target_sessions || 12;
-        if (resolved.isOverride) { sessionsCompleted = phaseState.override?.stats?.sessions_completed || 0; targetSessions = pickTargetSessions(resolved.activePhaseId, userData); }
-
-        const phaseContext = {
-            phaseId: resolved.activePhaseId, isOverride: resolved.isOverride,
-            config: getPhaseConfig(resolved.activePhaseId), sessionsCompleted: sessionsCompleted, targetSessions: targetSessions,
-            isSoftProgression: phaseState.current_phase_stats?.is_soft_progression || false, spiralDifficultyBias: phaseState.spiral?.base_difficulty_bias || 0
-        };
-
-        // Fix: Inject painStatus into ctx for goalMultiplierForExercise usage
-        ctx.painStatus = painData.painStatus;
-
-        console.log(`[PlanGen] User: ${userId}, Phase: ${phaseContext.phaseId} (Override: ${phaseContext.isOverride}), Fatigue: ${fatigueProfile.fatigueScoreNow}, PainStatus: ${painData.painStatus}`);
-
-        const cWeights = buildDynamicCategoryWeights(exercises, userData, ctx);
-        const effectiveVolumeModifier = rpeData.volumeModifier * painData.painModifier;
-        rpeData.volumeModifier = effectiveVolumeModifier;
-
-        const devDebugMode = String(event.queryStringParameters?.debug || userData.debug_mode || '').toLowerCase() === 'true';
-        const filterResult = filterExerciseCandidates(exercises, userData, ctx, fatigueProfile, rpeData, { debug: devDebugMode });
-        const candidates = devDebugMode ? filterResult.candidates : filterResult;
-
-        // --- LOGGING INJECTION START ---
-        try {
-            const debugPZones = derivePainZoneSet(userData.pain_locations);
-            const debugState = {
-                usedIds: new Set(),
-                weeklyUsage: new Map(),
-                weeklyCategoryUsage: new Map(),
-                weeklyFamilyUsage: new Map(),
-                sessionCategoryUsage: new Map(),
-                sessionFamilyUsage: new Map(),
-                sessionPlaneUsage: new Map(),
-                historyMap: historyMap || {},
-                preferencesMap: preferencesMap || {},
-                progressionMap: progressionMap || { sources: new Map(), targets: new Set() },
-                anchorFamilies: new Set(),
-                anchorTargetExposure: 2
-            };
-
-            if (devDebugMode && Array.isArray(filterResult.diagnostics)) {
-                console.log("=== CLINICAL FILTER DIAGNOSTICS ===");
-                console.log(JSON.stringify(filterResult.diagnostics, null, 2));
-                console.log("===================================");
-            }
-
-            const debugLog = candidates.map(ex => {
-                const finalScoreMain = calculateScoreComponents(ex, 'main', userData, ctx, cWeights, debugState, debugPZones, phaseContext, fatigueProfile);
-                return {
-                    id: ex.id,
-                    name: ex.name,
-                    cat: ex.category_id,
-                    w_main: finalScoreMain.finalScore,
-                    breakdown: finalScoreMain
-                };
-            }).sort((a, b) => b.w_main - a.w_main);
-
-            console.log("=== CLINICALLY ALLOWED EXERCISES & WEIGHTS ===");
-            console.log(JSON.stringify(debugLog, null, 2));
-            console.log("==============================================");
-        } catch (err) {
-            console.error("Error generating weight logs:", err);
-        }
-        // --- LOGGING INJECTION END ---
-
-        if (candidates.length < 5) return { statusCode: 400, body: JSON.stringify({ error: 'NO_SAFE_EXERCISES' }) };
-
-        // ZMIANA: Przekazanie liczników fazy do funkcji budującej plan
-        const plan = buildRollingPlan(
-            candidates, cWeights, userData, ctx, userId, historyMap, preferencesMap,
-            paceMap, fatigueProfile, rpeData, progressionMap, phaseContext,
-            phaseContext.sessionsCompleted, phaseContext.targetSessions
-        );
-        validateAndCorrectPlan(plan, phaseContext);
-
-        settings.dynamicPlanData = plan;
-        settings.planMode = 'dynamic';
-        settings.onboardingCompleted = true;
-        settings.wizardData = userData;
-        settings.phase_manager = phaseState;
-
-        await client.query('INSERT INTO user_settings (user_id, settings) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET settings = EXCLUDED.settings', [userId, JSON.stringify(settings)]);
-
-        return { statusCode: 200, body: JSON.stringify({ plan, phaseContext }) };
-    } catch (e) {
-        console.error(e);
-        return { statusCode: 500 };
-    } finally { client.release(); }
+module.exports = {
+    validateExerciseRecord,
+    normalizeExerciseRow,
+    safeBuildUserContext,
+    filterExerciseCandidates,
+    buildDynamicCategoryWeights,
+    calculateScoreComponents,
+    scoreExercise,
+    deriveFamilyKey,
+    selectMicrocycleAnchors,
+    prescribeForExercise,
+    applyDoseLimits,
+    estimateSessionDurationSeconds,
+    buildRollingPlan,
+    validateAndCorrectPlan,
+    analyzePainResponse,
+    analyzeRpeTrend
 };
-
-module.exports.validateExerciseRecord = validateExerciseRecord;
-module.exports.prescribeForExercise = prescribeForExercise;
-module.exports.normalizeExerciseRow = normalizeExerciseRow;
-module.exports.buildDynamicCategoryWeights = buildDynamicCategoryWeights;
-module.exports.scoreExercise = scoreExercise;
-module.exports.safeBuildUserContext = safeBuildUserContext;
-module.exports.deriveFamilyKey = deriveFamilyKey;
-module.exports.selectMicrocycleAnchors = selectMicrocycleAnchors;
-module.exports.analyzePainResponse = analyzePainResponse; // Exported for testing US-02
-module.exports.filterExerciseCandidates = filterExerciseCandidates;
-module.exports.hasPositiveMedicalScreening = hasPositiveMedicalScreening;
-module.exports.hasHardStopMedicalScreening = hasHardStopMedicalScreening;
-module.exports.hasConditionalMedicalScreening = hasConditionalMedicalScreening;
-module.exports.isActivityInsufficientForHighIntensity = isActivityInsufficientForHighIntensity;
-module.exports.isHighIntensityIntent = isHighIntensityIntent;
-module.exports.isCautiousOnlyIntent = isCautiousOnlyIntent;
-module.exports.analyzeRpeTrend = analyzeRpeTrend;
-module.exports.buildRollingPlan = buildRollingPlan;
-module.exports.validateAndCorrectPlan = validateAndCorrectPlan;
-module.exports.estimateSessionDurationSeconds = estimateSessionDurationSeconds;
-module.exports.calculateScoreComponents = calculateScoreComponents;

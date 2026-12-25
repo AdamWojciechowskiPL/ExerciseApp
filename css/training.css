@@ -614,8 +614,8 @@
 .protocol-header {
     text-align: center;
     padding: 1.5rem 0;
-    margin: -1.5rem -1.5rem 1rem -1.5rem;
-    border-radius: 0 0 20px 20px;
+    margin: 0 0 1rem;
+    border-radius: 20px;
     color: #fff;
     text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
@@ -644,10 +644,6 @@
 }
 
 /* Warianty gradientów protokołów */
-.proto-bg-sos {
-    background: linear-gradient(to bottom, #8b5cf6 0%, transparent 100%);
-}
-
 .proto-bg-booster {
     background: linear-gradient(to bottom, #fb7185 0%, transparent 100%);
 }
@@ -677,10 +673,6 @@
 }
 
 /* Warianty przycisków startu */
-.proto-btn-sos {
-    background: #8b5cf6;
-}
-
 .proto-btn-booster {
     background: #fb7185;
 }

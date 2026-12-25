@@ -2,6 +2,8 @@ import { state, mergeSettings } from './state.js';
 import { getToken } from './auth.js';
 import { callAPI } from './apiClient.js';
 import { historyStore } from './historyStore.js';
+import { PENDING_PLAN_REFRESH_KEY } from './clinicalContext.js';
+import { applyServerSafetyBlock, getActiveSafetyBlock, raiseSafetyBlock, syncSafetyBlock } from './safetyGate.js';
 
 export const settingsStore = {
     async loadAppContent() {
@@ -50,6 +52,7 @@ export const settingsStore = {
 
             if (data.settings) {
                 mergeSettings(data.settings);
+                await syncSafetyBlock();
                 if (typeof state.settings.restTimeFactor !== 'number') {
                     state.settings.restTimeFactor = 1.0;
                 }
@@ -94,10 +97,21 @@ export const settingsStore = {
             restTimeFactor: state.settings.restTimeFactor || 1.0
         };
 
-        const result = await callAPI('generate-plan', { method: 'POST', body: payload });
+        const blockAtStart = getActiveSafetyBlock()?.created_at;
+        let result;
+        try {
+            result = await callAPI('generate-plan', { method: 'POST', body: payload });
+        } catch (error) {
+            if (error.body?.safety_block) await raiseSafetyBlock(error.body.safety_block.flags);
+            throw error;
+        }
         if (!result || !result.plan) throw new Error('Pusta odpowiedź z generatora.');
 
+        // Objaw zgłoszony w trakcie generowania zostaje; serwer jeszcze go nie znał.
+        if (getActiveSafetyBlock()?.created_at === blockAtStart) applyServerSafetyBlock(null);
+        localStorage.removeItem(PENDING_PLAN_REFRESH_KEY);
         state.settings.dynamicPlanData = result.plan;
+        state.settings.phase_manager = result.phaseManager || state.settings.phase_manager;
         state.settings.planMode = 'dynamic';
         state.settings.onboardingCompleted = true;
         state.settings.wizardData = { ...state.settings.wizardData, ...questionnaire };
@@ -116,11 +130,15 @@ export const settingsStore = {
     },
 
     async saveSettings() {
-        await callAPI('save-settings', { method: 'PUT', body: state.settings });
+        const result = await callAPI('save-settings', { method: 'PUT', body: state.settings });
+        if (result && Object.hasOwn(result, 'safety_block')) applyServerSafetyBlock(result.safety_block);
     },
 
     async deleteAccount() {
         await callAPI('delete-user-data', { method: 'DELETE' });
+        // Bez wylogowania ponowne uruchomienie aplikacji od razu założyłoby konto na nowo.
+        localStorage.clear();
+        sessionStorage.clear();
     },
 
     async addToBlacklist(exerciseId, replacementId) {

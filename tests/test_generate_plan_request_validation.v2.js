@@ -28,7 +28,7 @@ function makeEvent(body) {
 }
 
 test('validateGeneratePlanRequest: rejects non-array red_flags', () => {
-  const result = requestValidation.validateGeneratePlanRequest(makeEvent({ red_flags: 'bad' }), 'u1', deps);
+  const result = requestValidation.validateGeneratePlanRequest(makeEvent({ red_flags: 'bad' }), deps);
   assert.equal(result.ok, false);
   assert.equal(result.response.statusCode, 400);
 });
@@ -42,7 +42,7 @@ test('validateGeneratePlanRequest: passes cautious flow', () => {
     session_component_weights: [],
     focus_locations: []
   };
-  const result = requestValidation.validateGeneratePlanRequest(makeEvent(body), 'u1', deps);
+  const result = requestValidation.validateGeneratePlanRequest(makeEvent(body), deps);
   assert.equal(result.ok, true);
   assert.equal(result.userData.primary_goal, 'mobility');
 });

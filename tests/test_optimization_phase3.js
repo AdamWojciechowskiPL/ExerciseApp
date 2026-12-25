@@ -58,21 +58,21 @@ runTest('US-09: Bilateral -> 5s Transition (Unchanged)', () => {
 
 // --- US-10: Patellofemoral Control ---
 runTest('US-10: Patellofemoral Control Boost for Knee Pain', () => {
-    const exercises = [{ category_id: 'patellofemoralcontrol' }];
+    const exercises = [{ category_id: 'patellofemoral_control' }];
     const userData = { pain_locations: ['knee'] };
     const ctx = { isSevere: false, painFilters: new Set(['knee']) };
 
     const weights = buildDynamicCategoryWeights(exercises, userData, ctx);
-    const weight = weights['patellofemoralcontrol'];
+    const weight = weights['patellofemoral_control'];
 
     // Base 1.0. Knee pain boost should make it > 1.0.
     assert.ok(weight > 1.2, `Patellofemoral Control should be boosted for Knee Pain (Got ${weight})`);
 });
 
-runTest('US-10: Phase Catalog Keywords (REHAB includes patellofemoralcontrol)', () => {
+runTest('US-10: Phase Catalog Keywords (REHAB includes patellofemoral_control)', () => {
     const config = getPhaseConfig(PHASE_IDS.REHAB);
     const keywords = config.bias.categoryKeywords;
-    assert.ok(keywords.includes('patellofemoralcontrol'), 'REHAB phase should include patellofemoralcontrol keyword');
+    assert.ok(keywords.includes('patellofemoral_control'), 'REHAB phase should include patellofemoral_control keyword');
 });
 
 

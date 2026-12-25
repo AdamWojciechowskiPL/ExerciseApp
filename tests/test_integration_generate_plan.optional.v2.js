@@ -39,7 +39,7 @@ authHelper.pool.connect = async () => {
             if (sqlLower.includes('from user_settings')) {
                 // Return default settings if reading
                 if (sqlLower.includes('select')) {
-                    return { rows: [{ settings: { phase_manager: null } }] };
+                    return { rows: [{ settings: { phase_manager: null, wizardData: { primary_goal: 'strength' } } }] };
                 }
                 // Return success if writing (INSERT/UPDATE)
                 return { rowCount: 1, rows: [] };

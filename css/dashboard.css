@@ -546,11 +546,6 @@
     color: #c2410c;
 }
 
-.pain-option[data-level="9"].selected {
-    border-color: var(--danger-color);
-    background: #fef2f2;
-    color: var(--danger-color);
-}
 
 /* Przycisk Start */
 .calendar-action-btn {
@@ -781,11 +776,6 @@
 
 .bio-card:active {
     transform: scale(0.96);
-}
-
-.bio-card-sos {
-    background: var(--proto-sos-bg);
-    box-shadow: 0 4px 12px rgba(139, 92, 246, 0.2);
 }
 
 .bio-card-booster {

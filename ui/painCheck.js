@@ -4,7 +4,7 @@ import '../shared/clinical-core/triage.js';
 import { state } from '../state.js';
 import dataStore from '../dataStore.js';
 import { getISODate } from '../utils.js';
-import { applyServerSafetyBlock, raiseSafetyBlock } from '../safetyGate.js';
+import { applyServerSafetyBlock, raiseSafetyBlock, redirectIfBlocked } from '../safetyGate.js';
 import { PENDING_PLAN_REFRESH_KEY, shouldRefreshPlanForPain } from '../clinicalContext.js';
 import { showLoader, hideLoader } from './core.js';
 
@@ -15,6 +15,11 @@ const NEXT_DAY_WINDOW_DAYS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const PAIN_VALUES = Array.from({ length: 11 }, (_, value) => value);
+const NEXT_DAY_OPTIONS = [
+    { value: 'better', label: 'Lepiej' },
+    { value: 'same', label: 'Tak samo' },
+    { value: 'worse', label: 'Gorzej' }
+];
 const NEXT_DAY_SYMPTOMS = [
     { field: 'neuro_red_flags', label: 'Nowe drętwienie, mrowienie lub osłabienie nogi albo ręki' },
     { field: 'stiffness_increased', label: 'Większa sztywność niż przed treningiem' },
@@ -55,15 +60,25 @@ export function generateNoTrainingHTML() {
         </section>`;
 }
 
-export function bindNoTrainingPanel(root) {
+export function bindNoTrainingPanel(root, onConfirmed = () => {}) {
     const button = root.querySelector('.acute-check-btn');
     if (!button) return;
     const getSelected = () => [...root.querySelectorAll('.acute-check-list input:checked')].map((input) => input.value);
     root.querySelector('.acute-check-list').addEventListener('change', () => { button.disabled = getSelected().length === 0; });
     button.addEventListener('click', async () => {
         raiseSafetyBlock(getSelected());
+        onConfirmed();
         await showMainScreen();
     });
+}
+
+// Trening nie rusza przy blokadzie ani wtedy, gdy plan nie uwzględnia jeszcze zgłoszonego bólu.
+export async function redirectIfTrainingOnHold() {
+    if (await redirectIfBlocked()) return true;
+    if (!localStorage.getItem(PENDING_PLAN_REFRESH_KEY)) return false;
+    await refreshPlan();
+    await showMainScreen();
+    return true;
 }
 
 async function showMainScreen() {
@@ -71,16 +86,17 @@ async function showMainScreen() {
     await renderMainScreen(false);
 }
 
+// Znacznik stawiamy przed próbą: przerwane połączenie też ma wstrzymać dotychczasowy plan. Usuwa go udane generowanie.
 export async function refreshPlan() {
     showLoader();
+    localStorage.setItem(PENDING_PLAN_REFRESH_KEY, '1');
     try {
         await dataStore.generateDynamicPlan(state.settings.wizardData);
         const { clearPlanFromStorage } = await import('./screens/dashboard.js');
         clearPlanFromStorage();
     } catch (error) {
         console.error('[PainCheck] Plan nie został odświeżony:', error);
-        localStorage.setItem(PENDING_PLAN_REFRESH_KEY, '1');
-        if (!error.body?.safety_block) alert(error.body?.message || 'Nie udało się zmienić planu po zgłoszonym bólu. Dotychczasowy plan może być za trudny. Spróbujemy ponownie przy następnym otwarciu aplikacji.');
+        if (!error.body?.safety_block) alert(error.body?.message || 'Nie udało się zmienić planu po zgłoszonym bólu, dlatego treningi są na razie wstrzymane. Sprawdź połączenie i spróbuj ponownie.');
     } finally {
         hideLoader();
     }
@@ -105,13 +121,10 @@ export function createNextDayCard(session, onAnswered) {
     card.innerHTML = `
         <h3>Jak było rano po treningu?</h3>
         <p>Trening: ${date}. Porównaj ból z tym sprzed treningu.</p>
-        <div class="next-day-options">
-            <button type="button" class="nav-btn" data-response="better">Lepiej</button>
-            <button type="button" class="nav-btn" data-response="same">Tak samo</button>
-            <button type="button" class="nav-btn" data-response="worse">Gorzej</button>
-        </div>
-        <form class="next-day-details hidden">
-            ${generatePainScaleHTML('next-day-pain', 'Najsilniejszy ból od tamtego treningu')}
+        <form class="next-day-details">
+            <div class="next-day-options">${NEXT_DAY_OPTIONS.map(({ value, label }) => `<label class="check-row"><input type="radio" name="response" value="${value}"><span>${label}</span></label>`).join('')}</div>
+            <div class="next-day-scale hidden">${generatePainScaleHTML('next-day-pain', 'Najsilniejszy ból od tamtego treningu')}</div>
+            <p><strong>Czy od treningu pojawiło się coś z tej listy?</strong> Zaznacz także wtedy, gdy ból jest mniejszy.</p>
             <div>${NEXT_DAY_SYMPTOMS.map(({ field, label }) => `<label class="check-row"><input type="checkbox" name="${field}"><span>${label}</span></label>`).join('')}</div>
             <button type="submit" class="action-btn">Zapisz odpowiedź</button>
         </form>
@@ -141,19 +154,19 @@ export function createNextDayCard(session, onAnswered) {
         }
     };
 
-    details.addEventListener('change', () => { error.textContent = ''; });
-    card.querySelector('.next-day-options').addEventListener('click', (event) => {
-        const { response } = event.target.dataset;
-        if (!response) return;
-        if (response === 'worse') { details.classList.remove('hidden'); return; }
-        save({ response });
+    details.addEventListener('change', () => {
+        error.textContent = '';
+        card.querySelector('.next-day-scale').classList.toggle('hidden', details.elements.response.value !== 'worse');
     });
     details.addEventListener('submit', (event) => {
         event.preventDefault();
+        const response = details.elements.response.value;
+        if (!response) { error.textContent = 'Zaznacz: lepiej, tak samo albo gorzej.'; return; }
+        const symptoms = Object.fromEntries(NEXT_DAY_SYMPTOMS.map(({ field }) => [field, details.elements[field].checked]));
+        if (response !== 'worse') { save({ response, ...symptoms }); return; }
         const maxPain = readPainScale(details, 'next-day-pain');
         if (maxPain === null) { error.textContent = 'Zaznacz ból od 0 do 10.'; return; }
-        const symptoms = Object.fromEntries(NEXT_DAY_SYMPTOMS.map(({ field }) => [field, details.elements[field].checked]));
-        save({ response: 'worse', max_nprs: maxPain, ...symptoms });
+        save({ response, max_nprs: maxPain, ...symptoms });
     });
     return card;
 }

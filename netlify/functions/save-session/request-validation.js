@@ -44,7 +44,10 @@ function validateSaveSessionRequest(body) {
     }
 
     if (feedback !== undefined) {
-        const painValidation = validatePainMonitoring(feedback);
+        // Odpowiedź z następnego dnia przyjmuje tylko patch-session-feedback, bo tam działa blokada przy objawach.
+        const painValidation = feedback?.after24h === undefined
+            ? validatePainMonitoring(feedback)
+            : { valid: false, error: 'after24h is not accepted here' };
         if (!painValidation.valid) {
             return { ok: false, response: { statusCode: 400, body: JSON.stringify({ error: `Bad Request: ${painValidation.error}` }) } };
         }

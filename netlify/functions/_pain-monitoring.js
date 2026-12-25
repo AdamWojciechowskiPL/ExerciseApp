@@ -39,10 +39,32 @@ function evaluateSessionPain(feedback) {
     return after ? result('green', 'ok') : result('unknown', 'no_next_day_answer');
 }
 
-/** @param {Array<{feedback?: object}>} recentSessions od najnowszej */
-function analyzePainResponse(recentSessions) {
+// Odpowiedzi opisujące bieżący ból. wizard_completed_at odróżnia nową ankietę z tymi samymi odpowiedziami od odświeżenia planu.
+const PAIN_ANSWER_FIELDS = [
+    'pain_locations', 'pain_intensity', 'daily_impact', 'pain_character', 'trigger_movements', 'relief_movements',
+    'symptom_onset', 'symptom_duration', 'symptom_trend', 'wizard_completed_at'
+];
+
+const painAnswersKey = (data) => JSON.stringify(PAIN_ANSWER_FIELDS.map((field) => {
+    const value = data?.[field];
+    return Array.isArray(value) ? value.map(String).sort() : String(value ?? '');
+}));
+
+// Data odpowiedzi o bólu według serwera. Starsze dobre sesje nie dotyczą nowo zgłoszonych dolegliwości.
+function resolvePainAnswersAt(settings, userData, now = new Date()) {
+    return painAnswersKey(settings?.wizardData) === painAnswersKey(userData)
+        ? settings.pain_answers_at || null
+        : now.toISOString();
+}
+
+/**
+ * @param {Array<{feedback?: object, completed_at?: string|Date}>} recentSessions od najnowszej
+ * @param {{ painAnswersAt?: string|null }} options seria zielonych sesji liczy się od tej daty
+ */
+function analyzePainResponse(recentSessions, { painAnswersAt = null } = {}) {
     const sessions = Array.isArray(recentSessions) ? recentSessions : [];
-    const evaluated = sessions.map((session) => evaluateSessionPain(session?.feedback));
+    const isCurrent = (session) => !painAnswersAt || new Date(session?.completed_at) > new Date(painAnswersAt);
+    const evaluated = sessions.map((session) => ({ ...evaluateSessionPain(session?.feedback), isCurrent: isCurrent(session) }));
     // Sesja bez odpowiedzi niczego nie potwierdza: ostrzeżenie trwa do pierwszej zielonej odpowiedzi.
     const newest = evaluated[0] || evaluateSessionPain(null);
     const lastKnown = evaluated.find((session) => session.status !== 'unknown');
@@ -51,7 +73,7 @@ function analyzePainResponse(recentSessions) {
     const answered = sessions.filter((session) => session?.feedback?.after24h);
     const firstNotWorse = answered.findIndex((session) => !isDirectionalWorsening(session.feedback.after24h));
     const known = evaluated.filter((session) => session.status !== 'unknown');
-    const firstNotGreen = known.findIndex((session) => session.status !== 'green');
+    const firstNotGreen = known.findIndex((session) => session.status !== 'green' || !session.isCurrent);
 
     return {
         painStatus: latest.status,
@@ -68,4 +90,4 @@ const isExplicitlyHard = (log) => log?.status === HARD_LOG_STATUS
     || (log?.inferred !== true && (log?.rating === 'hard' || log?.difficultyDeviation === 'hard'));
 const isExplicitlyEasy = (log) => log?.status === 'completed' && log?.difficultyDeviation === 'easy';
 
-module.exports = { PAIN_CONFIG, PAIN_HISTORY_SESSIONS, HARD_LOG_STATUS, evaluateSessionPain, analyzePainResponse, isExplicitlyHard, isExplicitlyEasy };
+module.exports = { PAIN_CONFIG, PAIN_HISTORY_SESSIONS, HARD_LOG_STATUS, evaluateSessionPain, analyzePainResponse, resolvePainAnswersAt, isExplicitlyHard, isExplicitlyEasy };

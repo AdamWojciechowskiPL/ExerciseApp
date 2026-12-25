@@ -1,7 +1,15 @@
 // ExerciseApp/sessionRecovery.js
 // sessionRecovery.js - Moduł do odzyskiwania przerwanej sesji treningowej
 
-const STORAGE_KEY = 'training_session_backup';
+import { state } from './state.js';
+import { getUserPayload } from './auth.js';
+import { getISODate } from './utils.js';
+import { checkExerciseAvailability } from './clinicalEngine.js';
+import { getUserClinicalContext } from './clinicalContext.js';
+
+// Kopia należy do konta: na wspólnym urządzeniu druga osoba nie zobaczy cudzego treningu.
+const LEGACY_STORAGE_KEY = 'training_session_backup';
+const getStorageKey = () => `${LEGACY_STORAGE_KEY}_${getUserPayload()?.sub || 'local'}`;
 const BACKUP_VERSION = 1;
 
 /**
@@ -44,7 +52,7 @@ export function saveSessionBackup(data) {
     };
 
     try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(backup));
+        localStorage.setItem(getStorageKey(), JSON.stringify(backup));
     } catch (e) {
         console.warn('[SessionRecovery] Failed to save backup:', e);
     }
@@ -56,7 +64,8 @@ export function saveSessionBackup(data) {
  */
 export function getSessionBackup() {
     try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        localStorage.removeItem(LEGACY_STORAGE_KEY); // dawna kopia bez właściciela
+        const raw = localStorage.getItem(getStorageKey());
         if (!raw) return null;
 
         const backup = JSON.parse(raw);
@@ -76,12 +85,27 @@ export function getSessionBackup() {
 }
 
 /**
+ * Sprawdza, czy pozostałe ćwiczenia są nadal dozwolone. Zwraca powód odmowy albo null.
+ */
+export function getResumeProblem(backup, now = new Date()) {
+    if (getISODate(new Date(backup.savedAt)) !== getISODate(now)) return 'Ten trening pochodzi z innego dnia.';
+    const ctx = getUserClinicalContext();
+    const remaining = (backup.flatExercises || []).slice(backup.currentExerciseIndex || 0).filter((step) => step.isWork);
+    const isAllowed = (step) => {
+        const id = step.exerciseId || step.id;
+        const exercise = state.exerciseLibrary[id];
+        return Boolean(exercise) && checkExerciseAvailability({ id, ...exercise }, ctx).allowed;
+    };
+    return remaining.every(isAllowed) ? null : 'Część pozostałych ćwiczeń nie pasuje już do Twoich odpowiedzi.';
+}
+
+/**
  * Usuwa backup sesji z localStorage.
  * Wywoływane po zapisaniu lub anulowaniu treningu.
  */
 export function clearSessionBackup() {
     try {
-        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(getStorageKey());
         console.log('[SessionRecovery] 🗑️ Backup cleared');
     } catch (e) {
         console.warn('[SessionRecovery] Failed to clear backup:', e);

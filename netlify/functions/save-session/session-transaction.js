@@ -9,13 +9,13 @@ const PREVIOUS_SESSIONS_LIMIT = 10;
 const PHASE_REVIEW_SESSIONS = 3;
 
 // Bieżąca sesja nie ma jeszcze odpowiedzi z następnego dnia, więc o progresji decydują poprzednie.
-async function loadProgressContext(client, userId, sessionData) {
+async function loadProgressContext(client, userId, sessionData, painAnswersAt) {
     const res = await client.query(`
         SELECT completed_at, session_data->'feedback' as feedback, session_data->'sessionLog' as logs
         FROM training_sessions WHERE user_id = $1 ORDER BY completed_at DESC LIMIT ${PREVIOUS_SESSIONS_LIMIT}
     `, [userId]);
     const previousSessions = res?.rows || [];
-    const pain = analyzePainResponse(previousSessions);
+    const pain = analyzePainResponse(previousSessions, { painAnswersAt });
     const isPainfulToday = Number(sessionData.feedback?.during?.max_nprs) > PAIN_CONFIG.maxPainDuring.green;
     const reviewedLogs = [
         ...(sessionData.sessionLog || []),
@@ -40,7 +40,7 @@ async function executeSaveSessionTransaction(client, userId, payload) {
         const settingsRes = await client.query('SELECT settings FROM user_settings WHERE user_id = $1 FOR UPDATE', [userId]);
         const settings = settingsRes.rows[0]?.settings || {};
 
-        const progressContext = await loadProgressContext(client, userId, session_data);
+        const progressContext = await loadProgressContext(client, userId, session_data, settings.pain_answers_at);
         let phaseTransition = null;
         let phaseState = settings.phase_manager;
 

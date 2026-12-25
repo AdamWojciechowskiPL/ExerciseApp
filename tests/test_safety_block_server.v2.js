@@ -105,10 +105,10 @@ test('save-settings cannot remove a block or phase progress, but can add a block
     const phaseManager = { current_phase_stats: { sessions_completed: 7 } };
     resetDb({ settings: { safety_block: block, phase_manager: phaseManager } });
 
-    await call('save-settings', { ttsVolume: 1, safety_block: null }, 'PUT');
+    await call('save-settings', { ttsEnabled: false, safety_block: null }, 'PUT');
     assert.deepEqual(db.settings.safety_block, block);
     assert.deepEqual(db.settings.phase_manager, phaseManager);
-    assert.equal(db.settings.ttsVolume, 1);
+    assert.equal(db.settings.ttsEnabled, false);
 
     await call('save-settings', { raise_safety_block: { level: 'planned', flags: ['cauda_equina_symptoms'], created_at: '2026-12-03T10:00:00.000Z' } }, 'PUT');
     assert.equal(db.settings.safety_block.level, 'immediate', 'level is computed from the flags, not taken from the client');
@@ -117,7 +117,7 @@ test('save-settings cannot remove a block or phase progress, but can add a block
     assert.equal(Object.hasOwn(db.settings, 'raise_safety_block'), false);
 
     resetDb({ settings: { safety_block: null } });
-    await call('save-settings', { ttsVolume: 1, safety_block: block }, 'PUT');
+    await call('save-settings', { ttsEnabled: false, safety_block: block }, 'PUT');
     assert.equal(db.settings.safety_block, null, 'a device with an old copy cannot bring back a lifted block');
 });
 

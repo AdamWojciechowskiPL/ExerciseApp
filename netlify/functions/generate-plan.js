@@ -88,7 +88,7 @@ function isBlockCleared(userData, safetyBlock) {
 }
 
 // Między odczytem a zapisem na koncie mogła pojawić się nowa blokada albo zmiana ustawień.
-async function savePlan(client, userId, { plan, userData, phaseState, isLegacyScreening }) {
+async function savePlan(client, userId, { plan, userData, phaseState, isLegacyScreening, painAnswersAt }) {
     try {
         await client.query('BEGIN');
         const res = await client.query('SELECT settings FROM user_settings WHERE user_id = $1 FOR UPDATE', [userId]);
@@ -99,7 +99,8 @@ async function savePlan(client, userId, { plan, userData, phaseState, isLegacySc
             return problem;
         }
         Object.assign(settings, {
-            dynamicPlanData: plan, planMode: 'dynamic', onboardingCompleted: true, wizardData: userData, phase_manager: phaseState, safety_block: null
+            dynamicPlanData: plan, planMode: 'dynamic', onboardingCompleted: true, wizardData: userData, phase_manager: phaseState, safety_block: null,
+            pain_answers_at: painAnswersAt
         });
         await client.query(UPSERT_SETTINGS, [userId, JSON.stringify(settings)]);
         await client.query('COMMIT');
@@ -108,6 +109,12 @@ async function savePlan(client, userId, { plan, userData, phaseState, isLegacySc
         await client.query('ROLLBACK');
         throw error;
     }
+}
+
+// Datę zgody ustala serwer; odświeżenie planu zachowuje datę pierwszej zgody na tę samą wersję.
+function recordConsent(stored, incoming) {
+    if (stored?.version === incoming.version && stored.accepted_at) return stored;
+    return { version: incoming.version, accepted_at: new Date().toISOString() };
 }
 
 function findScreeningProblem(settings, userData, isLegacyScreening) {
@@ -157,12 +164,15 @@ exports.handler = async (event) => {
             paceMap,
             rpeData,
             painData,
-            fatigueProfile
+            fatigueProfile,
+            painAnswersAt
         } = generationData;
 
         const settings = generationData.settings || {};
         const screeningProblem = findScreeningProblem(settings, userData, isLegacyScreening);
         if (screeningProblem) return jsonResponse(422, screeningProblem);
+
+        if (!isLegacyScreening) userData.health_data_consent = recordConsent(settings.wizardData?.health_data_consent, userData.health_data_consent);
 
         let phaseState = settings.phase_manager;
 
@@ -216,7 +226,7 @@ exports.handler = async (event) => {
         );
         validateAndCorrectPlan(plan, phaseContext);
 
-        const newProblem = await savePlan(client, userId, { plan, userData, phaseState, isLegacyScreening });
+        const newProblem = await savePlan(client, userId, { plan, userData, phaseState, isLegacyScreening, painAnswersAt });
         if (newProblem) return jsonResponse(422, newProblem);
 
         return { statusCode: 200, body: JSON.stringify({ plan, phaseContext, phaseManager: phaseState }) };

@@ -16,12 +16,12 @@ import {
     initWizard
 } from './ui.js';
 import { containers, mainNav, screens } from './dom.js';
-import { moveToPreviousExercise, moveToNextExercise, resumeFromBackup, stopExerciseForPain } from './training.js';
+import { moveToPreviousExercise, moveToNextExercise, finishFromBackup, resumeFromBackup, stopExerciseForPain } from './training.js';
 import { getActiveSafetyBlock } from './safetyGate.js';
 import { stopTimer, togglePauseTimer, stopStopwatch } from './timer.js';
 import { loadVoices } from './tts.js';
 import { initializeCastApi, getIsCasting, sendShowIdle } from './cast.js';
-import { getSessionBackup, clearSessionBackup, calculateTimeGap, formatTimeGap } from './sessionRecovery.js';
+import { getSessionBackup, getResumeProblem, clearSessionBackup, calculateTimeGap, formatTimeGap } from './sessionRecovery.js';
 import { renderPainStopModal, renderSessionRecoveryModal } from './ui/modals.js';
 import { shouldSynchronizePlan } from './utils.js';
 import { PENDING_PLAN_REFRESH_KEY } from './clinicalContext.js';
@@ -333,10 +333,14 @@ async function handleAuthenticatedPostInitialization(isReturningFromStrava) {
         renderSessionRecoveryModal(
             backup,
             formatTimeGap(timeGap),
-            () => resumeFromBackup(backup, timeGap),
-            () => {
-                clearSessionBackup();
-                renderMainScreen(false);
+            {
+                problem: getResumeProblem(backup),
+                onRestore: () => resumeFromBackup(backup, timeGap),
+                onFinish: () => finishFromBackup(backup, timeGap),
+                onDiscard: () => {
+                    clearSessionBackup();
+                    renderMainScreen(false);
+                }
             }
         );
     } else {

@@ -9,11 +9,12 @@ const { buildSafetyBlock, mergeSafetyBlocks } = require('../../shared/clinical-c
 
 const jsonResponse = (statusCode, body) => ({ statusCode, body: JSON.stringify(body) });
 
-// Różnicę względem bólu sprzed treningu liczy serwer. Przy „lepiej” i „tak samo” nie pytamy o liczbę.
+// Różnicę względem bólu sprzed treningu liczy serwer. Przy „lepiej” i „tak samo” nie pytamy o liczbę,
+// ale zgłoszone objawy zapisujemy zawsze.
 function buildNextDayAnswer(answer, baseline) {
     const isWorse = answer.response === 'worse';
     const maxNprs = isWorse ? answer.max_nprs : baseline;
-    const flags = Object.fromEntries(NEXT_DAY_FLAGS.map((field) => [field, isWorse && answer[field] === true]));
+    const flags = Object.fromEntries(NEXT_DAY_FLAGS.map((field) => [field, answer[field] === true]));
     return { response: answer.response, max_nprs: maxNprs, delta_vs_baseline: maxNprs - baseline, ...flags, updated_at: new Date().toISOString() };
 }
 

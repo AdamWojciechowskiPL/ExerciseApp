@@ -2,13 +2,29 @@
 const { pool, getUserIdFromEvent } = require('./_auth-helper.js');
 const { mergeSafetyBlocks } = require('../../shared/clinical-core/triage.js');
 
-// Klient zapisuje całe ustawienia, dlatego stan zarządzany przez serwer bierzemy z bazy.
-// Nową blokadę przeglądarka zgłasza w osobnym polu raise_safety_block. Zwykły zapis ustawień jej nie zmienia,
-// więc drugie urządzenie z nieaktualną kopią nie przywróci zdjętej blokady. Zdejmuje ją wyłącznie generate-plan.
+// Pola, które użytkownik zmienia w Ustawieniach. Reszta (ankieta, blokada, faza, daty) należy do serwera.
+const PREFERENCE_FIELDS = ['appStartDate', 'ttsEnabled', 'secondsPerRep', 'restTimeFactor', 'painZones', 'equipment', 'schedule'];
+
+const pickPreferences = (incoming) => Object.fromEntries(
+  PREFERENCE_FIELDS.filter((field) => incoming[field] !== undefined).map((field) => [field, incoming[field]])
+);
+
+// Przeglądarka przysyła całą swoją kopię ustawień, także nieaktualną, dlatego punktem wyjścia jest stan z bazy.
+// Nową blokadę zgłasza w osobnym polu raise_safety_block. Zdejmuje ją wyłącznie generate-plan.
 function mergeServerOwnedState(stored, incoming) {
-  const { raise_safety_block: raised, ...settings } = incoming;
-  const merged = { ...settings, safety_block: mergeSafetyBlocks(stored?.safety_block, raised) };
-  if (stored?.phase_manager) merged.phase_manager = stored.phase_manager;
+  const merged = {
+    ...stored,
+    ...pickPreferences(incoming),
+    safety_block: mergeSafetyBlocks(stored?.safety_block, incoming.raise_safety_block)
+  };
+  // Ręczna zmiana dnia dotyczy tylko bieżącego planu.
+  if (stored?.dynamicPlanData?.id && incoming.dynamicPlanData?.id === stored.dynamicPlanData.id) {
+    merged.dynamicPlanData = incoming.dynamicPlanData;
+  }
+  const schedule = incoming.wizardData?.schedule_pattern;
+  if (stored?.wizardData && Array.isArray(schedule)) {
+    merged.wizardData = { ...stored.wizardData, schedule_pattern: schedule };
+  }
   return merged;
 }
 

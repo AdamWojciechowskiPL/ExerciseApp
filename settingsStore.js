@@ -136,6 +136,9 @@ export const settingsStore = {
 
     async deleteAccount() {
         await callAPI('delete-user-data', { method: 'DELETE' });
+        // Bez wylogowania ponowne uruchomienie aplikacji od razu założyłoby konto na nowo.
+        localStorage.clear();
+        sessionStorage.clear();
     },
 
     async addToBlacklist(exerciseId, replacementId) {

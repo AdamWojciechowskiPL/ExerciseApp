@@ -7,7 +7,8 @@ import { navigateTo } from './ui.js';
 import { renderSummaryScreen } from './ui/screens/summary.js';
 import { getAffinityBadge } from './ui/templates.js';
 import dataStore from './dataStore.js';
-import { redirectIfBlocked } from './safetyGate.js';
+import { redirectIfTrainingOnHold } from './ui/painCheck.js';
+import { expandProtocolSets } from './protocolGenerator.js';
 import { syncStateToChromecast } from './training/castSync.js';
 import {
     hydrateStateFromBackup,
@@ -283,7 +284,7 @@ export function generateFlatExercises(dayData) {
 }
 
 export async function startModifiedTraining() {
-    if (await redirectIfBlocked()) return;
+    if (await redirectIfTrainingOnHold()) return;
     state.sessionStartTime = new Date();
     state.totalPausedTime = 0;
     state.isPaused = false;
@@ -293,7 +294,7 @@ export async function startModifiedTraining() {
     let sourcePlan;
 
     if (state.todaysDynamicPlan && state.todaysDynamicPlan.type === 'protocol') {
-        state.flatExercises = state.todaysDynamicPlan.flatExercises;
+        state.flatExercises = expandProtocolSets(state.todaysDynamicPlan.flatExercises);
         state.sessionLog = [];
         navigateTo('training');
         initializeFocusElements();
@@ -357,8 +358,14 @@ export async function startModifiedTraining() {
     triggerSessionBackup();
 }
 
+// Trening, którego nie wolno już wznowić: zapisujemy tylko to, co zostało wykonane.
+export function finishFromBackup(backup, timeGapMs) {
+    hydrateStateFromBackup(backup, timeGapMs);
+    renderSummaryScreen();
+}
+
 export async function resumeFromBackup(backup, timeGapMs) {
-    if (await redirectIfBlocked()) return;
+    if (await redirectIfTrainingOnHold()) return;
     console.log('[Training] 🔄 Resuming session from backup...');
     hydrateStateFromBackup(backup, timeGapMs);
 

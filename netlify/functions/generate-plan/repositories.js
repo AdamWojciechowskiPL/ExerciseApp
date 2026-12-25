@@ -1,6 +1,6 @@
 'use strict';
 
-const { HARD_LOG_STATUS, PAIN_HISTORY_SESSIONS } = require('../_pain-monitoring.js');
+const { HARD_LOG_STATUS, PAIN_HISTORY_SESSIONS, resolvePainAnswersAt } = require('../_pain-monitoring.js');
 
 const RPE_TREND_SESSIONS = 3;
 
@@ -28,7 +28,8 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
     const exercises = eR.rows.map(r => normalizeExerciseRow(r, userData.exercise_experience));
     const recentSessions = recentSessionsR.rows;
     const rpeData = analyzeRpeTrend(recentSessions.slice(0, RPE_TREND_SESSIONS));
-    const painData = analyzePainResponse(recentSessions);
+    const painAnswersAt = resolvePainAnswersAt(settingsR.rows[0]?.settings, userData);
+    const painData = analyzePainResponse(recentSessions, { painAnswersAt });
     const ctx = safeBuildUserContext(userData, painData);
     bR.rows.forEach(r => ctx.blockedIds.add(r.exercise_id));
 
@@ -96,7 +97,8 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
         rpeData,
         painData,
         fatigueProfile,
-        settings
+        settings,
+        painAnswersAt
     };
 }
 

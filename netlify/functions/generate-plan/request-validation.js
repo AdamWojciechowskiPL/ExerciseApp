@@ -3,6 +3,8 @@
 const { collectBlockingCodes, buildSafetyBlock } = require('../../../shared/clinical-core/triage.js');
 
 const SCREENING_VERSION = 2;
+// Zgoda na inną treść niż bieżąca nie wystarcza. Po zmianie tekstu w ui/wizard.js trzeba podnieść obie wersje.
+const HEALTH_CONSENT_VERSION = 1;
 
 const HIGH_INTENSITY_PRIMARY_GOALS = new Set(['fat_loss', 'sport_return']);
 const CAUTIOUS_PRIMARY_GOALS = new Set(['mobility', 'pain_relief', 'prevention']);
@@ -100,6 +102,10 @@ function ineligible(codes, userData) {
     };
 }
 
+function hasValidConsent(consent) {
+    return consent?.version === HEALTH_CONSENT_VERSION && !Number.isNaN(Date.parse(consent.accepted_at));
+}
+
 function validateGeneratePlanRequest(event, { normalizeWizardPayload, normalizeLowerSet, CANONICAL }) {
     if (event.httpMethod !== 'POST') return { ok: false, response: { statusCode: 405 } };
 
@@ -139,7 +145,7 @@ function validateGeneratePlanRequest(event, { normalizeWizardPayload, normalizeL
         }
         if (!userData.age_group) return missingAnswer('MISSING_AGE_GROUP', 'age_group');
         if (userData.health_conditions.length === 0) return missingAnswer('MISSING_HEALTH_CONDITIONS_ANSWER', 'health_conditions');
-        if (!userData.health_data_consent?.version || !userData.health_data_consent?.accepted_at) {
+        if (!hasValidConsent(userData.health_data_consent)) {
             return missingAnswer('MISSING_HEALTH_DATA_CONSENT', 'health_data_consent');
         }
     }

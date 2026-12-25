@@ -5,6 +5,9 @@ import { processSVG } from '../utils.js';
 import { checkExerciseAvailability } from '../clinicalEngine.js';
 import { getUserClinicalContext } from '../clinicalContext.js';
 import { formatEquipmentList } from './equipmentLabels.js';
+import { NO_TRAINING_PAIN, bindNoTrainingPanel, generateNoTrainingHTML, generatePainScaleHTML, readPainScale } from './painCheck.js';
+
+const FINISH_LABEL = 'Zakończ i zapisz';
 
 // Helper do zamykania przy kliknięciu w tło
 function attachBackdropClose(overlay) {
@@ -256,7 +259,8 @@ export function renderPainStopModal({ onSkipExercise, onEndSession, onCancel }) 
     document.body.appendChild(overlay);
 }
 
-export function renderSessionRecoveryModal(backup, timeGapFormatted, onRestore, onDiscard) {
+// problem: powód, dla którego treningu nie wolno wznowić; można wtedy tylko zapisać wykonaną część.
+export function renderSessionRecoveryModal(backup, timeGapFormatted, { problem, onRestore, onFinish, onDiscard }) {
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
 
@@ -265,7 +269,7 @@ export function renderSessionRecoveryModal(backup, timeGapFormatted, onRestore, 
     const progressPercent = totalSteps > 0 ? Math.round((currentStep / totalSteps) * 100) : 0;
 
     overlay.innerHTML = `
-        <div class="swap-modal" style="max-width: 380px;">
+        <div class="swap-modal" style="max-width: 380px; overflow-y: auto;">
             <div class="modal-center-content">
                 <span style="font-size: 3rem;">⚠️</span>
                 <h2 style="margin: 0.5rem 0;">Przerwana sesja</h2>
@@ -287,21 +291,32 @@ export function renderSessionRecoveryModal(backup, timeGapFormatted, onRestore, 
                 </div>
             </div>
 
-            <p class="modal-note">
-                Czas przerwy zostanie dodany do całkowitego czasu pauzy.
-            </p>
+            ${problem
+        ? `<p class="modal-note">${problem} Możesz zapisać to, co już zrobiono.</p>`
+        : generatePainScaleHTML('resume-pain', 'Jaki ból czujesz teraz?')}
+            <div id="resume-no-training"></div>
 
             <div class="modal-actions-row" style="margin-top:0;">
                 <button id="discard-session" class="nav-btn" style="flex: 1;">Porzuć</button>
-                <button id="restore-session" class="action-btn" style="flex: 1; margin: 0;">Przywróć</button>
+                <button id="restore-session" class="action-btn" style="flex: 1; margin: 0;" ${problem ? '' : 'disabled'}>${problem ? FINISH_LABEL : 'Wznów'}</button>
             </div>
         </div>
     `;
 
     document.body.appendChild(overlay);
 
-    overlay.querySelector('#restore-session').addEventListener('click', () => { overlay.remove(); if (onRestore) onRestore(); });
-    overlay.querySelector('#discard-session').addEventListener('click', () => { overlay.remove(); if (onDiscard) onDiscard(); });
+    const restoreButton = overlay.querySelector('#restore-session');
+    const noTraining = overlay.querySelector('#resume-no-training');
+    let canResume = !problem;
+    overlay.querySelector('.pain-scale')?.addEventListener('change', () => {
+        canResume = readPainScale(overlay, 'resume-pain') < NO_TRAINING_PAIN;
+        noTraining.innerHTML = canResume ? '' : generateNoTrainingHTML();
+        if (!canResume) bindNoTrainingPanel(noTraining, () => overlay.remove());
+        restoreButton.textContent = canResume ? 'Wznów' : FINISH_LABEL;
+        restoreButton.disabled = false;
+    });
+    restoreButton.addEventListener('click', () => { overlay.remove(); if (canResume) onRestore(); else onFinish(); });
+    overlay.querySelector('#discard-session').addEventListener('click', () => { overlay.remove(); onDiscard(); });
 }
 
 export function renderTunerModal(exerciseId, onUpdate) {

@@ -983,6 +983,7 @@ async function finalizeGeneration(consoleDiv) {
     try {
         const payload = {
             ...wizardAnswers,
+            wizard_completed_at: new Date().toISOString(),
             secondsPerRep: state.settings.secondsPerRep || 6,
             restBetweenSets: state.settings.restBetweenSets || 30,
             restBetweenExercises: state.settings.restBetweenExercises || 30

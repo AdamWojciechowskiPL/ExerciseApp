@@ -204,3 +204,70 @@ test('a symptom reported while the plan is being generated stays on the device',
         assert.equal(gate.getActiveSafetyBlock(), null);
     } finally { globalThis.fetch = originalFetch; }
 });
+
+test('protocol: every set is a separate step with a rest, on each side of the body (audit R9)', async () => {
+    const { generateBioProtocol, expandProtocolSets } = await load('protocolGenerator.js');
+    const state = await signIn();
+    let multiSet = 0;
+    for (let i = 0; i < 60; i++) {
+        const [mode, focusZone] = PROTOCOLS[i % PROTOCOLS.length];
+        const protocol = generateBioProtocol({ mode, focusZone, durationMin: 15, userContext: state.settings.wizardData });
+        const steps = expandProtocolSets(protocol.flatExercises);
+        for (const card of protocol.flatExercises.filter((step) => step.isWork)) {
+            const sets = steps.filter((step) => step.isWork && step.uniqueId.startsWith(card.uniqueId));
+            assert.equal(sets.length, Number(card.sets), card.name);
+            assert.deepEqual(sets.map((step) => step.currentSet), sets.map((_, index) => index + 1));
+            if (sets.length > 1) multiSet++;
+        }
+        assert.equal(steps.reduce((sum, step) => sum + step.duration, 0), protocol.totalDuration, 'shown time equals real time');
+        assert.ok(steps.every((step, index) => index === 0 || !step.isWork || !steps[index - 1].isWork || step.exerciseId !== steps[index - 1].exerciseId));
+        const ids = steps.filter((step) => step.isWork).map((step) => step.uniqueId);
+        assert.equal(new Set(ids).size, ids.length);
+    }
+    assert.ok(multiSet > 0);
+});
+
+test('session backup belongs to one account and is checked against the current answers (audit R8)', async () => {
+    const recovery = await load('sessionRecovery.js');
+    const state = await signIn();
+    const woodChop = { exerciseId: 'woodChop', isWork: true };
+    const bridge = { exerciseId: Object.keys(state.exerciseLibrary).find((id) => state.exerciseLibrary[id].isAllowed && byId[id].spine_motion_profile === 'neutral'), isWork: true };
+    storage.set('training_session_backup', JSON.stringify({ version: 1, savedAt: new Date().toISOString() }));
+    assert.equal(recovery.getSessionBackup(), null, 'a copy without an owner is dropped');
+
+    recovery.saveSessionBackup({ flatExercises: [woodChop, bridge], currentExerciseIndex: 1, sessionLog: [] });
+    assert.ok([...storage.keys()].includes('training_session_backup_local'));
+    const backup = recovery.getSessionBackup();
+    assert.equal(recovery.getResumeProblem(backup), null);
+    assert.match(recovery.getResumeProblem(backup, new Date(Date.now() + 2 * 86400000)), /innego dnia/);
+
+    state.settings.wizardData = wizard({ trigger_movements: ['twisting'] });
+    assert.equal(recovery.getResumeProblem(backup), null, 'finished steps do not matter');
+    assert.match(recovery.getResumeProblem({ ...backup, currentExerciseIndex: 0 }), /nie pasuje/);
+});
+
+test('training waits until the plan includes the reported pain (audit R12)', async () => {
+    const { refreshPlan, redirectIfTrainingOnHold } = await load('ui/painCheck.js');
+    const { PENDING_PLAN_REFRESH_KEY } = await load('clinicalContext.js');
+    const { default: dataStore } = await load('dataStore.js');
+    await signIn();
+    const original = { generate: dataStore.generateDynamicPlan, alert: globalThis.alert, error: console.error };
+    const alerts = [];
+    globalThis.alert = (message) => alerts.push(message);
+    console.error = () => {};
+    try {
+        assert.equal(await redirectIfTrainingOnHold(), false);
+        dataStore.generateDynamicPlan = async () => {
+            assert.ok(storage.get(PENDING_PLAN_REFRESH_KEY), 'marked before the attempt');
+            throw new Error('offline');
+        };
+        await refreshPlan();
+        assert.ok(storage.get(PENDING_PLAN_REFRESH_KEY));
+        assert.match(alerts[0], /wstrzymane/);
+    } finally {
+        dataStore.generateDynamicPlan = original.generate;
+        globalThis.alert = original.alert;
+        console.error = original.error;
+        storage.clear();
+    }
+});

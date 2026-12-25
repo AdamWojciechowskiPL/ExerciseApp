@@ -28,12 +28,17 @@ Po zapisaniu sesji frontend wysyła wyłącznie aktywnie wspierane pola:
 * `feedback` (opcjonalne): `{ type: 'pain_monitoring', schema_version: 1, baseline_nprs, during: { max_nprs } }`, ból 0–10 przed treningiem i najwyższy w trakcie
 
 Odpowiedź z następnego dnia trafia do `patch-session-feedback` (`session_id`, `after24h`). Różnicę względem bólu wyjściowego liczy serwer. Brak odpowiedzi oznacza status „nieznany”: plan się nie zaostrza.
+Objawy z tej odpowiedzi zapisują się niezależnie od tego, czy ból jest mniejszy. `save-session` odrzuca `after24h`.
+
+Jeżeli plan nie odświeżył się po zgłoszonym bólu, treningi są wstrzymane do udanego przeliczenia (`redirectIfTrainingOnHold`).
 
 ## 🛑 Bezpieczeństwo
 
 * `shared/clinical-core/index.js`: jedna funkcja `evaluateExerciseSafety` dla planu, protokołów, zamiany ćwiczenia i atlasu.
 * `shared/clinical-core/triage.js`: objawy alarmowe, ich pilność i treść zaleceń.
 * `settings.safety_block`: wstrzymuje plan i protokoły. Ustawia ją `generate-plan` albo `patch-session-feedback`; `save-settings` nie może jej usunąć, a nową przyjmuje tylko w polu `raise_safety_block`. Znika po ponownej ankiecie bez objawów i ze zgodą lekarza dla tej konkretnej blokady (`cleared_block_created_at`).
+* `settings.pain_answers_at`: data ostatniej ankiety o bólu według serwera. Zielone sesje sprzed tej daty nie znoszą zgłoszonych ograniczeń.
+* `save-settings` przyjmuje z przeglądarki tylko preferencje, dni treningowe i ręczne zmiany w bieżącym planie. Ankietę zmienia wyłącznie `generate-plan`.
 * `screening_version: 2` w ankiecie oznacza komplet nowych pytań. Starsze konta działają na dotychczasowych odpowiedziach do ponownej ankiety.
 * Zmiany danych ćwiczeń: `db/`. Projekt reguł dla ukrytych rozpoznań: `docs/reguly-rozpoznan-projekt.md`.
 

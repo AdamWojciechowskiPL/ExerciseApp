@@ -12,10 +12,10 @@ import dataStore from '../../dataStore.js';
 import { workoutMixer } from '../../workoutMixer.js';
 import { getUserPayload } from '../../auth.js';
 import { scaleProtocol } from '../../protocolGenerator.js';
-import { redirectIfBlocked } from '../../safetyGate.js';
 import {
     NO_TRAINING_PAIN, bindNoTrainingPanel, createNextDayCard, generateNoTrainingHTML,
-    generatePainScaleHTML, getSessionAwaitingNextDayAnswer, readPainScale
+    generatePainScaleHTML, getSessionAwaitingNextDayAnswer, readPainScale,
+    redirectIfTrainingOnHold
 } from '../painCheck.js';
 
 const PAIN_QUESTION = 'Jaki ból czujesz teraz?';
@@ -31,7 +31,7 @@ function requirePainAnswer(root, name) {
 
 // --- RENDEROWANIE PROTOKOŁU (Z SUWAKIEM) ---
 export const renderProtocolStart = async (protocol) => {
-    if (await redirectIfBlocked()) return;
+    if (await redirectIfTrainingOnHold()) return;
     state.todaysDynamicPlan = protocol;
     state.currentTrainingDayId = protocol.id;
 
@@ -206,7 +206,7 @@ export const renderProtocolStart = async (protocol) => {
 // --- RENDEROWANIE STANDARDOWEJ SESJI (BEZ SUWAKA) ---
 // wellness: samopoczucie (0/3/5/7), pain: ból 0–10 lub null, gdy jeszcze nie podano.
 export const renderPreTrainingScreen = async (dayId, initialWellness = 3, useDynamicPlan = false, initialPain = null) => {
-    if (await redirectIfBlocked()) return;
+    if (await redirectIfTrainingOnHold()) return;
     state.currentTrainingDayId = dayId;
     state.currentTrainingDate = getISODate(new Date());
 

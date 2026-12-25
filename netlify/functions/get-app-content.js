@@ -89,7 +89,7 @@ exports.handler = async (event) => {
         const settings = settingsResult.rows[0].settings;
         if (settings.wizardData) {
           userData = settings.wizardData; // NAPRAWA: Przypisanie danych użytkownika
-          clinicalContext = buildUserContext(settings.wizardData, analyzePainResponse(recentSessionsResult.rows));
+          clinicalContext = buildUserContext(settings.wizardData, analyzePainResponse(recentSessionsResult.rows, { painAnswersAt: settings.pain_answers_at }));
           blacklistResult.rows.forEach(row => clinicalContext.blockedIds.add(row.exercise_id));
         }
       }

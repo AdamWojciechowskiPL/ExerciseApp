@@ -124,10 +124,9 @@ export function generateBioProtocol({ mode, focusZone, durationMin, userContext,
     const realTotalDuration = flatExercises.reduce((sum, step) => {
         const sets = parseInt(step.sets) || 1;
         const duration = step.duration || 0;
-        const intraSetRest = Math.round((step.restBetweenSets || 15) * globalRestFactor);
 
         if (step.isWork) {
-            return sum + (duration * sets) + ((sets - 1) * intraSetRest);
+            return sum + (duration * sets) + ((sets - 1) * (step.restBetweenSets || 0));
         }
         return sum + duration;
     }, 0);
@@ -151,6 +150,22 @@ export function generateBioProtocol({ mode, focusZone, durationMin, userContext,
     };
 }
 
+// Ekran startowy pokazuje jedną kartę na ćwiczenie; w treningu każda seria jest osobnym krokiem z przerwą.
+export function expandProtocolSets(steps) {
+    return steps.flatMap((step) => {
+        const sets = step.isWork ? parseInt(step.sets, 10) || 1 : 1;
+        if (sets === 1) return [step];
+        return Array.from({ length: sets }, (_, index) => {
+            const set = { ...step, currentSet: index + 1, totalSets: sets, uniqueId: `${step.uniqueId}_s${index + 1}` };
+            const rest = {
+                name: 'Odpoczynek', isWork: false, isRest: true, duration: step.restBetweenSets || 15, sectionName: 'Przerwa między seriami',
+                description: `Następnie: ${step.name}, seria ${index + 2} z ${sets}`
+            };
+            return index < sets - 1 ? [set, rest] : [set];
+        }).flat();
+    });
+}
+
 // Suwak czasu nie może przekroczyć limitu z bazy ćwiczeń.
 export function scaleProtocol(protocol, timeFactor) {
     const scaled = JSON.parse(JSON.stringify(protocol));
@@ -161,6 +176,7 @@ export function scaleProtocol(protocol, timeFactor) {
         const target = Math.round(step.duration * timeFactor);
         if (!step.isWork) { step.duration = target; return; }
 
+        if (step.restBetweenSets) step.restBetweenSets = Math.round(step.restBetweenSets * timeFactor);
         const amount = String(step.reps_or_time || '').toLowerCase();
         const isTimeBased = /s|min/.test(amount);
         if (isTimeBased) {

@@ -783,11 +783,6 @@
     transform: scale(0.96);
 }
 
-.bio-card-sos {
-    background: var(--proto-sos-bg);
-    box-shadow: 0 4px 12px rgba(139, 92, 246, 0.2);
-}
-
 .bio-card-booster {
     background: var(--proto-booster-bg);
     box-shadow: 0 4px 12px rgba(244, 63, 94, 0.2);

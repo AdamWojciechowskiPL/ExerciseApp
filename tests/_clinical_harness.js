@@ -43,16 +43,17 @@ const client = {
             if (row) row.session_data = JSON.parse(params[0]);
             return { rows: [], rowCount: row ? 1 : 0 };
         }
-        if (/FROM exercises$/.test(q)) return { rows: EXERCISES };
+        if (/FROM exercises;?$/.test(q)) return { rows: EXERCISES };
         if (q.includes('FROM exercises WHERE id =')) {
             const ex = byId[params[0]];
             return { rows: ex ? [ex] : [] };
         }
+        if (q.includes("session_data->'feedback' as feedback")) {
+            const limit = Number(q.match(/LIMIT (\d+)/)?.[1] || 3);
+            return { rows: newestFirst().slice(0, limit).map((s) => ({ feedback: s.session_data.feedback, logs: s.session_data.sessionLog, completed_at: s.completed_at })) };
+        }
         if (q.includes("session_data->'sessionLog' as logs")) {
             return { rows: db.sessions.map((s) => ({ logs: s.session_data.sessionLog, completed_at: s.completed_at })) };
-        }
-        if (q.includes("session_data->'feedback' as feedback")) {
-            return { rows: newestFirst().slice(0, 3).map((s) => ({ feedback: s.session_data.feedback, completed_at: s.completed_at })) };
         }
         if (q.includes('FROM training_sessions') && q.includes('session_id = $1')) {
             const row = db.sessions.find((s) => String(s.session_id) === String(params[0]));
@@ -90,10 +91,56 @@ const app = (rel) => require(path.join(ROOT, rel));
 const fn = (name) => app(`netlify/functions/${name}`);
 
 async function call(name, body, method = 'POST') {
-    const res = await fn(name).handler({ httpMethod: method, headers: {}, queryStringParameters: {}, body: JSON.stringify(body) });
+    const res = await fn(name).handler({ httpMethod: method, headers: { authorization: 'Bearer test' }, queryStringParameters: {}, body: JSON.stringify(body) });
     let parsed = null;
     try { parsed = res.body ? JSON.parse(res.body) : null; } catch (_) { parsed = res.body; }
     return { status: res.statusCode, body: parsed, settings: db.settings };
 }
 
-module.exports = { EXERCISES, byId, db, resetDb, app, fn, call };
+const NO_EXERTIONAL_SYMPTOMS = Object.fromEntries([
+    'cvd', 'metabolic', 'renal', 'chest_pain_exertional', 'syncope_exertional',
+    'dyspnea_disproportionate', 'recent_cardiac_event', 'uncontrolled_hypertension'
+].map((field) => [field, false]));
+
+const ALL_EQUIPMENT = [...new Set(EXERCISES.flatMap((ex) => ex.equipment || []))];
+
+// Kompletne wypełnienie nowego kreatora: dorosła osoba z umiarkowanym bólem pleców, bez przeciwwskazań.
+function wizard(overrides = {}) {
+    return {
+        screening_version: 2,
+        health_data_consent: { version: 1, accepted_at: '2026-12-01T10:00:00.000Z' },
+        age_group: 'age_40_64',
+        health_conditions: ['none'],
+        red_flags: ['none'],
+        exercise_medical_clearance: { ...NO_EXERTIONAL_SYMPTOMS, none: true },
+        clinician_clearance: false,
+        current_activity_status: 'regular_moderate',
+        pain_locations: ['low_back'],
+        focus_locations: ['low_back'],
+        pain_intensity: 4,
+        daily_impact: 4,
+        pain_character: ['stiffness'],
+        medical_diagnosis: ['none'],
+        trigger_movements: [],
+        relief_movements: [],
+        symptom_onset: 'gradual',
+        symptom_duration: 'gt_12_weeks',
+        symptom_trend: 'stable',
+        physical_restrictions: ['none'],
+        work_type: 'sedentary',
+        hobby: ['none'],
+        equipment_available: ALL_EQUIPMENT,
+        exercise_experience: 'regular',
+        schedule_pattern: [0, 1, 2, 3, 4, 5, 6],
+        target_session_duration_min: 30,
+        session_component_weights: ['mobility', 'stability'],
+        primary_goal: 'pain_relief',
+        secondary_goals: [],
+        ...overrides
+    };
+}
+
+const planExercises = (plan) => plan.days.flatMap((day) => ['warmup', 'main', 'cooldown']
+    .flatMap((section) => (day[section] || []).map((ex) => ({ ...ex, section }))));
+
+module.exports = { NO_EXERTIONAL_SYMPTOMS, wizard, planExercises, EXERCISES, byId, db, resetDb, app, fn, call };

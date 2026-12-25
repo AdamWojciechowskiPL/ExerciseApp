@@ -3,6 +3,32 @@
 const { updatePhaseStateAfterSession, checkDetraining } = require('../_phase-manager.js');
 const { enrichSessionLog, applyPreferenceAndPlanAdaptation } = require('./adaptation-service.js');
 const { calculateUserStats } = require('./stats-service.js');
+const { analyzePainResponse, isExplicitlyHard, PAIN_CONFIG } = require('../_pain-monitoring.js');
+
+const PREVIOUS_SESSIONS_LIMIT = 10;
+const PHASE_REVIEW_SESSIONS = 3;
+
+// Bieżąca sesja nie ma jeszcze odpowiedzi z następnego dnia, więc o progresji decydują poprzednie.
+async function loadProgressContext(client, userId, sessionData) {
+    const res = await client.query(`
+        SELECT completed_at, session_data->'feedback' as feedback, session_data->'sessionLog' as logs
+        FROM training_sessions WHERE user_id = $1 ORDER BY completed_at DESC LIMIT ${PREVIOUS_SESSIONS_LIMIT}
+    `, [userId]);
+    const previousSessions = res?.rows || [];
+    const pain = analyzePainResponse(previousSessions);
+    const isPainfulToday = Number(sessionData.feedback?.during?.max_nprs) > PAIN_CONFIG.maxPainDuring.green;
+    const reviewedLogs = [
+        ...(sessionData.sessionLog || []),
+        ...previousSessions.slice(0, PHASE_REVIEW_SESSIONS).flatMap((session) => session.logs || [])
+    ];
+
+    return {
+        painStatus: isPainfulToday ? 'amber' : pain.painStatus,
+        greenStreak: isPainfulToday ? 0 : pain.greenStreak,
+        hasRecentHard: reviewedLogs.some(isExplicitlyHard),
+        previousSessions
+    };
+}
 
 async function executeSaveSessionTransaction(client, userId, payload) {
     const { planId, startedAt, completedAt, exerciseRatings, exerciseDifficultyRatings } = payload;
@@ -14,13 +40,14 @@ async function executeSaveSessionTransaction(client, userId, payload) {
         const settingsRes = await client.query('SELECT settings FROM user_settings WHERE user_id = $1 FOR UPDATE', [userId]);
         const settings = settingsRes.rows[0]?.settings || {};
 
+        const progressContext = await loadProgressContext(client, userId, session_data);
         let phaseTransition = null;
         let phaseState = settings.phase_manager;
 
         if (phaseState) {
             phaseState = checkDetraining(phaseState);
             const activePhaseId = phaseState.override.mode || phaseState.current_phase_stats.phase_id;
-            const updateResult = updatePhaseStateAfterSession(phaseState, activePhaseId, settings.wizardData);
+            const updateResult = updatePhaseStateAfterSession(phaseState, activePhaseId, settings.wizardData, progressContext);
             phaseState = updateResult.newState;
             phaseTransition = updateResult.transition;
             settings.phase_manager = phaseState;
@@ -43,7 +70,8 @@ async function executeSaveSessionTransaction(client, userId, payload) {
             session_data.sessionLog,
             settings,
             exerciseRatings,
-            exerciseDifficultyRatings
+            exerciseDifficultyRatings,
+            progressContext
         );
 
         const newStats = await calculateUserStats(client, userId);

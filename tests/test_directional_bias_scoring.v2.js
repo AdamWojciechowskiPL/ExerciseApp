@@ -25,9 +25,9 @@ function makeScoreState() {
   };
 }
 
-test('Directional bias: single signal keeps exercise allowed but lowers score', () => {
+test('Directional bias: relief-only hint keeps exercise allowed but lowers score', () => {
   const userData = {
-    trigger_movements: ['bending_forward'],
+    relief_movements: ['bending_backward'],
     directional_negative_24h_count: 0
   };
 
@@ -101,7 +101,7 @@ test('Directional bias: confirmed intolerance escalates to hard block', () => {
     primary_plane: 'flexion'
   });
 
-  const availability = clinical.checkExerciseAvailability(exercise, ctx, userData);
+  const availability = clinical.checkExerciseAvailability(exercise, ctx);
   assert.equal(availability.allowed, false);
   assert.equal(availability.reason, 'biomechanics_mismatch');
 
@@ -120,7 +120,7 @@ test('Directional bias: confirmed intolerance escalates to hard block', () => {
 
 test('Directional bias: small candidate pool keeps biased fallback available', () => {
   const userData = {
-    trigger_movements: ['bending_forward'],
+    relief_movements: ['bending_backward'],
     directional_negative_24h_count: 0
   };
 

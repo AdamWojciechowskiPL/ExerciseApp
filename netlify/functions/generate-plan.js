@@ -2,7 +2,7 @@
 
 const { pool, getUserIdFromEvent } = require('./_auth-helper.js');
 const { calculateFatigueProfile } = require('./_fatigue-calculator.js');
-const { derivePainZoneSet, normalizeLowerSet } = require('./_pain-taxonomy.js');
+const { normalizeLowerSet } = require('./_pain-taxonomy.js');
 const { CANONICAL, normalizeWizardPayload } = require('./_wizard-canonical.js');
 const {
     initializePhaseState,
@@ -41,6 +41,53 @@ const {
 const { prescribeForExercise } = require('./generate-plan/prescription.js');
 const { buildRollingPlan } = require('./generate-plan/plan-builder.js');
 const { validateAndCorrectPlan } = require('./generate-plan/plan-validator.js');
+const { mergeSafetyBlocks } = require('../../shared/clinical-core/triage.js');
+
+const UPSERT_SETTINGS = 'INSERT INTO user_settings (user_id, settings) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET settings = EXCLUDED.settings';
+
+const jsonResponse = (statusCode, body) => ({ statusCode, body: JSON.stringify(body) });
+
+function logDebugRanking({ candidates, diagnostics }, { userData, ctx, cWeights, preferencesMap, phaseContext, fatigueProfile }) {
+    const state = {
+        usedIds: new Set(), weeklyUsage: new Map(), weeklyFamilyUsage: new Map(),
+        sessionCategoryUsage: new Map(), sessionFamilyUsage: new Map(), preferencesMap
+    };
+    const ranking = candidates.map((ex) => {
+        const breakdown = calculateScoreComponents(ex, 'main', userData, ctx, cWeights, state, ctx.painZoneSet, phaseContext, fatigueProfile);
+        return { id: ex.id, name: ex.name, cat: ex.category_id, w_main: breakdown.finalScore, breakdown };
+    }).sort((a, b) => b.w_main - a.w_main);
+
+    console.log('=== CLINICAL FILTER DIAGNOSTICS ===');
+    console.log(JSON.stringify(diagnostics, null, 2));
+    console.log('=== CLINICALLY ALLOWED EXERCISES & WEIGHTS ===');
+    console.log(JSON.stringify(ranking, null, 2));
+}
+
+// Objawy alarmowe zapisujemy zawsze, aby dotychczasowy plan też został wstrzymany.
+async function persistSafetyBlock(userId, safetyBlock) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const res = await client.query('SELECT settings FROM user_settings WHERE user_id = $1 FOR UPDATE', [userId]);
+        const settings = res.rows[0]?.settings || {};
+        settings.safety_block = mergeSafetyBlocks(settings.safety_block, safetyBlock);
+        await client.query(UPSERT_SETTINGS, [userId, JSON.stringify(settings)]);
+        await client.query('COMMIT');
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally { client.release(); }
+}
+
+// Konta sprzed nowych pytań mogą odświeżać plan; nowe konto musi na nie odpowiedzieć.
+function findScreeningProblem(settings, userData, isLegacyScreening) {
+    if (settings.safety_block && (isLegacyScreening || userData.clinician_clearance !== true)) {
+        return { error: 'SAFETY_BLOCK_ACTIVE', status: 'ineligible_for_plan', safety_block: settings.safety_block };
+    }
+    const hasLegacyProfile = Boolean(settings.wizardData) && !settings.wizardData.screening_version;
+    if (isLegacyScreening && !hasLegacyProfile) return { error: 'SCREENING_UPDATE_REQUIRED', field: 'screening_version' };
+    return null;
+}
 
 exports.handler = async (event) => {
     if (event.httpMethod !== 'POST') return { statusCode: 405 };
@@ -48,14 +95,18 @@ exports.handler = async (event) => {
     let userId;
     try { userId = await getUserIdFromEvent(event); } catch (e) { return { statusCode: 401 }; }
 
-    const requestValidation = validateGeneratePlanRequest(event, userId, {
+    const requestValidation = validateGeneratePlanRequest(event, {
         normalizeWizardPayload,
         normalizeLowerSet,
         CANONICAL
     });
+    if (requestValidation.safetyBlock) {
+        // Błąd zapisu nie może ukryć zalecenia; przeglądarka trzyma też własną kopię blokady.
+        try { await persistSafetyBlock(userId, requestValidation.safetyBlock); } catch (e) { console.error('[PlanGen] Safety block not persisted:', e.message); }
+    }
     if (!requestValidation.ok) return requestValidation.response;
 
-    const { userData } = requestValidation;
+    const { userData, isLegacyScreening } = requestValidation;
 
     const client = await pool.connect();
     try {
@@ -79,7 +130,10 @@ exports.handler = async (event) => {
             fatigueProfile
         } = generationData;
 
-        let settings = generationData.settings || {};
+        const settings = generationData.settings || {};
+        const screeningProblem = findScreeningProblem(settings, userData, isLegacyScreening);
+        if (screeningProblem) return jsonResponse(422, screeningProblem);
+
         let phaseState = settings.phase_manager;
 
         if (!phaseState) { phaseState = initializePhaseState(userData.primary_goal, userData); }
@@ -104,62 +158,21 @@ exports.handler = async (event) => {
         const phaseContext = {
             phaseId: resolved.activePhaseId, isOverride: resolved.isOverride,
             config: getPhaseConfig(resolved.activePhaseId), sessionsCompleted: sessionsCompleted, targetSessions: targetSessions,
-            isSoftProgression: phaseState.current_phase_stats?.is_soft_progression || false, spiralDifficultyBias: phaseState.spiral?.base_difficulty_bias || 0
+            isSoftProgression: phaseState.current_phase_stats?.is_soft_progression || false, spiralDifficultyBias: phaseState.spiral?.base_difficulty_bias || 0,
+            romProfile: phaseState.rom_profile || null
         };
 
-        ctx.painStatus = painData.painStatus;
-
-        console.log(`[PlanGen] User: ${userId}, Phase: ${phaseContext.phaseId} (Override: ${phaseContext.isOverride}), Fatigue: ${fatigueProfile.fatigueScoreNow}, PainStatus: ${painData.painStatus}`);
+        console.log(`[PlanGen] Phase: ${phaseContext.phaseId} (override: ${phaseContext.isOverride})`);
 
         const cWeights = buildDynamicCategoryWeights(exercises, userData, ctx);
         rpeData.volumeModifier = rpeData.volumeModifier * painData.painModifier;
 
-        const devDebugMode = String(event.queryStringParameters?.debug || userData.debug_mode || '').toLowerCase() === 'true';
-        const filterResult = filterExerciseCandidates(exercises, userData, ctx, fatigueProfile, rpeData, { debug: devDebugMode });
-        const candidates = devDebugMode ? filterResult.candidates : filterResult;
+        const isDebugMode = String(event.queryStringParameters?.debug || '').toLowerCase() === 'true';
+        const filterResult = filterExerciseCandidates(exercises, userData, ctx, fatigueProfile, rpeData, { debug: isDebugMode });
+        const candidates = isDebugMode ? filterResult.candidates : filterResult;
+        if (isDebugMode) logDebugRanking(filterResult, { userData, ctx, cWeights, preferencesMap, phaseContext, fatigueProfile });
 
-        try {
-            const debugPZones = derivePainZoneSet(userData.pain_locations);
-            const debugState = {
-                usedIds: new Set(),
-                weeklyUsage: new Map(),
-                weeklyCategoryUsage: new Map(),
-                weeklyFamilyUsage: new Map(),
-                sessionCategoryUsage: new Map(),
-                sessionFamilyUsage: new Map(),
-                sessionPlaneUsage: new Map(),
-                historyMap: historyMap || {},
-                preferencesMap: preferencesMap || {},
-                progressionMap: progressionMap || { sources: new Map(), targets: new Set() },
-                anchorFamilies: new Set(),
-                anchorTargetExposure: 2
-            };
-
-            if (devDebugMode && Array.isArray(filterResult.diagnostics)) {
-                console.log('=== CLINICAL FILTER DIAGNOSTICS ===');
-                console.log(JSON.stringify(filterResult.diagnostics, null, 2));
-                console.log('===================================');
-            }
-
-            const debugLog = candidates.map(ex => {
-                const finalScoreMain = calculateScoreComponents(ex, 'main', userData, ctx, cWeights, debugState, debugPZones, phaseContext, fatigueProfile);
-                return {
-                    id: ex.id,
-                    name: ex.name,
-                    cat: ex.category_id,
-                    w_main: finalScoreMain.finalScore,
-                    breakdown: finalScoreMain
-                };
-            }).sort((a, b) => b.w_main - a.w_main);
-
-            console.log('=== CLINICALLY ALLOWED EXERCISES & WEIGHTS ===');
-            console.log(JSON.stringify(debugLog, null, 2));
-            console.log('==============================================');
-        } catch (err) {
-            console.error('Error generating weight logs:', err);
-        }
-
-        if (candidates.length < 5) return { statusCode: 400, body: JSON.stringify({ error: 'NO_SAFE_EXERCISES' }) };
+        if (candidates.length < 5) return jsonResponse(400, { error: 'NO_SAFE_EXERCISES' });
 
         const plan = buildRollingPlan(
             candidates, cWeights, userData, ctx, userId, historyMap, preferencesMap,
@@ -173,8 +186,9 @@ exports.handler = async (event) => {
         settings.onboardingCompleted = true;
         settings.wizardData = userData;
         settings.phase_manager = phaseState;
+        settings.safety_block = null;
 
-        await client.query('INSERT INTO user_settings (user_id, settings) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET settings = EXCLUDED.settings', [userId, JSON.stringify(settings)]);
+        await client.query(UPSERT_SETTINGS, [userId, JSON.stringify(settings)]);
 
         return { statusCode: 200, body: JSON.stringify({ plan, phaseContext }) };
     } catch (e) {

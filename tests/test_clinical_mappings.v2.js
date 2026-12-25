@@ -54,7 +54,7 @@ test('canonical hobby/equipment/restrictions keep only allowed values', () => {
     });
 
     assert.deepEqual(normalized.hobby, ['running']);
-    assert.deepEqual(normalized.equipment_available, ['hantle', 'mata']);
+    assert.deepEqual(normalized.equipment_available, ['hantle', 'exercise mat']);
     assert.deepEqual(normalized.physical_restrictions, ['no_kneeling']);
 });
 

@@ -72,7 +72,7 @@ function createInMemoryDb() {
 
         if (s.includes('from user_settings') && s.includes('select')) {
           const userId = params[0];
-          const settings = settingsByUser.get(userId) || { phase_manager: null };
+          const settings = settingsByUser.get(userId) || { phase_manager: null, wizardData: { primary_goal: 'strength' } };
           return { rows: [{ settings }] };
         }
 

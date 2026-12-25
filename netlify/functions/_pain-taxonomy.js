@@ -25,14 +25,16 @@ const PAIN_MAPPING = {
     'patella': ['patella', 'knee_anterior'],
 
     // Góra
-    'cervical': ['cervical', 'neck', 'upper_traps'],
-    'neck': ['cervical', 'neck', 'upper_traps'],
+    'cervical': ['cervical', 'neck', 'neck_general', 'upper_traps'],
+    'neck': ['cervical', 'neck', 'neck_general', 'upper_traps'],
     'thoracic': ['thoracic', 'posture', 'shoulder_mobility'],
     'shoulder': ['shoulder', 'thoracic'],
 
     // Stopy
     'ankle': ['ankle', 'calves', 'foot'],
-    'foot': ['foot', 'ankle', 'plantar_fascia']
+    'foot': ['foot', 'ankle', 'plantar_fascia'],
+    'calf': ['calves', 'ankle'],
+    'thigh': ['hip', 'glute', 'knee_stability']
 };
 
 

@@ -1,5 +1,7 @@
 'use strict';
 
+const { HARD_LOG_STATUS } = require('../_pain-monitoring.js');
+
 async function fetchPlanGenerationData(client, userId, userData, deps) {
     const {
         normalizeExerciseRow,
@@ -22,7 +24,10 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
     ]);
 
     const exercises = eR.rows.map(r => normalizeExerciseRow(r, userData.exercise_experience));
-    const ctx = safeBuildUserContext(userData);
+    const recentSessions = recentSessionsR.rows;
+    const rpeData = analyzeRpeTrend(recentSessions);
+    const painData = analyzePainResponse(recentSessions);
+    const ctx = safeBuildUserContext(userData, painData);
     bR.rows.forEach(r => ctx.blockedIds.add(r.exercise_id));
 
     const preferencesMap = {};
@@ -35,7 +40,7 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
         const sessionDate = new Date(r.completed_at);
         (r.logs || []).forEach(l => {
             const id = l.exerciseId || l.id;
-            if (!id) return;
+            if (!id || l.status === 'skipped') return;
 
             const existing = historyMap[id];
             const sameSession = existing && existing.date && sessionDate.getTime() === existing.date.getTime();
@@ -48,6 +53,8 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
             if (shouldReplace) {
                 historyMap[id] = {
                     date: sessionDate,
+                    status: sameSession && existing.status === HARD_LOG_STATUS ? HARD_LOG_STATUS : l.status,
+                    inferred: l.inferred === true,
                     rir: l.rir,
                     rating: l.rating,
                     difficultyDeviation: l.difficultyDeviation,
@@ -74,12 +81,6 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
 
     const paceMap = {};
     sR.rows.forEach(r => { paceMap[r.exercise_id] = parseFloat(r.avg_seconds_per_rep); });
-
-    const recentSessions = recentSessionsR.rows;
-    const rpeData = analyzeRpeTrend(recentSessions);
-    const painData = analyzePainResponse(recentSessions);
-    ctx.directionalNegative24hCount = painData.directionalNegative24hCount || 0;
-    if (ctx.toleranceBias && ctx.directionalNegative24hCount >= 2) ctx.toleranceBias.strength = 1;
 
     const settings = settingsR.rows[0]?.settings || {};
 

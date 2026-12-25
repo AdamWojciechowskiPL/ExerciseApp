@@ -11,7 +11,9 @@
     "sciatica",
     "knee",
     "ankle",
-    "shoulder"
+    "shoulder",
+    "calf",
+    "thigh"
   ],
   "focus_locations": [
     "neck",
@@ -43,6 +45,7 @@
     "lcl_rehab",
     "knee_oa",
     "jumpers_knee",
+    "other",
     "none"
   ],
   "red_flags": [
@@ -54,6 +57,14 @@
     "infection_risk_significant",
     "fracture_risk_osteoporosis_steroids",
     "night_rest_pain_unrelenting",
+    "neck_vascular_symptoms",
+    "calf_dvt_suspected",
+    "new_pain_after_cancer",
+    "hot_swollen_joint",
+    "knee_unable_to_bear_weight",
+    "myelopathy_symptoms",
+    "unexplained_weight_loss",
+    "knee_locking_giving_way",
     "none"
   ],
   "physical_restrictions": [
@@ -91,8 +102,8 @@
       "bodyweight"
     ],
     "aliases": {
-      "mata": "mata",
-      "mat": "mata"
+      "mata": "exercise mat",
+      "mat": "exercise mat"
     }
   },
   "symptom_onset": [
@@ -125,5 +136,20 @@
     "dyspnea_disproportionate",
     "recent_cardiac_event",
     "uncontrolled_hypertension"
+  ],
+  "age_group": [
+    "under_18",
+    "age_18_39",
+    "age_40_64",
+    "age_65_plus"
+  ],
+  "health_conditions": [
+    "pregnancy_postpartum",
+    "recent_surgery_12w",
+    "anticoagulants",
+    "steroids_longterm",
+    "osteoporosis",
+    "cancer_history",
+    "none"
   ]
 }

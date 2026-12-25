@@ -644,10 +644,6 @@
 }
 
 /* Warianty gradientów protokołów */
-.proto-bg-sos {
-    background: linear-gradient(to bottom, #8b5cf6 0%, transparent 100%);
-}
-
 .proto-bg-booster {
     background: linear-gradient(to bottom, #fb7185 0%, transparent 100%);
 }
@@ -677,10 +673,6 @@
 }
 
 /* Warianty przycisków startu */
-.proto-btn-sos {
-    background: #8b5cf6;
-}
-
 .proto-btn-booster {
     background: #fb7185;
 }

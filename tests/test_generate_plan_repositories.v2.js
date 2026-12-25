@@ -23,7 +23,7 @@ test('fetchPlanGenerationData: builds maps and applies micro_dose flag', async (
 
   const result = await fetchPlanGenerationData(client, 'u1', { exercise_experience: 'regular' }, {
     normalizeExerciseRow: (row) => ({ ...row }),
-    safeBuildUserContext: () => ({ blockedIds: new Set(), toleranceBias: { strength: 0 } }),
+    safeBuildUserContext: (_userData, painData) => ({ blockedIds: new Set(), directionalNegative24hCount: painData.directionalNegative24hCount }),
     analyzeRpeTrend: () => ({ volumeModifier: 1 }),
     analyzePainResponse: () => ({ painModifier: 1, directionalNegative24hCount: 3 }),
     calculateFatigueProfile: async () => responses[idx++]
@@ -33,5 +33,5 @@ test('fetchPlanGenerationData: builds maps and applies micro_dose flag', async (
   assert.equal(result.ctx.blockedIds.has('blocked-1'), true);
   assert.equal(result.historyMap.e1.forceMicroDose, true);
   assert.equal(result.paceMap.e1, 5.2);
-  assert.equal(result.ctx.toleranceBias.strength, 1);
+  assert.equal(result.ctx.directionalNegative24hCount, 3);
 });

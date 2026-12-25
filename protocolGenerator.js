@@ -9,7 +9,7 @@ const calculateLocalTiming = (ex, mode) => {
     const load = parseInt(ex.difficultyLevel || 1, 10);
 
     // Nadpisania specyficzne dla trybów
-    if (mode === 'sos' || mode === 'calm') baseRest = 20; // Wolniejsze tempo, ale nie siłowe
+    if (mode === 'calm') baseRest = 20; // Wolniejsze tempo, ale nie siłowe
     else if (mode === 'booster' || mode === 'burn') baseRest = 15; // Krótkie przerwy
     else if (cat.includes('neuro')) baseRest = 35;
     else if (load >= 4) baseRest = 60;
@@ -47,7 +47,6 @@ const ZONE_MAP = {
 
 // Mapowanie Tryb Protokołu -> Kolumna w Bazie (CamelCase w Frontendzie)
 const TEMPO_COLUMN_MAP = {
-    'sos': 'tempoRehab',
     'neuro': 'tempoRehab',
     'calm': 'tempoControl',
     'flow': 'tempoMobility',
@@ -58,7 +57,6 @@ const TEMPO_COLUMN_MAP = {
 };
 
 const TIMING_CONFIG = {
-    'sos': { work: 60, rest: 15 },
     'reset': { work: 45, rest: 10 },
     'booster': { work: 40, rest: 20 },
     'calm': { work: 120, rest: 10 },
@@ -104,11 +102,10 @@ export function generateBioProtocol({ mode, focusZone, durationMin, userContext,
     const clinicalCtx = buildClinicalContext(userContext);
     clinicalCtx.blockedIds = new Set(state.blacklist || []);
 
-    let candidates = getCandidates(actualMode, focusZone, { ignoreEquipment: false, clinicalCtx });
-
-    if (candidates.length === 0) candidates = getCandidates(actualMode, focusZone, { ignoreEquipment: true, clinicalCtx });
-    if (candidates.length === 0) candidates = getCandidatesSafeFallback(actualMode, clinicalCtx);
-    if (candidates.length === 0) throw new Error("Brak bezpiecznych ćwiczeń.");
+    const candidates = getCandidates(actualMode, focusZone, clinicalCtx);
+    if (candidates.length === 0) {
+        throw new Error('Żadne ćwiczenie z tej sesji nie pasuje do Twojego sprzętu i ograniczeń. Wybierz inną sesję.');
+    }
 
     // Wzbogacamy kandydatów o lokalny timing
     candidates.forEach(c => {
@@ -356,19 +353,14 @@ function buildSteps(exercises, config, mode, timeFactor, globalRestFactor) {
     return steps;
 }
 
-function getCandidates(mode, focusZone, ctx = {}) {
-    const { ignoreEquipment, clinicalCtx } = ctx;
+function getCandidates(mode, focusZone, clinicalCtx) {
     const library = Object.entries(state.exerciseLibrary).map(([id, data]) => ({ id, ...data }));
     const zoneConfig = ZONE_MAP[focusZone];
 
     if (!zoneConfig) return [];
 
     return library.filter(ex => {
-        const result = checkExerciseAvailability(ex, clinicalCtx, { ignoreEquipment });
-        if (!result.allowed) {
-            if (ignoreEquipment && result.reason === 'missing_equipment') { /* pass */ }
-            else return false;
-        }
+        if (!checkExerciseAvailability(ex, clinicalCtx).allowed) return false;
 
         const difficulty = parseInt(ex.difficultyLevel || 1, 10);
 
@@ -380,15 +372,8 @@ function getCandidates(mode, focusZone, ctx = {}) {
             return true;
         }
 
-        if (mode === 'sos' && difficulty > 2) return false;
         if (mode === 'booster' && difficulty < 2) return false;
         if (mode === 'reset' && difficulty > 3) return false;
-
-        if (focusZone === 'knee') {
-            if (mode === 'sos') {
-                if (ex.kneeLoadLevel === 'high' || ex.kneeLoadLevel === 'medium') return false;
-            }
-        }
 
         if (mode === 'calm') {
             if (difficulty > 2) return false;
@@ -419,19 +404,6 @@ function getCandidates(mode, focusZone, ctx = {}) {
     });
 }
 
-function getCandidatesSafeFallback(mode, clinicalCtx) {
-    const library = Object.entries(state.exerciseLibrary).map(([id, data]) => ({ id, ...data }));
-    return library.filter(ex => {
-        const result = checkExerciseAvailability(ex, clinicalCtx, { ignoreEquipment: true, ignoreDifficulty: true });
-        if (!result.allowed) return false;
-
-        const difficulty = parseInt(ex.difficultyLevel || 1, 10);
-        if (mode === 'sos' && difficulty > 2) return false;
-        if (mode === 'calm' && difficulty > 2) return false;
-        return true;
-    }).slice(0, 15);
-}
-
 function scoreCandidates(candidates, mode, userContext) {
     const recentSessions = userContext?.recentSessionIds || [];
     candidates.forEach(ex => {
@@ -460,7 +432,7 @@ function generateTitle(mode, zone) {
         'metabolic': 'Kondycja'
     }[zone] || 'Bio-Protokół';
     const suffix = {
-        'sos': 'Ratunkowy', 'booster': 'Power', 'reset': 'Flow',
+        'booster': 'Power', 'reset': 'Flow',
         'calm': 'Wyciszenie', 'flow': 'Mobility Flow', 'neuro': 'Neuro-Ślizgi', 'ladder': 'Progresja',
         'burn': 'Fat Burner'
     }[mode] || '';
@@ -468,7 +440,6 @@ function generateTitle(mode, zone) {
 }
 
 function generateDescription(mode, duration) {
-    if (mode === 'sos') return `Sesja ratunkowa (${duration} min). Ruchy powolne, bezbólowe.`;
     if (mode === 'calm') return `Głęboki relaks (${duration} min). Regulacja układu nerwowego.`;
     if (mode === 'neuro') return `Praca z układem nerwowym (${duration} min). Delikatne zakresy.`;
     if (mode === 'ladder') return `Budowanie techniki (${duration} min). Stopniowanie trudności.`;
@@ -478,7 +449,6 @@ function generateDescription(mode, duration) {
 }
 
 function mapModeToSectionName(mode) {
-    if (mode === 'sos') return 'Terapia';
     if (mode === 'calm') return 'Wyciszenie';
     if (mode === 'booster') return 'Ogień';
     if (mode === 'ladder') return 'Wyzwanie';
@@ -504,7 +474,7 @@ function calculateXP(mode, minutes) {
 }
 
 function calculateResilienceBonus(mode) {
-    if (mode === 'sos' || mode === 'reset') return 5;
+    if (mode === 'reset') return 5;
     if (mode === 'calm') return 7;
     if (mode === 'neuro') return 6;
     if (mode === 'burn') return 8;

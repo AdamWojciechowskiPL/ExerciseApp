@@ -63,7 +63,8 @@ test('clinical core fields are provided by wizard or explicitly optional', () =>
     'session_component_weights',
     'primary_goal',
     'secondary_goals',
-    'physical_restrictions'
+    'physical_restrictions',
+    'health_conditions'
   ]);
 
   const optionalContextFields = new Set(['directional_negative_24h_count']);

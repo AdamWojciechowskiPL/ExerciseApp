@@ -24,7 +24,7 @@ test('wizard payload contract: running + knee profile boosts expected categories
     });
 
     const ctx = plan.safeBuildUserContext(payload);
-    const pool = makeCategoryPool(['core_stability', 'vmo_activation', 'glute_activation', 'hip_extension']);
+    const pool = makeCategoryPool(['core_stability', 'patellofemoral_control', 'glute_activation', 'hip_extension']);
     const weights = plan.buildDynamicCategoryWeights(pool, payload, ctx);
 
     assert.equal(payload.hobby.includes('bad-value'), false);
@@ -32,7 +32,7 @@ test('wizard payload contract: running + knee profile boosts expected categories
     assert.equal(ctx.physicalRestrictions.includes('no_kneeling'), true);
 
     assert.ok(weights.core_stability > 1.0, 'running should boost core stability');
-    assert.ok(weights.vmo_activation > 1.0, 'knee profile should boost vmo');
+    assert.ok(weights.patellofemoral_control > 1.0, 'knee profile should boost patellofemoral control');
     assert.ok(weights.hip_extension > 1.0, 'hip focus should boost hip_extension');
 });
 

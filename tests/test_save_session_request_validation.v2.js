@@ -25,19 +25,17 @@ test('validateSaveSessionRequest: rejects invalid difficulty rating payload', ()
   assert.match(result.response.body, /difficultyRating/);
 });
 
-test('validateSaveSessionRequest: rejects legacy feedback payload', () => {
-  const result = validation.validateSaveSessionRequest({
+test('validateSaveSessionRequest: accepts pain_monitoring feedback and rejects other shapes', () => {
+  const validate = (feedback) => validation.validateSaveSessionRequest({
     planId: 'p1',
     startedAt: '2024-01-01T10:00:00.000Z',
     completedAt: '2024-01-01T11:00:00.000Z',
-    feedback: {
-      type: 'pain_monitoring',
-      schema_version: 1,
-      during: { max_nprs: 3 }
-    }
+    feedback
   });
+  const valid = { type: 'pain_monitoring', schema_version: 1, baseline_nprs: 2, during: { max_nprs: 3 } };
 
-  assert.equal(result.ok, false);
-  assert.equal(result.response.statusCode, 400);
-  assert.match(result.response.body, /feedback is no longer supported/);
+  assert.equal(validate(valid).ok, true);
+  assert.equal(validate({ type: 'tension', value: 1 }).ok, false);
+  assert.equal(validate({ ...valid, during: { max_nprs: 11 } }).ok, false);
+  assert.equal(validate({ ...valid, during: {} }).ok, false, 'no default answer');
 });

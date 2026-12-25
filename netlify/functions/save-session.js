@@ -55,7 +55,6 @@ exports.handler = async (event) => {
             const paceUpdateDurationMs = await updatePaceStats(client, userId, result.session_data.sessionLog);
 
             console.info('[save-session] Request cost', {
-                userId,
                 totalDurationMs: Date.now() - requestStartedAtMs,
                 paceUpdateDurationMs
             });

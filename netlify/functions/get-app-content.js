@@ -2,6 +2,7 @@ const { Pool } = require('@neondatabase/serverless');
 const { getUserIdFromEvent } = require('./_auth-helper.js');
 const { buildUserContext, checkExerciseAvailability } = require('./_clinical-rule-engine.js');
 const { calculateTiming } = require('./_pacing-engine.js'); // IMPORT NOWEGO SILNIKA (Task B3)
+const { analyzePainResponse } = require('./_pain-monitoring.js');
 
 const normalizeEquipment = (rawEquipment) => {
   if (!rawEquipment) return [];
@@ -65,10 +66,11 @@ exports.handler = async (event) => {
     let userData = null; // NAPRAWA: Deklaracja zmiennej userData
 
     if (userId) {
-      const [overridesResult, blacklistResult, settingsResult] = await Promise.all([
+      const [overridesResult, blacklistResult, settingsResult, recentSessionsResult] = await Promise.all([
         client.query('SELECT original_exercise_id, replacement_exercise_id FROM user_plan_overrides WHERE user_id = $1', [userId]),
         client.query('SELECT exercise_id, preferred_replacement_id FROM user_exercise_blacklist WHERE user_id = $1', [userId]),
-        client.query('SELECT settings FROM user_settings WHERE user_id = $1', [userId])
+        client.query('SELECT settings FROM user_settings WHERE user_id = $1', [userId]),
+        client.query(`SELECT completed_at, session_data->'feedback' as feedback FROM training_sessions WHERE user_id = $1 ORDER BY completed_at DESC LIMIT 3`, [userId])
       ]);
 
       overridesResult.rows.forEach(row => {
@@ -87,7 +89,7 @@ exports.handler = async (event) => {
         const settings = settingsResult.rows[0].settings;
         if (settings.wizardData) {
           userData = settings.wizardData; // NAPRAWA: Przypisanie danych użytkownika
-          clinicalContext = buildUserContext(settings.wizardData);
+          clinicalContext = buildUserContext(settings.wizardData, analyzePainResponse(recentSessionsResult.rows));
           blacklistResult.rows.forEach(row => clinicalContext.blockedIds.add(row.exercise_id));
         }
       }
@@ -109,14 +111,14 @@ exports.handler = async (event) => {
         is_foot_loading: !!ex.is_foot_loading,
         impact_level: ex.impact_level || 'low',
         spine_load_level: ex.spine_load_level || 'low',
-        knee_load_level: ex.knee_load_level || 'low'
+        knee_load_level: ex.knee_load_level || 'none'
       };
 
       let isAllowed = true;
       let rejectionReason = null;
 
       if (clinicalContext) {
-        const check = checkExerciseAvailability(exForCheck, clinicalContext, { strictSeverity: false });
+        const check = checkExerciseAvailability(exForCheck, clinicalContext);
         isAllowed = check.allowed;
         rejectionReason = check.reason;
       }
@@ -157,7 +159,12 @@ exports.handler = async (event) => {
         metabolicIntensity: ex.metabolic_intensity || 1,
         impactLevel: ex.impact_level || 'low',
         spineLoadLevel: ex.spine_load_level || 'low',
-        kneeLoadLevel: ex.knee_load_level || 'low',
+        kneeLoadLevel: ex.knee_load_level || null,
+        kneeFlexionMaxDeg: ex.knee_flexion_max_deg ?? null,
+        shoulderLoadLevel: ex.shoulder_load_level || 'low',
+        overheadRequired: ex.overhead_required === true,
+        spineMotionProfile: ex.spine_motion_profile || 'neutral',
+        toleranceTags: normalizeArray(ex.tolerance_tags),
         conditioningStyle: ex.conditioning_style || 'none',
         recommendedInterval: ex.recommended_interval_sec || null,
 

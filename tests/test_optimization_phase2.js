@@ -28,7 +28,8 @@ const {
 } = require('../netlify/functions/generate-plan.js');
 
 const {
-    violatesDiagnosisHardContraindications
+    buildUserContext,
+    checkExerciseAvailability
 } = require('../netlify/functions/_clinical-rule-engine.js');
 
 
@@ -80,9 +81,9 @@ runTest('US-07: High Shoulder Load blocked for Severe Neck Pain', () => {
         shoulderLoadLevel: 'high',
         category_id: 'shoulder_press'
     };
-    const ctx = { isSevere: true, painFilters: new Set(['neck', 'cervical']) };
+    const ctx = buildUserContext({ pain_locations: ['neck'], pain_intensity: 8, daily_impact: 8 });
 
-    const blocked = violatesDiagnosisHardContraindications(ex, new Set(), ctx);
+    const blocked = !checkExerciseAvailability({ ...ex, pain_relief_zones: ['cervical'] }, ctx).allowed;
     assert.strictEqual(blocked, true, "Should block High Shoulder Load for Severe Neck Pain");
 });
 
@@ -95,9 +96,9 @@ runTest('US-07: Low Shoulder Load Scapular allowed for Severe Neck Pain', () => 
         difficulty_level: 2,
         primary_plane: 'multi'
     };
-    const ctx = { isSevere: true, painFilters: new Set(['neck', 'cervical']) };
+    const ctx = buildUserContext({ pain_locations: ['neck'], pain_intensity: 8, daily_impact: 8 });
 
-    const blocked = violatesDiagnosisHardContraindications(ex, new Set(), ctx);
+    const blocked = !checkExerciseAvailability({ ...ex, pain_relief_zones: ['cervical'] }, ctx).allowed;
     assert.strictEqual(blocked, false, "Should allow Low Load Scapular for Severe Neck Pain");
 });
 

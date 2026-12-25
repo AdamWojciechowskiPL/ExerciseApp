@@ -11,7 +11,9 @@ test('clinical core exposes explicit decision reasons contract', () => {
   assert.deepEqual(Object.keys(contracts.DECISION_REASONS).sort(), [
     'BIOMECHANICS_MISMATCH',
     'BLACKLISTED',
+    'DIAGNOSIS_CONTRAINDICATION',
     'DIRECTIONAL_BIAS',
+    'MEDICAL_PRECAUTION',
     'MISSING_EQUIPMENT',
     'PHYSICAL_RESTRICTION',
     'SEVERITY_FILTER',

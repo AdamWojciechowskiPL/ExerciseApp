@@ -32,7 +32,7 @@ test('Foot injury blocks moderate/high impact', () => {
   
   const ex = { id: 'test1', is_foot_loading: true, impact_level: 'high', position: 'standing' };
   
-  const res = clinical.checkExerciseAvailability(ex, ctx, { strictSeverity: true });
+  const res = clinical.checkExerciseAvailability(ex, ctx);
   
   // Implementation returns { allowed: false, reason: 'physical_restriction' }
   assert.equal(res.allowed, false, 'Should block high impact for foot injury');
@@ -48,26 +48,31 @@ test('No twisting blocks rotation/transverse planes', () => {
   assert.equal(clinical.checkExerciseAvailability(exTrans, ctx).allowed, false, 'Should block transverse');
 });
 
-test('Tolerance pattern is soft bias on first signal, hard-block after repeated 24h worsening', () => {
-  // Force tolerance pattern via mock inputs that trigger it
-  const ctx = clinical.buildUserContext({ trigger_movements: ['bending_forward'] }); 
-  // verify detection works
-  assert.equal(ctx.tolerancePattern, 'flexion_intolerant', 'Context setup failed');
+test('Reported trigger direction blocks from day one and relaxes after three green sessions', () => {
+  const wizard = { trigger_movements: ['bending_forward'] };
+  const ctx = clinical.buildUserContext(wizard);
+  assert.equal(ctx.tolerancePattern, 'flexion_intolerant');
 
-  const exBad = { id: 'flex1', primary_plane: 'flexion', tolerance_tags: [] };
-  const firstSignal = clinical.checkExerciseAvailability(exBad, ctx);
-  assert.equal(firstSignal.allowed, true, 'Single signal should not hard-block flexion');
-  assert.equal(firstSignal.reason, 'directional_bias');
+  const flexion = { id: 'flex1', primary_plane: 'flexion', tolerance_tags: [] };
+  assert.deepEqual(clinical.checkExerciseAvailability(flexion, ctx), { allowed: false, reason: 'biomechanics_mismatch' });
 
-  const confirmedCtx = clinical.buildUserContext({
-    trigger_movements: ['bending_forward'],
-    directional_negative_24h_count: 2
-  });
-  const confirmedSignal = clinical.checkExerciseAvailability(exBad, confirmedCtx);
-  assert.equal(confirmedSignal.allowed, false, 'Repeated 24h worsening should hard-block mismatch');
+  const tagged = { id: 'flex2', primary_plane: 'flexion', tolerance_tags: ['ok_for_flexion_intolerant'] };
+  assert.equal(clinical.checkExerciseAvailability(tagged, ctx).allowed, true);
 
-  const exGood = { id: 'flex2', primary_plane: 'flexion', tolerance_tags: ['ok_for_flexion_intolerant'] };
-  assert.equal(clinical.checkExerciseAvailability(exGood, confirmedCtx).allowed, true, 'Tagged flexion remains allowed');
+  const relaxed = clinical.buildUserContext(wizard, { painStatus: 'green', greenStreak: 3 });
+  assert.deepEqual(clinical.checkExerciseAvailability(flexion, relaxed), { allowed: true, reason: 'directional_bias' });
+
+  const worseAgain = clinical.buildUserContext(wizard, { greenStreak: 3, directionalNegative24hCount: 2 });
+  assert.equal(clinical.checkExerciseAvailability(flexion, worseAgain).allowed, false);
+});
+
+test('Relief movement alone is only a soft hint until two worsenings confirm it', () => {
+  const flexion = { id: 'flex1', primary_plane: 'flexion' };
+  const hint = clinical.buildUserContext({ relief_movements: ['bending_backward'] });
+  assert.deepEqual(clinical.checkExerciseAvailability(flexion, hint), { allowed: true, reason: 'directional_bias' });
+
+  const confirmed = clinical.buildUserContext({ relief_movements: ['bending_backward'] }, { directionalNegative24hCount: 2 });
+  assert.equal(clinical.checkExerciseAvailability(flexion, confirmed).allowed, false);
 });
 
 test('US-11: engine tolerates new spine_motion_profile field (NULL-safe)', () => {
@@ -92,8 +97,6 @@ test('Diagnosis hard contraindications apply even with zero pain inputs', () => 
     daily_impact: 0,
     medical_diagnosis: ['acl_rehab']
   });
-  const diagnosisSet = new Set(ctx.medicalDiagnosis || []);
-
   const highKneeLoadExercise = {
     id: 'knee_high_load',
     knee_load_level: 'high',
@@ -102,7 +105,7 @@ test('Diagnosis hard contraindications apply even with zero pain inputs', () => 
   };
 
   assert.equal(
-    clinical.violatesDiagnosisHardContraindications(highKneeLoadExercise, diagnosisSet, ctx),
+    clinical.violatesDiagnosis(highKneeLoadExercise, ctx),
     true,
     'acl_rehab should still block high knee load even in no-pain path'
   );
@@ -117,7 +120,6 @@ test('Knee ROM: stable case uses soft cap (penalty instead of hard block)', () =
   });
   ctx.directionalNegative24hCount = 0;
 
-  const diagnosisSet = new Set(ctx.medicalDiagnosis || []);
   const ex = {
     id: 'knee-soft',
     knee_load_level: 'low',
@@ -126,10 +128,10 @@ test('Knee ROM: stable case uses soft cap (penalty instead of hard block)', () =
     kneeFlexionMaxDeg: 80
   };
 
-  const blocked = clinical.violatesDiagnosisHardContraindications(ex, diagnosisSet, ctx);
-  assert.equal(blocked, false);
-  assert.equal(ex.kneeRomCapMode, 'soft');
-  assert.equal(ex.kneeRomSoftPenalty < 1, true);
+  const policy = clinical.getKneeRomPolicy(ex, ctx);
+  assert.equal(policy.blocked, false);
+  assert.equal(policy.capMode, 'soft');
+  assert.equal(policy.softPenalty < 1, true);
 });
 
 test('Knee ROM: repeated 24h flare escalates to hard cap', () => {
@@ -141,7 +143,6 @@ test('Knee ROM: repeated 24h flare escalates to hard cap', () => {
   });
   ctx.directionalNegative24hCount = 2;
 
-  const diagnosisSet = new Set(ctx.medicalDiagnosis || []);
   const ex = {
     id: 'knee-hard',
     knee_load_level: 'low',
@@ -150,7 +151,8 @@ test('Knee ROM: repeated 24h flare escalates to hard cap', () => {
     kneeFlexionMaxDeg: 80
   };
 
-  const blocked = clinical.violatesDiagnosisHardContraindications(ex, diagnosisSet, ctx);
-  assert.equal(blocked, true);
-  assert.equal(ex.kneeRomCapMode, 'hard');
+  const policy = clinical.getKneeRomPolicy(ex, ctx);
+  assert.equal(policy.blocked, true);
+  assert.equal(policy.capMode, 'hard');
+  assert.equal(clinical.violatesDiagnosis(ex, ctx), true);
 });

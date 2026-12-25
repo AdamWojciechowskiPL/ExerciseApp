@@ -2,9 +2,11 @@
 --
 -- NIE URUCHAMIAĆ PRZED ZATWIERDZENIEM PRZEZ FIZJOTERAPEUTĘ.
 -- Sprawdzony na pełnej bazie 235 ćwiczeń.
--- Każda z części 1–8 wymaga zgody. Część niezatwierdzoną trzeba usunąć z pliku przed uruchomieniem.
+-- Części 1–6 wymagają zgody; część niezatwierdzoną trzeba usunąć z pliku przed uruchomieniem.
+-- Części 7–10 opisują zmiany, które już są w bazie. Brak zgody oznacza ich cofnięcie (instrukcja niżej).
 --
---   Zatwierdzam części: 1 [ ]  2 [ ]  3 [ ]  4 [ ]  5 [ ]  6 [ ]  7 [ ]  8 [ ]
+--   Zatwierdzam części: 1 [ ]  2 [ ]  3 [ ]  4 [ ]  5 [ ]  6 [ ]
+--   Zgadzam się na zmiany już wprowadzone: 7 [ ]  8 [ ]  9 [ ]  10 [ ]
 --   Imię i nazwisko, nr prawa wykonywania zawodu: ______________________   Data: ____________
 --
 -- Wymaga wcześniejszego uruchomienia skryptów A i C. Kopia tabeli: exercises_kopia_przed_b.
@@ -90,24 +92,34 @@ WHERE e.id = p.id;
 UPDATE exercises SET description = description || ' W ciąży, przy chorobie serca lub wysokim ciśnieniu nie wstrzymuj oddechu; wybierz równy oddech bez pauz.', updated_at = now()
 WHERE id = 'boxBreathing' AND description NOT LIKE '%nie wstrzymuj oddechu%';
 
--- CZĘŚĆ 6. Podstawowe ćwiczenia pleców bez oznaczenia „plecy”. ROZSZERZA dostęp.
--- Przy silnym bólu aplikacja wybiera tylko ćwiczenia oznaczone dla bolesnego miejsca, więc tych ośmiu dziś nie proponuje.
+-- CZĘŚĆ 6. Relaksacja w leżeniu przy bólu pleców. ROZSZERZA dostęp.
+-- Przy silnym bólu aplikacja wybiera tylko ćwiczenia oznaczone dla bolesnego miejsca, a oba nie mają oznaczenia.
 -- Pytanie: czy proponować je osobom z silnym bólem pleców?
 UPDATE exercises SET pain_relief_zones = (jsonb_populate_record(NULL::exercises, '{"pain_relief_zones": ["low_back", "lumbar_general"]}'::jsonb)).pain_relief_zones, updated_at = now()
-WHERE id IN ('supineAbdominalDrawingInManeuverHooklying', 'supineBentKneeFallout', 'supineHeelSlides', 'supineMarchingCore',
-             'supineSingleKneeFalloutCoreActivation', 'supportedStandingHipExtension', 'supportedStandingHipFlexion', 'yogaSavasana');
+WHERE id IN ('yogaSavasana', 'wholeBodyTensionAndRelease');
 
--- CZĘŚĆ 7. Ćwiczenia stabilizacji z neutralnymi plecami, zapisane w płaszczyźnie „wyprost”. ROZSZERZA dostęp.
--- Dziś są blokowane osobom, którym nasila ból odchylanie, choć opis zakazuje wyginania lędźwi.
--- Pytanie: czy dopuścić je tym osobom?
-UPDATE exercises SET tolerance_tags = (jsonb_populate_record(NULL::exercises, '{"tolerance_tags": ["ok_for_extension_intolerant"]}'::jsonb)).tolerance_tags, updated_at = now()
-WHERE id IN ('supineAbdominalDrawingInManeuverHooklying', 'supineHeelSlides', 'supineMarchingCore', 'supineResistedHipExtension');
+-- CZĘŚCI 7–10: ZMIANY, KTÓRE JUŻ SĄ W BAZIE BEZ PODPISU (25.12.2026, godz. 12:06 UTC).
+-- Każda ROZSZERZA dostęp do ćwiczeń. Zgoda: nic nie robić. Brak zgody: usunąć „--” sprzed poleceń danej części.
 
--- CZĘŚĆ 8. Kąt zgięcia kolana. ROZSZERZA dostęp.
--- Wyprost biodra w staniu ma wpisane 90 stopni, choć opis nie przewiduje zginania kolana. Przy bólu kolana bywa blokowany.
--- Pytanie: czy przyjąć 20 stopni?
-UPDATE exercises SET knee_flexion_max_deg = 20, updated_at = now()
-WHERE id = 'supportedStandingHipExtension';
+-- CZĘŚĆ 7. Osiem ćwiczeń dostało oznaczenie „plecy”, więc trafia do osób z silnym bólem pleców (8/10).
+-- UPDATE exercises SET pain_relief_zones = (jsonb_populate_record(NULL::exercises, '{"pain_relief_zones": []}'::jsonb)).pain_relief_zones, updated_at = now()
+-- WHERE id IN ('supineAbdominalDrawingInManeuverHooklying', 'supineBentKneeFallout', 'supineHeelSlides', 'supineMarchingCore',
+--              'supineResistedHipExtension', 'supineSingleKneeFalloutCoreActivation', 'supportedStandingHipExtension', 'supportedStandingHipFlexion');
+
+-- CZĘŚĆ 8. Zmieniona płaszczyzna ruchu. Pierwsze pięć trafia teraz do osób, którym szkodzi odchylanie,
+-- a unoszenie nogi w staniu do osób, którym szkodzi zginanie, i do osób z osteoporozą.
+-- Najwięcej uwagi wymaga tallKneelingOverheadPress: ciężar nad głową w klęku łatwo wygina lędźwie.
+-- UPDATE exercises SET primary_plane = 'extension', updated_at = now()
+-- WHERE id IN ('supineAbdominalDrawingInManeuverHooklying', 'supineHeelSlides', 'supineMarchingCore', 'supineResistedHipExtension', 'tallKneelingOverheadPress');
+-- UPDATE exercises SET primary_plane = 'flexion', updated_at = now() WHERE id = 'supportedStandingHipFlexion';
+
+-- CZĘŚĆ 9. Mniejszy kąt zgięcia kolana. Osiem ćwiczeń trafia teraz do osób z zakazem głębokich przysiadów i po urazie ACL.
+-- UPDATE exercises SET knee_flexion_max_deg = 90, updated_at = now()
+-- WHERE id IN ('supportedStandingHipExtension', 'supportedStandingHipFlexion', 'talocruralApGlideMobilization', 'weightBearingDorsiflexionLunge',
+--              'weightBearingMWMTalocruralDorsiflexion', 'woodChop', 'yBalanceReach', 'yogaTreePose');
+
+-- CZĘŚĆ 10. Pozycja trójkąta: poziom trudności obniżony z 3 na 2, więc trafia do osób z silnym bólem biodra.
+-- UPDATE exercises SET difficulty_level = 3, updated_at = now() WHERE id = 'yogaTriangle';
 
 DO $$
 DECLARE

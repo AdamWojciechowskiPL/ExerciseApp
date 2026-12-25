@@ -57,21 +57,31 @@ WHERE id = 'deepCervicalFlexorEnduranceTest';
 UPDATE exercises SET name = 'Seated Slump Nerve Slider (Advanced)', updated_at = now()
 WHERE id = 'advancedRadicularPainMobilization';
 
--- Kontrola. Błąd w tym bloku wycofuje cały skrypt.
+-- Kontrola zmian z tego skryptu. Błąd w tym bloku wycofuje cały skrypt.
+-- Wady ćwiczeń, których skrypt nie dotyka, nie zatrzymują go; wypisuje je ostatnie zapytanie.
 DO $$
 DECLARE
     bledne_tempo integer;
     zle_progresje integer;
     zly_profil integer;
 BEGIN
-    SELECT count(*) INTO bledne_tempo FROM exercises
-    WHERE default_tempo !~ '^(\d+-\d+-[0-9Xx]+|Izometria): [^ ]';
-    SELECT count(*) INTO zle_progresje
-    FROM exercises e JOIN exercises n ON n.id = e.next_progression_id
-    WHERE n.difficulty_level - e.difficulty_level NOT BETWEEN 0 AND 1
-       OR (n.spine_load_level = 'high' AND e.spine_load_level = 'low');
+    SELECT count(*) INTO bledne_tempo
+    FROM exercises e JOIN exercises_kopia_przed_a k USING (id)
+    WHERE e.default_tempo IS DISTINCT FROM k.default_tempo
+      AND e.default_tempo !~ '^(\d+-\d+-[0-9Xx]+|Izometria): [^ ]';
+    SELECT count(*) INTO zle_progresje FROM exercises
+    WHERE (id, next_progression_id) IN (
+        ('bandHipHingeStanding', 'barbellRomanianDeadlift'),
+        ('plankHigh', 'abWheelRollout'),
+        ('lyingLegRaise', 'hangingLegRaise'),
+        ('openBookTSpine', 'lumbarLockedQuadrupedThoracicRotation'),
+        ('sidelyingMultifidusActivationBreathing', 'birdDog'),
+        ('clamshellBanded', 'sideLyingHipAbduction'),
+        ('farmersCarry', 'suitcaseCarry')
+    );
     SELECT count(*) INTO zly_profil FROM exercises
-    WHERE id IN ('seatedCatCowBreathingStretch', 'standingMiniSlumpSciaticGlide') AND spine_motion_profile <> 'lumbar_flexion_loaded';
+    WHERE id IN ('seatedCatCowBreathingStretch', 'standingMiniSlumpSciaticGlide')
+      AND spine_motion_profile IS DISTINCT FROM 'lumbar_flexion_loaded';
 
     IF bledne_tempo > 0 OR zle_progresje > 0 OR zly_profil > 0 THEN
         RAISE EXCEPTION 'Kontrola nie przeszła: tempo %, progresje %, profil %. Nic nie zapisano.', bledne_tempo, zle_progresje, zly_profil;
@@ -89,3 +99,14 @@ FROM exercises e JOIN exercises_kopia_przed_a k USING (id)
 WHERE (e.default_tempo, e.next_progression_id, e.spine_motion_profile, e.name, e.max_recommended_duration)
       IS DISTINCT FROM (k.default_tempo, k.next_progression_id, k.spine_motion_profile, k.name, k.max_recommended_duration)
 ORDER BY e.id;
+
+-- Pozostałe wady w bazie. Ten skrypt ich nie zmienia; wymagają osobnego przeglądu.
+SELECT e.id, 'tempo odrzucane przez aplikację' AS wada, e.default_tempo AS wartosc
+FROM exercises e WHERE e.default_tempo !~ '^(\d+-\d+-[0-9Xx]+|Izometria): [^ ]'
+UNION ALL
+SELECT e.id, 'progresja: poziom ' || e.difficulty_level || ' -> ' || n.difficulty_level
+       || ', obciążenie kręgosłupa ' || e.spine_load_level || ' -> ' || n.spine_load_level, n.id
+FROM exercises e JOIN exercises n ON n.id = e.next_progression_id
+WHERE n.difficulty_level - e.difficulty_level NOT BETWEEN 0 AND 1
+   OR (n.spine_load_level = 'high' AND e.spine_load_level = 'low')
+ORDER BY 1;

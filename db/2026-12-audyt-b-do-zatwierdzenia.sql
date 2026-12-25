@@ -1,6 +1,8 @@
 -- Audyt medyczny 12.2026, skrypt B: zmiany kliniczne.
 --
 -- NIE URUCHAMIAĆ PRZED ZATWIERDZENIEM PRZEZ FIZJOTERAPEUTĘ.
+-- WSTRZYMANY: powstał na eksporcie 200 ćwiczeń, który prawdopodobnie nie obejmuje całej bazy.
+-- Najpierw trzeba sprawdzić resztę ćwiczeń, m.in. czy ćwiczenia z części 3 już nie istnieją.
 -- Każda z części 1–5 wymaga zgody. Część niezatwierdzoną trzeba usunąć z pliku przed uruchomieniem.
 --
 --   Zatwierdzam części: 1 [ ]  2 [ ]  3 [ ]  4 [ ]  5 [ ]

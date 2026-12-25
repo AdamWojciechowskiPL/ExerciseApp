@@ -139,6 +139,7 @@ export function createNextDayCard(session, onAnswered) {
         }
     };
 
+    details.addEventListener('change', () => { error.textContent = ''; });
     card.querySelector('.next-day-options').addEventListener('click', (event) => {
         const { response } = event.target.dataset;
         if (!response) return;

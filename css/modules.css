@@ -2129,10 +2129,15 @@ input[type="range"] {
     padding: 12px;
     border: 2px solid var(--danger-color);
     border-radius: var(--radius-lg);
-    background: transparent;
-    color: var(--danger-color);
+    background: #fff;
+    color: #9b2c12;
     font-weight: 700;
     cursor: pointer;
+}
+
+/* Ekran treningu ma z-index 9999. */
+.modal-over-training {
+    z-index: 10001;
 }
 
 .pain-stop-modal button {

@@ -236,7 +236,7 @@ export function renderRewardModal(badge, onConfirm) {
 
 export function renderPainStopModal({ onSkipExercise, onEndSession, onCancel }) {
     const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay';
+    overlay.className = 'modal-overlay modal-over-training';
     overlay.innerHTML = `
         <div class="swap-modal pain-stop-modal" role="dialog" aria-modal="true" aria-labelledby="pain-stop-title">
             <h2 id="pain-stop-title">Przerwać z powodu bólu?</h2>

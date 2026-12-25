@@ -107,6 +107,7 @@ export const settingsStore = {
 
         applyServerSafetyBlock(null);
         state.settings.dynamicPlanData = result.plan;
+        state.settings.phase_manager = result.phaseManager || state.settings.phase_manager;
         state.settings.planMode = 'dynamic';
         state.settings.onboardingCompleted = true;
         state.settings.wizardData = { ...state.settings.wizardData, ...questionnaire };

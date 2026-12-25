@@ -5,7 +5,8 @@ const Module = require('node:module');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
-const EXERCISES = require('./fixtures/exercises.json');
+// EXERCISES_FIXTURE: pełna ścieżka do innego zestawu ćwiczeń, np. bazy po skryptach z katalogu db/.
+const EXERCISES = require(process.env.EXERCISES_FIXTURE || './fixtures/exercises.json');
 const byId = Object.fromEntries(EXERCISES.map((ex) => [ex.id, ex]));
 
 const db = { settings: undefined, sessions: [], overrides: [], writes: [] };
@@ -61,6 +62,7 @@ const client = {
         }
         if (q.includes('FROM training_sessions')) return { rows: newestFirst(), rowCount: db.sessions.length };
         if (q.includes('FROM user_plan_overrides')) return { rows: db.overrides, rowCount: db.overrides.length };
+        if (q.startsWith('SELECT 1 FROM user_settings')) return { rows: [], rowCount: db.settings === undefined ? 0 : 1 };
         if (q.startsWith('SELECT settings FROM user_settings')) {
             return db.settings === undefined ? { rows: [], rowCount: 0 } : { rows: [{ settings: db.settings }], rowCount: 1 };
         }

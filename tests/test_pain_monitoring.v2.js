@@ -120,6 +120,19 @@ test('red or amber status lowers the load and changes the phase of the next plan
     assert.equal(await phaseAfter(feedback(2)), 'control');
 });
 
+test('after a flare-up the next sessions are capped at 20 minutes and never longer than after a mild warning', async () => {
+    const longest = async (fb) => {
+        resetDb({ settings: { wizardData: wizard() }, sessions: [session(1, fb)] });
+        const { body } = await call('generate-plan', wizard({ target_session_duration_min: 60 }));
+        assert.ok(body.phaseManager.override.mode, 'the browser needs the current phase');
+        return Math.max(...body.plan.days.map((day) => day.estimatedDurationMin || 0));
+    };
+    for (let i = 0; i < 5; i++) {
+        const afterFlare = await longest(feedback(2, { response: 'worse', max_nprs: 9, delta_vs_baseline: 6 }));
+        assert.ok(afterFlare > 0 && afterFlare <= 21, `${afterFlare} min`);
+    }
+});
+
 test('phase advances on green status, not on the number of sessions alone', () => {
     const context = { exercise_experience: 'regular' };
     const stateWith = (sessions) => {

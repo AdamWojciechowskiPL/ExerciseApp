@@ -1281,7 +1281,7 @@ function analyzeRpeTrend(recentSessions) {
 function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, historyMap, preferencesMap, paceMap, fatigueProfile, rpeData, progressionMap, phaseContext, currentSessionsDone, targetSessionsTotal) {
     const schedulePattern = userData?.schedule_pattern || DEFAULT_SCHEDULE_PATTERN;
     const requestedMin = clamp(toNumber(userData?.target_session_duration_min, DEFAULT_TARGET_MIN), 10, 90);
-    const targetMin = ctx.isSevere ? Math.min(requestedMin, SEVERE_PAIN_MAX_SESSION_MIN) : requestedMin;
+    const targetMin = ctx.isSevere || ctx.painStatus === 'red' ? Math.min(requestedMin, SEVERE_PAIN_MAX_SESSION_MIN) : requestedMin;
     const forcedRestDates = new Set(normalizeStringArray(userData?.forced_rest_dates));
 
     const { anchorFamilies, targetExposure } = selectMicrocycleAnchors(candidates, userData, ctx, categoryWeights, phaseContext, fatigueProfile);

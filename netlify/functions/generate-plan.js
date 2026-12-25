@@ -196,7 +196,7 @@ exports.handler = async (event) => {
 
         await client.query(UPSERT_SETTINGS, [userId, JSON.stringify(settings)]);
 
-        return { statusCode: 200, body: JSON.stringify({ plan, phaseContext }) };
+        return { statusCode: 200, body: JSON.stringify({ plan, phaseContext, phaseManager: phaseState }) };
     } catch (e) {
         console.error(e);
         return { statusCode: 500 };

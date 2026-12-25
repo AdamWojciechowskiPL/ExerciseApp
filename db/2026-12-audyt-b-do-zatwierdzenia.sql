@@ -64,7 +64,7 @@ FROM (VALUES
         "description": "Stań prosto, przyciśnij łokieć do boku i zegnij go do kąta prostego. Trzymaj gumę i odwróć przedramię na zewnątrz w zakresie bez bólu, potem wolno wróć. Nie unoś barku. Przerwij, jeżeli ból narasta lub schodzi do ręki.",
         "equipment": ["Resistance band"], "category_id": "scapular_stability", "difficulty_level": 2,
         "max_recommended_duration": null, "max_recommended_reps": 12, "is_unilateral": true,
-        "position": "standing", "primary_plane": "transverse", "is_foot_loading": true, "overhead_required": false, "shoulder_load_level": "low",
+        "position": "standing", "primary_plane": "transverse", "is_foot_loading": true, "knee_flexion_max_deg": 5, "overhead_required": false, "shoulder_load_level": "low",
         "default_tempo": "3-1-3: Odwróć przedramię na zewnątrz, zatrzymaj się na chwilę i wolno wróć.",
         "pain_relief_zones": ["shoulder", "shoulder_mobility"], "goal_tags": ["strength", "stability"]}'::jsonb),
     ('bandHipHingeStanding', '{

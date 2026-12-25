@@ -1,4 +1,4 @@
-# Aplikacja Treningowa (Smart Rehab PWA) v5.0.60
+# Aplikacja Treningowa (Smart Rehab PWA) v5.1.0
 
 Zaawansowana aplikacja PWA (Progressive Web App) łącząca inteligentny trening siłowy z nowoczesną rehabilitacją. System wykorzystuje architekturę Serverless (Netlify Functions + Neon DB) oraz silnik **"Adaptive Calendar Engine (ACE)"**, który zamiast sztywnych planów tygodniowych generuje dynamiczne, "kroczące" okno treningowe dopasowane do realnego kalendarza użytkownika.
 
@@ -25,7 +25,17 @@ Po zapisaniu sesji frontend wysyła wyłącznie aktywnie wspierane pola:
 * `notes`
 * pozostałe wymagane metadane sesji (`planId`, `sessionId`, `trainingDayId`, `trainingTitle`, `status`, `netDurationSeconds`)
 
-Pole `feedback` (w tym historyczny format `pain_monitoring`) nie jest już obsługiwane przez API `save-session`.
+* `feedback` (opcjonalne): `{ type: 'pain_monitoring', schema_version: 1, baseline_nprs, during: { max_nprs } }`, ból 0–10 przed treningiem i najwyższy w trakcie
+
+Odpowiedź z następnego dnia trafia do `patch-session-feedback` (`session_id`, `after24h`). Różnicę względem bólu wyjściowego liczy serwer. Brak odpowiedzi oznacza status „nieznany”: plan się nie zaostrza.
+
+## 🛑 Bezpieczeństwo
+
+* `shared/clinical-core/index.js`: jedna funkcja `evaluateExerciseSafety` dla planu, protokołów, zamiany ćwiczenia i atlasu.
+* `shared/clinical-core/triage.js`: objawy alarmowe, ich pilność i treść zaleceń.
+* `settings.safety_block`: wstrzymuje plan i protokoły. Ustawia ją `generate-plan` albo `patch-session-feedback`; `save-settings` nie może jej usunąć. Znika po ponownej ankiecie bez objawów i, gdy to wymagane, z nową zgodą lekarza.
+* `screening_version: 2` w ankiecie oznacza komplet nowych pytań. Starsze konta działają na dotychczasowych odpowiedziach do ponownej ankiety.
+* Zmiany danych ćwiczeń: `db/`. Projekt reguł dla ukrytych rozpoznań: `docs/reguly-rozpoznan-projekt.md`.
 
 ---
 
@@ -140,7 +150,6 @@ Mechanizm adaptacji oparty na zapisie preferencji (`affinity_score`, `difficulty
 
 ### 7. Bio-Protocol Hub (Front-end)
 Sesje celowane generowane natychmiastowo po stronie klienta (Time-Boxing):
-*   🚑 **SOS:** Ratunek przeciwbólowy.
 *   ⚡ **Neuro:** Ślizgi nerwowe.
 *   🌊 **Flow:** Mobilność całego ciała.
 *   🔥 **Metabolic Burn:** Intensywne spalanie Low-Impact.
@@ -158,6 +167,7 @@ Centralny moduł "medyczny" odpowiedzialny za parametry czasowe.
 Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 *   **Safety Tests:** Weryfikacja czy Clinical Engine poprawnie blokuje ćwiczenia niebezpieczne (np. rotacja przy przepuklinie).
 *   **Data Integrity:** Sprawdzenie czy generator planów poprawnie wstrzykuje obiekt `calculated_timing`.
+*   **Plany na pełnej bazie:** `tests/test_clinical_plan_safety.v2.js` losuje plany dla 18 profili na 200 ćwiczeniach (`PLANS_PER_PROFILE=300` daje pełną symulację, `EXERCISES_FIXTURE` podmienia bazę).
 *   **Calc Logic:** Testy jednostkowe przeliczania przerw na frontendzie.
 
 ---
@@ -191,7 +201,7 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 │   │   └── uiBridge.js         # Adapter komunikacji trening ↔ UI
 │   ├── clinicalEngine.js       # Adapter FE do shared/clinical-core
 │   ├── assistantEngine.js      # Adaptacja obciążeń i logika podsumowań
-│   ├── protocolGenerator.js    # Generator Bio-Protocol Hub (SOS/Flow/Ladder...)
+│   ├── protocolGenerator.js    # Generator Bio-Protocol Hub (booster/flow/calm...)
 │   ├── workoutMixer.js         # Zamiany ćwiczeń i dewolucja/progresja
 │   ├── timer.js                # Timer, pacing audio i liczniki
 │   ├── tts.js                  # Text-to-Speech
@@ -611,19 +621,19 @@ Nowy moduł `protocolGenerator.js` działa całkowicie po stronie klienta, zapew
 
 ### 1. Wejście (Input)
 Generator przyjmuje obiekt konfiguracyjny:
-*   `mode`: `'sos'` | `'booster'` | `'reset'`
+*   `mode`: `'booster'` | `'burn'` | `'flow'` | `'calm'` | `'reset'`
 *   `focusZone`: np. `'cervical'`, `'core'`, `'office'`
 *   `durationMin`: Czas całkowity (np. 5 min)
 *   `userContext`: Dostępny sprzęt, czarna lista.
 
 ### 2. Selekcja Kandydatów
-*   Dla trybu **SOS**: Szuka ćwiczeń z tagiem `pain_relief_zones` zgodnym z `focusZone` oraz `difficulty_level <= 2`.
+*   Wszystkie tryby używają tych samych reguł bezpieczeństwa co plan (`shared/clinical-core`). Gdy nic nie pasuje, użytkownik dostaje komunikat.
 *   Dla trybu **Booster**: Szuka ćwiczeń z kategorii biomechanicznej (np. `core_anti_rotation`) i sortuje je według `Affinity Score` (ulubione ćwiczenia użytkownika mają priorytet).
 
 ### 3. Time-Boxing (Dopychanie Czasu)
 Algorytm buduje linię czasu (Timeline):
 1.  Pobiera kandydata z puli.
-2.  Dodaje czas pracy (np. 60s dla SOS, 40s dla Booster) + czas przejścia (15s).
+2.  Dodaje czas pracy (np. 40s dla Booster) + czas przejścia (15s).
 3.  Sprawdza, czy `aktualnyCzas + nowyBlok <= durationMin`.
 4.  Powtarza proces aż do wypełnienia zadanego okna czasowego.
 

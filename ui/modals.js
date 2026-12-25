@@ -165,8 +165,8 @@ export function renderEvolutionModal(adaptation, onCheck) {
     const isEvo = adaptation.type === 'evolution';
 
     const config = isEvo
-        ? { title: "Ewolucja!", desc: "Twoja stabilność osiągnęła 100%. System odblokował trudniejszy wariant.", icon: "🏆", color: "var(--gold-color)", btnText: "Przyjmuję Wyzwanie" }
-        : { title: "Korekta", desc: "Wykryto przeciążenie. System tymczasowo cofa trudność.", icon: "🛡️", color: "var(--secondary-color)", btnText: "Zrozumiałem" };
+        ? { title: "Trudniejszy wariant", desc: "To ćwiczenie było łatwe w dwóch kolejnych treningach, bez wzrostu bólu. W następnym planie dostaniesz trudniejszą wersję.", icon: "🏆", color: "var(--gold-color)", btnText: "OK" }
+        : { title: "Lżejszy wariant", desc: "To ćwiczenie było za trudne albo sprawiło ból. W następnym planie dostaniesz lżejszą wersję.", icon: "🛡️", color: "var(--secondary-color)", btnText: "OK" };
 
     overlay.innerHTML = `
         <div class="evolution-modal" style="--glow-color: ${config.color}">
@@ -446,50 +446,50 @@ export function renderDetailAssessmentModal(exerciseName, onConfirm) {
 }
 
 const PHASE_LABELS = {
-    'control': 'Kontrola & Stabilizacja',
+    'control': 'Kontrola i stabilizacja',
     'mobility': 'Mobilność',
-    'capacity': 'Budowa Pojemności',
-    'strength': 'Siła Maksymalna',
+    'capacity': 'Wytrzymałość',
+    'strength': 'Siła',
     'metabolic': 'Kondycja',
-    'deload': 'Roztrenowanie (Deload)',
-    'rehab': 'Regeneracja (Rehab)'
+    'deload': 'Lżejszy tydzień',
+    'rehab': 'Tryb ochronny'
 };
 
 const TRANSITION_MESSAGES = {
     'target_reached': {
-        title: "LEVEL UP! 🏆",
+        title: "Nowy etap",
         icon: "🚀",
         color: "var(--gold-color)",
-        btn: "Lecimy Dalej!",
-        getMessage: (phaseName) => `Gratulacje! Opanowałeś fazę <strong>${phaseName}</strong>. Twój organizm jest gotowy na nowe wyzwania. Zwiększamy intensywność, aby utrzymać progres.`
+        btn: "OK",
+        getMessage: (phaseName) => `Ostatnie treningi nie nasiliły bólu. Przechodzimy do etapu <strong>${phaseName}</strong>, więc obciążenie trochę wzrośnie.`
     },
     'deload_entry': {
-        title: "Tarcza Aktywna 🛡️",
+        title: "Lżejszy tydzień",
         icon: "🔋",
         color: "#60a5fa",
-        btn: "Zregeneruj się",
-        getMessage: () => `Wykryliśmy nagromadzone zmęczenie. To normalne w procesie treningowym. Przechodzimy w tryb <strong>Deload</strong> (mniejsza objętość), abyś mógł się w pełni zregenerować i wrócić silniejszy ("Superkompensacja").`
+        btn: "OK",
+        getMessage: () => `Zmęczenie lub ból po ostatnich treningach wzrosły. Najbliższe treningi będą miały mniej serii.`
     },
     'rehab_entry': {
-        title: "Tryb Ochronny 🚑",
+        title: "Tryb ochronny",
         icon: "❤️‍🩹",
         color: "#f87171",
-        btn: "Zadbaj o siebie",
-        getMessage: () => `Twoje raporty wskazują na nasilenie dolegliwości. Spokojnie – to nie regres, a sygnał od ciała. Tymczasowo zmieniamy plan na <strong>Rehab</strong>: skupimy się na bezbólowym ruchu i regeneracji, by wyciszyć objawy.`
+        btn: "OK",
+        getMessage: () => `Ból się nasilił, dlatego najbliższe treningi będą krótsze i lżejsze. Jeżeli ból nie słabnie, skontaktuj się z lekarzem lub fizjoterapeutą.`
     },
     'time_cap': {
-        title: "Zmiana Bodźca ⏱️",
+        title: "Zmiana etapu",
         icon: "🔄",
         color: "var(--secondary-color)",
         btn: "Rozumiem",
-        getMessage: (phaseName) => `Minął czas przewidziany na ten etap. Aby uniknąć stagnacji (przyzwyczajenia mięśni), przechodzimy do fazy <strong>${phaseName}</strong>. Zmiana bodźca to klucz do rozwoju.`
+        getMessage: (phaseName) => `Minął czas przewidziany na ten etap. Przechodzimy do etapu <strong>${phaseName}</strong>.`
     },
     'default': {
         title: "Nowy Etap",
         icon: "✨",
         color: "var(--primary-color)",
         btn: "OK",
-        getMessage: (phaseName) => `Rozpoczynasz fazę: <strong>${phaseName}</strong>.`
+        getMessage: (phaseName) => `Rozpoczynasz etap: <strong>${phaseName}</strong>.`
     }
 };
 

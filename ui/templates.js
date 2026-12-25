@@ -8,18 +8,18 @@ import { BADGES_CONFIG } from '../gamification.js';
 const PHASE_NAMES = {
     'control': 'Kontrola',
     'mobility': 'Mobilność',
-    'capacity': 'Pojemność',
+    'capacity': 'Wytrzymałość',
     'strength': 'Siła',
-    'metabolic': 'Metabolizm',
-    'deload': 'Deload',
-    'rehab': 'Rehab'
+    'metabolic': 'Kondycja',
+    'deload': 'Lżejszy tydzień',
+    'rehab': 'Tryb ochronny'
 };
 
 const GOAL_NAMES = {
     'pain_relief': 'Redukcja Bólu',
     'fat_loss': 'Redukcja Tłuszczu',
-    'strength': 'Siła & Hipertrofia',
-    'prevention': 'Zdrowie & Prewencja',
+    'strength': 'Siła',
+    'prevention': 'Zapobieganie',
     'mobility': 'Sprawność',
     'sport_return': 'Powrót do Sportu',
     'default': 'Ogólnorozwojowy'
@@ -127,12 +127,12 @@ function generatePhaseWidget(phaseData) {
         target = 0;
 
         if (activePhaseId === 'rehab') {
-            overrideLabel = '🚑 REHAB';
-            educationalMessage = "Priorytet: Bezpieczeństwo. Zmniejszyliśmy obciążenia, by wyciszyć objawy.";
+            overrideLabel = 'Po nasileniu bólu';
+            educationalMessage = "Treningi są krótsze i lżejsze, bo ból się nasilił.";
         }
         else if (activePhaseId === 'deload') {
-            overrideLabel = '🔋 DELOAD';
-            educationalMessage = "Priorytet: Regeneracja. Lżejszy tydzień pozwoli na superkompensację.";
+            overrideLabel = 'Mniej serii';
+            educationalMessage = "Mniej serii, bo wzrósł ból lub zmęczenie.";
         }
     }
 
@@ -220,7 +220,7 @@ export function generateHeroDashboardHTML(stats) {
             </div>
             <div class="hero-metrics-grid">
                 <div class="metric-item" title="Twoja aktualna seria"><svg class="metric-icon" width="16" height="16"><use href="#icon-streak-fire"/></svg><div class="metric-text"><span class="metric-label">Seria</span><span class="metric-value ${loadingClass}">${stats.streak !== undefined ? stats.streak : '-'} Dni</span></div></div>
-                <div class="metric-item" title="Wskaźnik odporności"><svg class="metric-icon" width="16" height="16"><use href="#icon-shield-check"/></svg><div class="metric-text"><span class="metric-label">Tarcza</span><span class="metric-value shield-score ${shieldClass} ${loadingClass}">${resilienceScore}${isLoading ? '' : '%'}</span></div></div>
+                <div class="metric-item" title="Regularność treningów"><svg class="metric-icon" width="16" height="16"><use href="#icon-shield-check"/></svg><div class="metric-text"><span class="metric-label">Tarcza</span><span class="metric-value shield-score ${shieldClass} ${loadingClass}">${resilienceScore}${isLoading ? '' : '%'}</span></div></div>
                 <div class="metric-item" title="Poziom zmęczenia"><svg class="metric-icon" width="16" height="16"><use href="#icon-battery"/></svg><div class="metric-text"><span class="metric-label">Zmęczenie</span><span class="metric-value fatigue-score ${fatigueClass} ${loadingClass}">${fatigueLabel}</span></div></div>
             </div>
         </div>

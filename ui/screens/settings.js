@@ -4,6 +4,7 @@ import { navigateTo, showLoader, hideLoader } from '../core.js';
 import { screens } from '../../dom.js';
 import dataStore from '../../dataStore.js';
 import { initWizard } from '../wizard.js';
+import { redirectIfBlocked } from '../../safetyGate.js';
 import { renderMainScreen, clearPlanFromStorage } from './dashboard.js';
 import { renderHelpScreen } from './help.js'; // Dodano import
 
@@ -77,9 +78,9 @@ export const renderSettingsScreen = () => {
                     <label>Tempo Przerw: <span id="val-rest-factor" style="font-weight:bold; color:var(--primary-color)">${restTimePercent}%</span></label>
                     <input type="range" id="setting-rest-factor" min="50" max="150" step="10" value="${restTimePercent}">
                     <div style="display:flex; justify-content:space-between; font-size:0.75rem; opacity:0.6; margin-top:5px;">
-                        <span>Szybko (Metabolic)</span>
+                        <span>Krótkie</span>
                         <span>Standard</span>
-                        <span>Spokojnie (Siła)</span>
+                        <span>Długie</span>
                     </div>
                 </div>
 
@@ -215,7 +216,8 @@ export const renderSettingsScreen = () => {
                 renderMainScreen();
             } catch (err) {
                 console.error(err);
-                alert("Błąd zapisu.");
+                if (redirectIfBlocked()) return;
+                alert(err.body?.message || 'Nie udało się zapisać ustawień. Sprawdź połączenie i spróbuj ponownie.');
             } finally {
                 hideLoader();
             }

@@ -37,6 +37,7 @@ const AFFINITY_MULTIPLIER_MIN = 0.80;
 const AFFINITY_MULTIPLIER_MAX = 1.20;
 
 // Propozycja do zatwierdzenia przez fizjoterapeutę (docs/reguly-rozpoznan-projekt.md).
+const OVERRIDE_TITLE_SUFFIX = { [PHASE_IDS.REHAB]: '(tryb ochronny)', [PHASE_IDS.DELOAD]: '(lżejszy)' };
 const SEVERE_PAIN_MAX_SESSION_MIN = 20;
 const REHAB_MAX_REPS = 12;
 const REHAB_REPS = 10;
@@ -1336,14 +1337,14 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
             }
 
             let costOfSession = 25 * dailyUndulation;
-            const sessionTitleSuffix = phaseContext.isOverride ? `(${phaseContext.phaseId.toUpperCase()})` : '';
+            const sessionTitleSuffix = phaseContext.isOverride ? OVERRIDE_TITLE_SUFFIX[phaseContext.phaseId] || '' : '';
             const session = createInitialSession(dayOffset + 1, targetMin);
 
             let intensityLabel = "";
             if (dailyUndulation > 1.1) intensityLabel = " (Mocny)";
             else if (dailyUndulation < 0.9) intensityLabel = " (Lekki)";
 
-            session.title = `Trening ${currentDate.toLocaleDateString('pl-PL', { weekday: 'long' })}${intensityLabel} ${sessionTitleSuffix}`;
+            session.title = `Trening ${currentDate.toLocaleDateString('pl-PL', { weekday: 'long' })}${intensityLabel} ${sessionTitleSuffix}`.trim();
             session.date = dateString;
             session.type = 'workout';
             const pZones = derivePainZoneSet(userData.pain_locations);

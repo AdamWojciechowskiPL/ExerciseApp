@@ -14,16 +14,21 @@ export const renderHelpScreen = () => {
                     <span class="help-icon-large">🧠</span>
                     <h3>Jak to działa?</h3>
                 </div>
-                <p>Ta aplikacja to nie zwykły PDF. To <strong>Inteligentny Asystent</strong>, który dostosowuje się do Ciebie każdego dnia.</p>
+                <p>Aplikacja układa plan na podstawie ankiety i zmienia go według Twoich odpowiedzi o bólu i trudności ćwiczeń. Nie stawia diagnozy i nie zastępuje lekarza ani fizjoterapeuty.</p>
 
                 <div class="logic-block">
-                    <h4>🌪️ Workout Mixer (Mikser)</h4>
-                    <p>Nie lubisz nudy? Mikser analizuje Twoją historię i codziennie <strong>miesza ćwiczenia</strong>. Jeśli wczoraj robiłeś "Plank", dziś dostaniesz "Dead Bug".</p>
+                    <h4>🌪️ Zmienne ćwiczenia</h4>
+                    <p>Kolejne treningi różnią się doborem ćwiczeń. Każde ćwiczenie możesz też wymienić samodzielnie.</p>
                 </div>
 
                 <div class="logic-block">
-                    <h4>🛡️ Assistant & Tarcza</h4>
-                    <p>System dba o Twoje bezpieczeństwo. Przed treningiem pytamy o poziom bólu. Jeśli zgłosisz problem, <strong>Asystent automatycznie zmniejszy liczbę serii</strong>.</p>
+                    <h4>🛡️ Pytania o ból</h4>
+                    <p>Pytamy o ból w skali 0–10 przed treningiem, po nim i następnego dnia. Gdy ból rośnie, plan staje się lżejszy. Przy bólu 8/10 i większym nie zaczynaj treningu.</p>
+                </div>
+
+                <div class="logic-block">
+                    <h4>🚨 Kiedy przerwać i szukać pomocy</h4>
+                    <p>Zadzwoń pod <a href="tel:112">112</a>, gdy pojawi się problem z oddawaniem moczu lub stolca, drętwienie krocza, narastające osłabienie nogi, ból w klatce piersiowej albo utrata przytomności.</p>
                 </div>
             </div>
 
@@ -34,8 +39,8 @@ export const renderHelpScreen = () => {
                     <div class="legend-item">
                         <div class="icon-box"><svg width="24" height="24"><use href="#icon-swap"/></svg></div>
                         <div class="legend-desc">
-                            <strong>Wymień (Smart Swap)</strong>
-                            <p>Nie masz sprzętu lub boli Cię bark? Kliknij, aby wymienić ćwiczenie na bezpieczną alternatywę.</p>
+                            <strong>Wymień</strong>
+                            <p>Zamienia ćwiczenie na inne, dopasowane do Twoich odpowiedzi w ankiecie i sprzętu.</p>
                         </div>
                     </div>
 
@@ -58,16 +63,16 @@ export const renderHelpScreen = () => {
                     <div class="legend-item">
                         <div class="icon-box"><svg width="24" height="24"><use href="#icon-shield-check"/></svg></div>
                         <div class="legend-desc">
-                            <strong>Tarcza (Resilience)</strong>
-                            <p>Wskaźnik Twojej odporności na kontuzje. Im regularniej ćwiczysz, tym silniejsza Tarcza.</p>
+                            <strong>Regularność (tarcza)</strong>
+                            <p>Pokazuje, jak regularnie ćwiczysz. Nie mówi nic o ryzyku urazu.</p>
                         </div>
                     </div>
 
                     <div class="legend-item">
                         <div class="icon-box"><svg width="24" height="24"><use href="#icon-streak-fire"/></svg></div>
                         <div class="legend-desc">
-                            <strong>Ogień (Streak)</strong>
-                            <p>Liczba dni treningowych z rzędu. Nie przerwij łańcucha!</p>
+                            <strong>Dni z rzędu (ogień)</strong>
+                            <p>Liczba kolejnych dni zgodnych z planem. Przerwa z powodu bólu jest w porządku.</p>
                         </div>
                     </div>
 

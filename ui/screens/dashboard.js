@@ -348,9 +348,9 @@ export const renderMainScreen = async (isLoading = false) => {
     if (!hasWizardData) {
         containers.days.innerHTML = `
             <div style="text-align:center; padding: 3rem 1rem;">
-                <h3>Witaj w Virtual Physio</h3>
-                <p>Nie mamy Twoich danych. Wypełnij ankietę, aby wygenerować program.</p>
-                <button id="start-wizard-btn" class="action-btn" style="margin-top:1rem;">Uruchom Kreatora</button>
+                <h3>Zacznij od ankiety</h3>
+                <p>Zapytamy o ból, zdrowie i sprzęt, a potem ułożymy plan ćwiczeń.</p>
+                <button id="start-wizard-btn" class="action-btn" style="margin-top:1rem;">Wypełnij ankietę</button>
             </div>
         `;
         document.getElementById('start-wizard-btn').addEventListener('click', () => initWizard(true));

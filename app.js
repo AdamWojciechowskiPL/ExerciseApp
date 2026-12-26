@@ -253,35 +253,6 @@ function initAppLogic() {
     setAppVersionInFooter();
 }
 
-function checkAndMigrateLocalData() {
-    const localProgressRaw = localStorage.getItem('trainingAppProgress');
-    if (!localProgressRaw) return;
-
-    try {
-        const parsedData = JSON.parse(localProgressRaw);
-        if (Object.keys(parsedData).length > 0) {
-            setTimeout(() => {
-                if (confirm('Wykryliśmy dane lokalne. Przenieść na konto?')) {
-                    showLoader();
-                    dataStore.migrateData(parsedData)
-                        .then(() => {
-                            localStorage.removeItem('trainingAppProgress');
-                            localStorage.removeItem('trainingAppSettings');
-                            alert('Zmigrowano!');
-                            window.location.reload();
-                        })
-                        .catch(() => {
-                            hideLoader();
-                            alert('Błąd migracji.');
-                        });
-                }
-            }, 1000);
-        }
-    } catch (error) {
-        localStorage.removeItem('trainingAppProgress');
-    }
-}
-
 async function handleAuthenticatedPostInitialization() {
     const wizardData = state.settings.wizardData;
     const hasWizardData = wizardData && Object.keys(wizardData).length > 0;
@@ -367,7 +338,6 @@ export async function initAuthenticatedFlow({ userInfoContainer, bottomNav }) {
     hideLoader();
 
     await handleAuthenticatedPostInitialization();
-    checkAndMigrateLocalData();
     await dataStore.fetchDetailedStats();
 
     const mainScreen = document.getElementById('main-screen');

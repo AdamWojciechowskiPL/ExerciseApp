@@ -1,4 +1,4 @@
-# Aplikacja Treningowa (Smart Rehab PWA) v5.1.0
+# Aplikacja Treningowa (Smart Rehab PWA) v5.1.1
 
 Zaawansowana aplikacja PWA (Progressive Web App) łącząca inteligentny trening siłowy z nowoczesną rehabilitacją. System wykorzystuje architekturę Serverless (Netlify Functions + Neon DB) oraz silnik **"Adaptive Calendar Engine (ACE)"**, który zamiast sztywnych planów tygodniowych generuje dynamiczne, "kroczące" okno treningowe dopasowane do realnego kalendarza użytkownika.
 
@@ -194,7 +194,6 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 ├── historyStore.js             # Moduł historii treningów (✅ legacy-free)
 ├── preferencesStore.js         # Moduł preferencji ćwiczeń (✅ legacy-free)
 ├── settingsStore.js            # Moduł ustawień i konfiguracji użytkownika (✅ legacy-free)
-├── integrationsStore.js        # Moduł integracji zewnętrznych (✅ legacy-free)
 ├── sessionRecovery.js          # Odtwarzanie sesji/guard dla aktywnego treningu
 │
 ├── LOGIKA TRENINGU I SILNIKI FE:
@@ -253,7 +252,7 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 │   └── netlify/functions/
 │       ├── generate-plan.js         # Wejście generatora planu (🔧 orchestrator po rozbiciu)
 │       ├── save-session.js          # Wejście zapisu sesji (🔧 orchestrator po rozbiciu)
-│       ├── get-*.js / update-*.js / delete-*.js / strava-*.js # Endpointy API i integracje
+│       ├── get-*.js / update-*.js / delete-*.js # Endpointy API
 │       ├── _auth-helper.js          # Auth helper + db pool
 │       ├── _clinical-rule-engine.js # Adapter BE do shared/clinical-core
 │       ├── _pacing-engine.js        # Silnik pacingu czasowego
@@ -388,7 +387,7 @@ Lista ćwiczeń zablokowanych przez użytkownika.
 Struktura dla planów **statycznych** (szablonów).
 
 ### 7. `user_integrations`
-Tokeny do serwisów zewnętrznych (Strava).
+Nieużywana (dawna integracja ze Stravą). Zostaje, by usunięcie konta czyściło stare wpisy.
 
 ### 8. `user_plan_overrides`
 Przechowuje trwałe zamiany ćwiczeń (Ewolucja/Dewolucja) dokonane przez algorytm lub usera.
@@ -430,8 +429,6 @@ Analityka tempa:
     AUTH0_ISSUER_BASE_URL=...
     AUTH0_AUDIENCE=...
     ENCRYPTION_SECRET_KEY=...
-    STRAVA_CLIENT_ID=...
-    STRAVA_CLIENT_SECRET=...
     URL=http://localhost:8888
     ```
 

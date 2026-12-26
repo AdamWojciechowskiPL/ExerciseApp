@@ -143,14 +143,6 @@ export const renderSummaryScreen = () => {
         contentHtml = '<p class="empty-state">Brak wykonanych ćwiczeń do oceny.</p>';
     }
 
-    let stravaHtml = state.stravaIntegration.isConnected ? `
-        <div class="form-group strava-sync-container" style="margin-top:1rem;">
-            <label class="checkbox-label" for="strava-sync-checkbox" style="display:flex; align-items:center; gap:10px;">
-                <input type="checkbox" id="strava-sync-checkbox" checked style="width:20px; height:20px;">
-                <span>Wyślij do Strava</span>
-            </label>
-        </div>` : '';
-
     summaryScreen.innerHTML = `
         <h2 id="summary-title" style="margin-bottom:0.5rem">${trainingTitle}</h2>
         <p style="opacity:0.6; font-size:0.9rem; margin-top:0;">Podsumowanie sesji</p>
@@ -169,7 +161,6 @@ export const renderSummaryScreen = () => {
                 <label for="general-notes">Notatki:</label>
                 <textarea id="general-notes" rows="2" placeholder="Jak poszło?"></textarea>
             </div>
-            ${stravaHtml}
             <button type="submit" class="action-btn" style="margin-top:1.5rem;">Zapisz i Zakończ</button>
         </form>
     `;
@@ -333,8 +324,6 @@ export async function handleSummarySubmit(e) {
                 pm.current_phase_stats.sessions_completed++;
             }
         }
-
-        if (document.getElementById('strava-sync-checkbox')?.checked) dataStore.uploadToStrava(sessionPayload);
 
         const needsLighterPlan = maxPain > MAX_ACCEPTED_PAIN || state.sessionLog.some(entry => entry.status === 'stopped_pain');
         if (needsLighterPlan) await refreshPlan();

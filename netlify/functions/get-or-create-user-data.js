@@ -31,7 +31,6 @@ exports.handler = async (event) => {
       // 3. RÓWNOLEGŁE POBIERANIE DANYCH
       const [
         settingsResult,
-        integrationResult,
         recentSessionsResult,
         paceResult,
         preferencesResult,
@@ -39,7 +38,6 @@ exports.handler = async (event) => {
         overridesResult
       ] = await Promise.all([
         client.query('SELECT settings FROM user_settings WHERE user_id = $1', [userId]),
-        client.query("SELECT 1 FROM user_integrations WHERE user_id = $1 AND provider = 'strava' LIMIT 1", [userId]),
         client.query(`
             SELECT session_id, plan_id, started_at, completed_at, session_data
             FROM training_sessions
@@ -86,7 +84,6 @@ exports.handler = async (event) => {
 
       const dataToReturn = {
         settings: userSettings,
-        integrations: { isStravaConnected: integrationResult.rowCount > 0 },
         stats: null,
         exercisePace: exercisePace,
         recentSessions: recentSessions,

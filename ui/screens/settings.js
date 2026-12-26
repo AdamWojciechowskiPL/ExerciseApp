@@ -15,7 +15,6 @@ export const renderSettingsScreen = () => {
 
     const startDate = state.settings.appStartDate || new Date().toISOString().split('T')[0];
     const ttsEnabled = state.settings.ttsEnabled ?? true;
-    const isStravaConnected = state.stravaIntegration.isConnected;
     const hasDynamicData = !!state.settings.dynamicPlanData;
 
     const secondsPerRep = state.settings.secondsPerRep || 6;
@@ -106,20 +105,6 @@ export const renderSettingsScreen = () => {
                         <input type="checkbox" id="setting-tts" ${ttsEnabled ? 'checked' : ''}>
                         <span class="slider round"></span>
                     </label>
-                </div>
-            </div>
-
-            <div class="settings-card">
-                <div class="card-header-icon"><svg width="24" height="24"><use href="#icon-link"/></svg></div>
-                <h3>Integracje</h3>
-                <div class="integration-row">
-                    <div style="display:flex; align-items:center; gap:10px;"><img src="/icons/strava-logo.svg" onerror="this.style.display='none'" style="height:24px;"><strong>Strava</strong></div>
-                    <div id="strava-status-badge" class="status-badge ${isStravaConnected ? 'completed' : 'skipped'}">${isStravaConnected ? 'Połączono' : 'Rozłączono'}</div>
-                </div>
-                <div style="margin-top:15px;">
-                    ${isStravaConnected
-                        ? `<button type="button" id="disconnect-strava-btn" class="nav-btn danger-btn" style="width:100%">Rozłącz konto</button>`
-                        : `<button type="button" id="connect-strava-btn" class="nav-btn strava-btn" style="width:100%; background:#FC4C02; color:white; border:none;">Połącz ze Strava</button>`}
                 </div>
             </div>
 
@@ -244,24 +229,6 @@ export const renderSettingsScreen = () => {
             }
         }
     });
-
-    const connectStravaBtn = screen.querySelector('#connect-strava-btn');
-    if (connectStravaBtn) connectStravaBtn.addEventListener('click', () => { showLoader(); dataStore.startStravaAuth(); });
-
-    const disconnectStravaBtn = screen.querySelector('#disconnect-strava-btn');
-    if (disconnectStravaBtn) {
-        disconnectStravaBtn.addEventListener('click', async () => {
-            if (confirm('Czy na pewno chcesz rozłączyć konto Strava?')) {
-                showLoader();
-                try {
-                    await dataStore.disconnectStrava();
-                    renderSettingsScreen();
-                } finally {
-                    hideLoader();
-                }
-            }
-        });
-    }
 
     screen.querySelector('#delete-account-btn').addEventListener('click', async () => {
         const c1 = prompt("Wpisz 'usuń moje konto' aby potwierdzić.");

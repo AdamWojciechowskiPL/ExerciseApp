@@ -65,7 +65,6 @@ export const settingsStore = {
                 console.log('⏱️ Adaptive Pacing: Loaded stats for', Object.keys(data.exercisePace).length, 'exercises.');
             }
 
-            if (data.integrations) state.stravaIntegration.isConnected = !!data.integrations.isStravaConnected;
             state.userPreferences = data.userPreferences || {};
             state.blacklist = data.blacklist || [];
             state.overrides = data.overrides || {};

@@ -282,7 +282,7 @@ function checkAndMigrateLocalData() {
     }
 }
 
-async function handleAuthenticatedPostInitialization(isReturningFromStrava) {
+async function handleAuthenticatedPostInitialization() {
     const wizardData = state.settings.wizardData;
     const hasWizardData = wizardData && Object.keys(wizardData).length > 0;
 
@@ -317,16 +317,6 @@ async function handleAuthenticatedPostInitialization(isReturningFromStrava) {
     const wizardStarted = initWizard();
     if (wizardStarted) return;
 
-    if (isReturningFromStrava) {
-        const urlParams = new URLSearchParams(window.location.search);
-        const status = urlParams.get('strava_status');
-        if (status === 'success') alert('Strava połączona!');
-        else if (status === 'error') alert(`Błąd Stravy: ${urlParams.get('message')}`);
-        renderSettingsScreen();
-        window.history.replaceState({}, document.title, `${window.location.pathname}#settings`);
-        return;
-    }
-
     const backup = getSessionBackup();
     if (backup && !getActiveSafetyBlock()) {
         const timeGap = calculateTimeGap(backup);
@@ -348,7 +338,7 @@ async function handleAuthenticatedPostInitialization(isReturningFromStrava) {
     }
 }
 
-export async function initAuthenticatedFlow({ userInfoContainer, bottomNav, isReturningFromStrava }) {
+export async function initAuthenticatedFlow({ userInfoContainer, bottomNav }) {
     document.getElementById('welcome-screen').classList.add('hidden');
     document.querySelector('main').classList.remove('hidden');
     if (userInfoContainer) userInfoContainer.classList.remove('hidden');
@@ -376,7 +366,7 @@ export async function initAuthenticatedFlow({ userInfoContainer, bottomNav, isRe
     if (bottomNav) bottomNav.classList.remove('hidden');
     hideLoader();
 
-    await handleAuthenticatedPostInitialization(isReturningFromStrava);
+    await handleAuthenticatedPostInitialization();
     checkAndMigrateLocalData();
     await dataStore.fetchDetailedStats();
 
@@ -460,9 +450,8 @@ export async function bootstrapApp() {
     registerGlobalEventHandlers();
 
     const query = window.location.search;
-    const isReturningFromStrava = new URLSearchParams(query).has('strava_status');
 
-    if (query.includes('code=') && query.includes('state=') && !isReturningFromStrava) {
+    if (query.includes('code=') && query.includes('state=')) {
         try {
             await handleRedirectCallback();
         } catch (error) {
@@ -476,7 +465,7 @@ export async function bootstrapApp() {
     const bottomNav = document.getElementById('app-bottom-nav');
 
     if (isAuth) {
-        await initAuthenticatedFlow({ userInfoContainer, bottomNav, isReturningFromStrava });
+        await initAuthenticatedFlow({ userInfoContainer, bottomNav });
     } else {
         await initUnauthenticatedFlow({ userInfoContainer, bottomNav });
     }

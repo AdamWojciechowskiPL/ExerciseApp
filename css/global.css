@@ -192,17 +192,6 @@ main {
     color: white;
 }
 
-.strava-btn {
-    background-color: #FC4C02;
-    color: white;
-    border: none;
-    font-weight: bold;
-}
-
-.strava-btn:hover {
-    background-color: #E34402;
-}
-
 .form-group {
     margin-bottom: 1.25rem;
 }

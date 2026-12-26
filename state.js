@@ -42,7 +42,6 @@ export const state = {
     exerciseLibrary: {},
     blacklist: [],
     isHistoryLoaded: false,
-    stravaIntegration: { isConnected: false },
 
     currentTrainingDate: null,
     currentTrainingDayId: null,

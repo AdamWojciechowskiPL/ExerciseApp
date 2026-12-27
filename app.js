@@ -16,13 +16,13 @@ import {
     initWizard
 } from './ui.js';
 import { containers, mainNav, screens } from './dom.js';
-import { moveToPreviousExercise, moveToNextExercise, finishFromBackup, resumeFromBackup, stopExerciseForPain } from './training.js';
+import { moveToPreviousExercise, moveToNextExercise, finishFromBackup, resumeFromBackup } from './training.js';
 import { getActiveSafetyBlock } from './safetyGate.js';
 import { stopTimer, togglePauseTimer, stopStopwatch } from './timer.js';
 import { loadVoices } from './tts.js';
 import { initializeCastApi, getIsCasting, sendShowIdle } from './cast.js';
 import { getSessionBackup, getResumeProblem, clearSessionBackup, calculateTimeGap, formatTimeGap } from './sessionRecovery.js';
-import { renderPainStopModal, renderSessionRecoveryModal } from './ui/modals.js';
+import { renderSessionRecoveryModal } from './ui/modals.js';
 import { shouldSynchronizePlan } from './utils.js';
 import { PENDING_PLAN_REFRESH_KEY } from './clinicalContext.js';
 
@@ -221,18 +221,6 @@ function initAppLogic() {
                 } else {
                     skipTarget.classList.add('confirm-state');
                 }
-                return;
-            }
-
-            if (target.closest('#pain-stop-btn')) {
-                const wasPaused = state.isPaused;
-                const resume = () => { if (state.isPaused) togglePauseTimer(); };
-                if (!wasPaused) togglePauseTimer();
-                renderPainStopModal({
-                    onSkipExercise: () => { resume(); stopExerciseForPain(); },
-                    onEndSession: () => { resume(); stopExerciseForPain({ endSession: true }); },
-                    onCancel: () => { if (!wasPaused) resume(); }
-                });
                 return;
             }
 

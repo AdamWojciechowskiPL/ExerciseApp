@@ -1,6 +1,5 @@
 // ExerciseApp/ui/painCheck.js
-// Pytania o ból: przed treningiem, po nim i następnego dnia.
-import '../shared/clinical-core/triage.js';
+// Pytania o ból: po treningu i następnego dnia.
 import { state } from '../state.js';
 import dataStore from '../dataStore.js';
 import { getISODate } from '../utils.js';
@@ -8,9 +7,6 @@ import { applyServerSafetyBlock, raiseSafetyBlock, redirectIfBlocked } from '../
 import { PENDING_PLAN_REFRESH_KEY, shouldRefreshPlanForPain } from '../clinicalContext.js';
 import { showLoader, hideLoader } from './core.js';
 
-const { ACUTE_CHECK_FLAGS, CODES } = globalThis.__ClinicalTriage;
-
-export const NO_TRAINING_PAIN = 8;
 const NEXT_DAY_WINDOW_DAYS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -44,32 +40,6 @@ export function generatePainScaleHTML(name, question, selected = null) {
 export function readPainScale(root, name) {
     const checked = root.querySelector(`input[name="${name}"]:checked`);
     return checked ? parseInt(checked.value, 10) : null;
-}
-
-// Bardzo silny ból: bez ćwiczeń, za to z krótkim sprawdzeniem objawów alarmowych.
-export function generateNoTrainingHTML() {
-    const symptoms = ACUTE_CHECK_FLAGS.map((flag) => `
-        <label class="check-row"><input type="checkbox" value="${flag}"><span>${CODES[flag].label}</span></label>`).join('');
-    return `
-        <section class="no-training-panel" role="alert">
-            <h3>Dziś nie ćwicz</h3>
-            <p>Przy bólu ${NO_TRAINING_PAIN}/10 i większym nie zaczynaj treningu. Zmieniaj pozycję i ruszaj się na tyle, na ile pozwala ból. Jeżeli tak silny ból trwa, skontaktuj się z lekarzem.</p>
-            <p><strong>Czy masz któryś z tych objawów?</strong></p>
-            <div class="acute-check-list">${symptoms}</div>
-            <button type="button" class="action-btn acute-check-btn" disabled>Mam zaznaczone objawy</button>
-        </section>`;
-}
-
-export function bindNoTrainingPanel(root, onConfirmed = () => {}) {
-    const button = root.querySelector('.acute-check-btn');
-    if (!button) return;
-    const getSelected = () => [...root.querySelectorAll('.acute-check-list input:checked')].map((input) => input.value);
-    root.querySelector('.acute-check-list').addEventListener('change', () => { button.disabled = getSelected().length === 0; });
-    button.addEventListener('click', async () => {
-        raiseSafetyBlock(getSelected());
-        onConfirmed();
-        await showMainScreen();
-    });
 }
 
 // Trening nie rusza przy blokadzie ani wtedy, gdy plan nie uwzględnia jeszcze zgłoszonego bólu.
@@ -120,7 +90,7 @@ export function createNextDayCard(session, onAnswered) {
     const date = new Date(session.completedAt).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
     card.innerHTML = `
         <h3>Jak było rano po treningu?</h3>
-        <p>Trening: ${date}. Porównaj ból z tym sprzed treningu.</p>
+        <p>Trening: ${date}. Porównaj ból z tym z dnia treningu.</p>
         <form class="next-day-details">
             <div class="next-day-options">${NEXT_DAY_OPTIONS.map(({ value, label }) => `<label class="check-row"><input type="radio" name="response" value="${value}"><span>${label}</span></label>`).join('')}</div>
             <div class="next-day-scale hidden">${generatePainScaleHTML('next-day-pain', 'Najsilniejszy ból od tamtego treningu')}</div>
@@ -172,11 +142,9 @@ export function createNextDayCard(session, onAnswered) {
 }
 
 export function buildPainFeedback(maxPain) {
-    const baseline = state.sessionParams.baselinePain;
     return {
         type: 'pain_monitoring',
         schema_version: 1,
-        ...(baseline === null ? {} : { baseline_nprs: baseline }),
         during: { max_nprs: maxPain }
     };
 }

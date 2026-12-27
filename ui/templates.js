@@ -243,15 +243,6 @@ export function generateSkeletonDashboardHTML() {
     </div>`;
 }
 
-// Samopoczucie tylko zmniejsza obciążenie. O ból pytamy osobno, w skali 0–10.
-export const WELLNESS_OPTIONS = [
-    { level: 0, icon: '🚀', label: 'Świetnie' },
-    { level: 3, icon: '🙂', label: 'Dobrze' },
-    { level: 5, icon: '😐', label: 'Średnio' },
-    { level: 7, icon: '😞', label: 'Źle' }
-];
-export const DEFAULT_WELLNESS = 3;
-
 export function generateCalendarPageHTML(dayData, estimatedMinutes, dateObj, wizardData = null) {
     const dayName = dateObj.toLocaleDateString('pl-PL', { weekday: 'long' });
     const dayNumber = dateObj.getDate();
@@ -374,19 +365,13 @@ export function generateCalendarPageHTML(dayData, estimatedMinutes, dateObj, wiz
                     <span class="meta-badge tag-equipment">🛠️ ${equipmentText}</span>
                 </div>
 
-                <div class="sheet-wellness">
-                    <div class="sheet-wellness-label">Jak się czujesz?</div>
-                    <div class="pain-selector">
-                        ${WELLNESS_OPTIONS.map(({ level, icon, label }) => `<div class="pain-option ${level === DEFAULT_WELLNESS ? 'selected' : ''}" data-level="${level}">${icon} <span>${label}</span></div>`).join('')}
-                    </div>
-                </div>
-
-                <button id="start-mission-btn" class="calendar-action-btn" data-initial-pain="3">
+                <button id="quick-start-btn" class="calendar-action-btn">
                     <div class="btn-content-wrapper">
                         <span class="btn-icon-bg"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5v14l11-7z"></path></svg></span>
-                        <span>Rozpocznij Trening</span>
+                        <span>Szybki start</span>
                     </div>
                 </button>
+                <button id="preview-mission-btn" class="nav-btn preview-mission-btn">Podgląd i zmiana ćwiczeń</button>
             </div>
         </div>
     </div>`;
@@ -659,24 +644,6 @@ export function generatePreTrainingCardHTML(ex, index) {
     const showOriginalInfo = ex.originalName && ex.originalName !== ex.name;
     const originalInfo = showOriginalInfo ? `<div style="font-size:0.75rem; color:#999; margin-top:-5px; margin-bottom:5px;">Zamiast: ${ex.originalName}</div>` : '';
 
-    let modBadge = '';
-    if (ex.modification) {
-        let bg = '#eee';
-        let color = '#333';
-        let border = '#ccc';
-        let tip = '';
-
-        if (ex.modification.type === 'eco') {
-            bg = '#eff6ff'; color = '#1d4ed8'; border = '#93c5fd';
-            tip = "Oszczędzamy energię.";
-        }
-        else if (ex.modification.type === 'care') {
-            bg = '#fff7ed'; color = '#c2410c'; border = '#fdba74';
-            tip = "Zmniejszona objętość dla bezpieczeństwa.";
-        }
-        modBadge = `<span class="meta-badge" style="background:${bg}; color:${color}; border:1px solid ${border}; white-space:nowrap;" title="${tip}">${ex.modification.label}</span>`;
-    }
-
     let romBadge = '';
     if (ex.romConstraint) {
         const label = ex.romConstraint.instruction || `${ex.romConstraint.limitDegrees}°`;
@@ -719,7 +686,7 @@ export function generatePreTrainingCardHTML(ex, index) {
         </div>
         <div class="training-meta">
             ${badgeHTML}
-            ${modBadge}
+            
             ${romBadge}
             ${kneeBadge}
             <span class="meta-badge badge-lvl-${lvl}">⚡ ${getLevelLabel(lvl)}</span>

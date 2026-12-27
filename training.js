@@ -97,25 +97,6 @@ export function moveToNextExercise(options = { skipped: false }) {
     renderSummaryScreen();
 }
 
-// Usuwa dalsze serie przerwanego ćwiczenia (także drugą stronę ciała) i zbędne przerwy.
-export function removeRemainingSets(steps, currentIndex) {
-    const exerciseId = steps[currentIndex].exerciseId || steps[currentIndex].id;
-    const isSameExercise = (step) => step.isWork && (step.exerciseId || step.id) === exerciseId;
-    const upcoming = steps.slice(currentIndex + 1)
-        .filter((step) => !isSameExercise(step))
-        .filter((step, index, rest) => step.isWork || rest[index + 1]?.isWork);
-    return [...steps.slice(0, currentIndex + 1), ...upcoming];
-}
-
-export function stopExerciseForPain({ endSession = false } = {}) {
-    if (!state.flatExercises[state.currentExerciseIndex]?.isWork) return;
-    state.flatExercises = endSession
-        ? state.flatExercises.slice(0, state.currentExerciseIndex + 1)
-        : removeRemainingSets(state.flatExercises, state.currentExerciseIndex);
-    initProgressBar();
-    moveToNextExercise({ status: 'stopped_pain' });
-}
-
 export function moveToPreviousExercise() {
     stopStopwatch();
     stopTimer();
@@ -166,8 +147,6 @@ export async function startExercise(index, isResuming = false) {
         if (descContainer) descContainer.classList.remove('hidden');
         if (flipIndicator) flipIndicator.classList.add('hidden');
     }
-
-    document.getElementById('pain-stop-btn')?.classList.toggle('hidden', !exercise.isWork);
 
     if (exercise.isWork) {
         focus.exerciseName.textContent = exercise.name;

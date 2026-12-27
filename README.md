@@ -25,9 +25,9 @@ Po zapisaniu sesji frontend wysyła wyłącznie aktywnie wspierane pola:
 * `notes`
 * pozostałe wymagane metadane sesji (`planId`, `sessionId`, `trainingDayId`, `trainingTitle`, `status`, `netDurationSeconds`)
 
-* `feedback` (opcjonalne): `{ type: 'pain_monitoring', schema_version: 1, baseline_nprs, during: { max_nprs } }`, ból 0–10 przed treningiem i najwyższy w trakcie
+* `feedback` (opcjonalne): `{ type: 'pain_monitoring', schema_version: 1, during: { max_nprs } }`, najwyższy ból 0–10 w trakcie treningu (przed treningiem nie pytamy; starsze sesje mają jeszcze `baseline_nprs`)
 
-Odpowiedź z następnego dnia trafia do `patch-session-feedback` (`session_id`, `after24h`). Różnicę względem bólu wyjściowego liczy serwer. Brak odpowiedzi oznacza status „nieznany”: plan się nie zaostrza.
+Odpowiedź z następnego dnia trafia do `patch-session-feedback` (`session_id`, `after24h`). Różnicę względem bólu wyjściowego (bez `baseline_nprs`: względem `during.max_nprs`) liczy serwer. Brak odpowiedzi oznacza status „nieznany”: plan się nie zaostrza.
 Objawy z tej odpowiedzi zapisują się niezależnie od tego, czy ból jest mniejszy. `save-session` odrzuca `after24h`.
 
 Jeżeli plan nie odświeżył się po zgłoszonym bólu, treningi są wstrzymane do udanego przeliczenia (`redirectIfTrainingOnHold`).

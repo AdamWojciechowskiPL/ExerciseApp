@@ -37,10 +37,6 @@ export const renderSummaryScreen = () => {
 
     const completedLogs = (state.sessionLog || []).filter(l => l.status === 'completed' && !l.isRest);
     const hasData = completedLogs.length > 0;
-    const stoppedNames = [...new Set((state.sessionLog || [])
-        .filter(l => l.status === 'stopped_pain')
-        .map(l => l.name.replace(/\s*\((Lewa|Prawa)\)/gi, '').trim()))];
-
     // --- GRUPOWANIE SERII PO ĆWICZENIU ---
     const groupedExercises = completedLogs.reduce((acc, log) => {
         const id = log.exerciseId || log.id;
@@ -149,7 +145,6 @@ export const renderSummaryScreen = () => {
         <form id="summary-form">
             ${generatePainScaleHTML('max-pain', 'Najsilniejszy ból podczas treningu')}
             <p id="summary-error" class="form-error" role="alert"></p>
-            ${stoppedNames.length > 0 ? `<p class="stopped-exercises"><strong>Przerwane z powodu bólu:</strong> ${stoppedNames.join(', ')}. Następnym razem dostaniesz mniej serii albo inne ćwiczenie.</p>` : ''}
             <div class="form-group" style="margin-top:1.5rem;">
                 <label style="display:block; margin-bottom:5px; font-weight:700;">Raport Ćwiczeń</label>
                 <p style="font-size:0.8rem; color:#666; margin-bottom:10px;">
@@ -325,7 +320,7 @@ export async function handleSummarySubmit(e) {
             }
         }
 
-        const needsLighterPlan = maxPain > MAX_ACCEPTED_PAIN || state.sessionLog.some(entry => entry.status === 'stopped_pain');
+        const needsLighterPlan = maxPain > MAX_ACCEPTED_PAIN;
         if (needsLighterPlan) await refreshPlan();
 
         state.currentTrainingDate = null;

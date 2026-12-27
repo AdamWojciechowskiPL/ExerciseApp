@@ -1984,10 +1984,6 @@ input[type="range"] {
     background: var(--card-background);
 }
 
-.pain-scale.missing {
-    border-color: var(--danger-color);
-}
-
 .pain-scale legend {
     padding: 0 6px;
     font-weight: 700;
@@ -2042,7 +2038,6 @@ input[type="range"] {
 }
 
 .next-day-card,
-.no-training-panel,
 .safety-block {
     margin-bottom: 1.25rem;
     padding: 1rem;
@@ -2054,7 +2049,6 @@ input[type="range"] {
 }
 
 .next-day-card h3,
-.no-training-panel h3,
 .safety-block h2 {
     margin: 0 0 0.5rem;
 }
@@ -2065,7 +2059,6 @@ input[type="range"] {
     gap: 8px;
 }
 
-.no-training-panel,
 .safety-block {
     border-left-color: var(--danger-color);
 }
@@ -2120,30 +2113,6 @@ input[type="range"] {
     margin: 0.5rem 0;
     color: var(--danger-color);
     font-weight: 600;
-}
-
-.pain-stop-btn {
-    display: block;
-    width: 100%;
-    margin: 8px 0;
-    padding: 12px;
-    border: 2px solid var(--danger-color);
-    border-radius: var(--radius-lg);
-    background: #fff;
-    color: #9b2c12;
-    font-weight: 700;
-    cursor: pointer;
-}
-
-/* Ekran treningu ma z-index 9999. */
-.modal-over-training {
-    z-index: 10001;
-}
-
-.pain-stop-modal button {
-    display: block;
-    width: 100%;
-    margin: 8px 0 0;
 }
 
 .wide-chip {

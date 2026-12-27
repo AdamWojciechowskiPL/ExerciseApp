@@ -36,6 +36,14 @@ const FORBIDDEN_PROFILES = ['lumbar_flexion_loaded', 'lumbar_rotation_loaded'];
 const { byId } = require('./_clinical_harness.js');
 const hasForbidden = (plan) => planExercises(plan).some((ex) => FORBIDDEN_PROFILES.includes(byId[ex.id].spine_motion_profile));
 
+test('without pain before training the next-day answer is compared with the pain during it', async () => {
+    const feedback = { type: 'pain_monitoring', schema_version: 1, during: { max_nprs: 4 } };
+    resetDb({ settings: { wizardData: wizard() }, sessions: [{ ...greenSession(1), session_data: { feedback } }] });
+    const res = await call('patch-session-feedback', { sessionId: 1, response: 'worse', max_nprs: 5 });
+    assert.equal(res.body.painStatus, 'amber');
+    assert.equal(db.sessions[0].session_data.feedback.after24h.delta_vs_baseline, 1);
+});
+
 test('R3: green sessions from before new pain answers do not lift the newly reported directions', async () => {
     const sessions = [greenSession(1), greenSession(2), greenSession(3)];
     for (let i = 0; i < 10; i++) {

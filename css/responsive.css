@@ -178,18 +178,6 @@
     }
 
     /* Pozostałe style... */
-    .pain-option {
-        padding: 6px 4px;
-        font-size: 1.2rem;
-        border-radius: 8px;
-        gap: 2px;
-    }
-
-    .pain-option span {
-        font-size: 0.55rem;
-        font-weight: 600;
-    }
-
     .action-btn {
         margin-top: 0.8rem;
         padding: 0.8rem;

@@ -19,8 +19,6 @@ const defaultSettings = {
 };
 
 const defaultSessionParams = {
-    initialPainLevel: 0,
-    baselinePain: null, // ból 0–10 podany przed treningiem; null = brak odpowiedzi
     timeFactor: 1.0
 };
 

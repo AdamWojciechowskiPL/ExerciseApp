@@ -48,7 +48,7 @@ export function saveSessionBackup(data) {
         sessionDetailPromptCount: data.sessionDetailPromptCount || 0,
 
         // Session params
-        sessionParams: data.sessionParams || { initialPainLevel: 0, timeFactor: 1.0 }
+        sessionParams: data.sessionParams || { timeFactor: 1.0 }
     };
 
     try {

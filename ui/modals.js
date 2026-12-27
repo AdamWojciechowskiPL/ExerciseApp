@@ -5,7 +5,6 @@ import { processSVG } from '../utils.js';
 import { checkExerciseAvailability } from '../clinicalEngine.js';
 import { getUserClinicalContext } from '../clinicalContext.js';
 import { formatEquipmentList } from './equipmentLabels.js';
-import { NO_TRAINING_PAIN, bindNoTrainingPanel, generateNoTrainingHTML, generatePainScaleHTML, readPainScale } from './painCheck.js';
 
 const FINISH_LABEL = 'Zakończ i zapisz';
 
@@ -237,28 +236,6 @@ export function renderRewardModal(badge, onConfirm) {
     };
 }
 
-export function renderPainStopModal({ onSkipExercise, onEndSession, onCancel }) {
-    const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay modal-over-training';
-    overlay.innerHTML = `
-        <div class="swap-modal pain-stop-modal" role="dialog" aria-modal="true" aria-labelledby="pain-stop-title">
-            <h2 id="pain-stop-title">Przerwać z powodu bólu?</h2>
-            <p>Nie musisz kończyć serii. Następny plan będzie lżejszy.</p>
-            <p>Jeżeli pojawiło się nowe drętwienie, osłabienie nogi albo problem z oddawaniem moczu, zakończ trening i zadzwoń pod 112.</p>
-            <button type="button" class="action-btn" data-choice="skip">Pomiń to ćwiczenie</button>
-            <button type="button" class="nav-btn" data-choice="end">Zakończ cały trening</button>
-            <button type="button" class="nav-btn" data-choice="cancel">Wróć do ćwiczenia</button>
-        </div>`;
-    const handlers = { skip: onSkipExercise, end: onEndSession, cancel: onCancel };
-    overlay.addEventListener('click', (event) => {
-        const { choice } = event.target.dataset;
-        if (!choice) return;
-        overlay.remove();
-        handlers[choice]();
-    });
-    document.body.appendChild(overlay);
-}
-
 // problem: powód, dla którego treningu nie wolno wznowić; można wtedy tylko zapisać wykonaną część.
 export function renderSessionRecoveryModal(backup, timeGapFormatted, { problem, onRestore, onFinish, onDiscard }) {
     const overlay = document.createElement('div');
@@ -291,31 +268,18 @@ export function renderSessionRecoveryModal(backup, timeGapFormatted, { problem, 
                 </div>
             </div>
 
-            ${problem
-        ? `<p class="modal-note">${problem} Możesz zapisać to, co już zrobiono.</p>`
-        : generatePainScaleHTML('resume-pain', 'Jaki ból czujesz teraz?')}
-            <div id="resume-no-training"></div>
+            ${problem ? `<p class="modal-note">${problem} Możesz zapisać to, co już zrobiono.</p>` : ''}
 
             <div class="modal-actions-row" style="margin-top:0;">
                 <button id="discard-session" class="nav-btn" style="flex: 1;">Porzuć</button>
-                <button id="restore-session" class="action-btn" style="flex: 1; margin: 0;" ${problem ? '' : 'disabled'}>${problem ? FINISH_LABEL : 'Wznów'}</button>
+                <button id="restore-session" class="action-btn" style="flex: 1; margin: 0;">${problem ? FINISH_LABEL : 'Wznów'}</button>
             </div>
         </div>
     `;
 
     document.body.appendChild(overlay);
 
-    const restoreButton = overlay.querySelector('#restore-session');
-    const noTraining = overlay.querySelector('#resume-no-training');
-    let canResume = !problem;
-    overlay.querySelector('.pain-scale')?.addEventListener('change', () => {
-        canResume = readPainScale(overlay, 'resume-pain') < NO_TRAINING_PAIN;
-        noTraining.innerHTML = canResume ? '' : generateNoTrainingHTML();
-        if (!canResume) bindNoTrainingPanel(noTraining, () => overlay.remove());
-        restoreButton.textContent = canResume ? 'Wznów' : FINISH_LABEL;
-        restoreButton.disabled = false;
-    });
-    restoreButton.addEventListener('click', () => { overlay.remove(); if (canResume) onRestore(); else onFinish(); });
+    overlay.querySelector('#restore-session').addEventListener('click', () => { overlay.remove(); if (problem) onFinish(); else onRestore(); });
     overlay.querySelector('#discard-session').addEventListener('click', () => { overlay.remove(); onDiscard(); });
 }
 

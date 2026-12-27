@@ -1,18 +1,17 @@
 // ExerciseApp/ui/screens/dashboard.js
-import { state } from '../../state.js';
+import { state, mergeSessionParams } from '../../state.js';
 import { containers } from '../../dom.js';
-import { getHydratedDay, getISODate, calculateSmartDuration, calculateSystemLoad, savePlanToStorage } from '../../utils.js';
+import { getHydratedDay, getISODate, calculateSmartDuration, savePlanToStorage } from '../../utils.js';
 import { getIsCasting, sendUserStats } from '../../cast.js';
 import { getGamificationState } from '../../gamification.js';
-import { assistant } from '../../assistantEngine.js';
+import { startModifiedTraining } from '../../training.js';
 import { navigateTo, showLoader, hideLoader } from '../core.js';
 import {
     generateHeroDashboardHTML,
     generateCalendarPageHTML,
     generateRestCalendarPageHTML,
     generateCompletedMissionCardHTML,
-    generateSkeletonDashboardHTML,
-    DEFAULT_WELLNESS
+    generateSkeletonDashboardHTML
 } from '../templates.js';
 import { renderPreTrainingScreen, renderProtocolStart } from './training.js';
 import { renderDayDetailsScreen } from './history.js';
@@ -193,7 +192,7 @@ const createGlobalMenu = () => {
             closeGlobalMenu();
 
             if (action === 'preview') {
-                renderPreTrainingScreen(parseInt(dayId, 10), DEFAULT_WELLNESS, true);
+                renderPreTrainingScreen(parseInt(dayId, 10), true);
             }
             if (action === 'rest') handleTurnToRest(date);
             if (action === 'move') handleMoveDay(date);
@@ -479,63 +478,18 @@ export const renderMainScreen = async (isLoading = false) => {
 
         containers.days.appendChild(missionWrapper);
 
-        const cardEl = missionWrapper.querySelector('.calendar-sheet');
-        const startBtn = cardEl.querySelector('#start-mission-btn');
-        const painOptions = cardEl.querySelectorAll('.pain-option');
-
-        painOptions.forEach(opt => {
-            opt.addEventListener('click', () => {
-                painOptions.forEach(o => o.classList.remove('selected'));
-                opt.classList.add('selected');
-                const wellness = parseInt(opt.dataset.level, 10);
-
-                // 1. Przeliczenie planu przez Asystenta
-                const checkPlan = assistant.adjustTrainingVolume(finalPlan, wellness);
-
-                // --- FIX: WYMUSZENIE PRZELICZENIA CZASU ---
-                // Usuwamy właściwość estimatedDurationMin, jeśli została skopiowana
-                if (checkPlan.estimatedDurationMin) delete checkPlan.estimatedDurationMin;
-
-                // 2. Aktualizacja Czasu
-                const newDuration = calculateSmartDuration(checkPlan);
-                const timeDisplay = document.getElementById('today-time-val');
-                if (timeDisplay) timeDisplay.textContent = `${newDuration} min`;
-
-                // 3. Aktualizacja Obciążenia (Load)
-                const newLoad = calculateSystemLoad(checkPlan);
-                const gridItems = cardEl.querySelectorAll('div[style*="background: rgba(255,255,255,0.6)"]');
-                const loadTile = gridItems[2];
-
-                if (loadTile) {
-                    let loadColor = '#4ade80';
-                    let loadLabel = 'Lekki';
-                    if (newLoad > 30) { loadColor = '#facc15'; loadLabel = 'Umiarkowany'; }
-                    if (newLoad > 60) { loadColor = '#fb923c'; loadLabel = 'Wymagający'; }
-                    if (newLoad > 85) { loadColor = '#ef4444'; loadLabel = 'Maksymalny'; }
-
-                    const loadValueSpan = loadTile.querySelector('span[style*="font-weight:600"]');
-                    if (loadValueSpan) loadValueSpan.textContent = `${newLoad}%`;
-
-                    const loadLabelSpan = loadTile.querySelector('div[style*="bottomSlotStyle"] span');
-                    if (loadLabelSpan) {
-                        loadLabelSpan.textContent = loadLabel;
-                    }
-
-                    const barFill = loadTile.querySelector('div[style*="width:"][style*="height:100%"]');
-                    if (barFill) {
-                        barFill.style.width = `${newLoad}%`;
-                        barFill.style.background = loadColor;
-                    }
-                }
-
-                startBtn.dataset.wellness = wellness;
-            });
+        missionWrapper.querySelector('#quick-start-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.todaysDynamicPlan = finalPlan;
+            state.currentTrainingDayId = finalPlan.dayNumber;
+            state.currentTrainingDate = getISODate(new Date());
+            mergeSessionParams({ timeFactor: 1.0 });
+            startModifiedTraining();
         });
 
-        startBtn.addEventListener('click', (e) => {
+        missionWrapper.querySelector('#preview-mission-btn').addEventListener('click', (e) => {
             e.stopPropagation();
-            const wellness = parseInt(startBtn.dataset.wellness ?? DEFAULT_WELLNESS, 10);
-            renderPreTrainingScreen(finalPlan.dayNumber, wellness, true);
+            renderPreTrainingScreen(finalPlan.dayNumber, true);
         });
     }
 
@@ -666,7 +620,7 @@ function renderUpcomingQueue(days, todayISO) {
             if (card.dataset.longPressTriggered === "true") return;
             if (e.target.closest('.ctx-menu-btn')) return;
             e.stopPropagation();
-            renderPreTrainingScreen(parseInt(card.dataset.dayId, 10), DEFAULT_WELLNESS, true);
+            renderPreTrainingScreen(parseInt(card.dataset.dayId, 10), true);
         });
     });
 }

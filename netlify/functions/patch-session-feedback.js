@@ -63,7 +63,8 @@ exports.handler = async (event) => {
 
         const feedback = {
             ...sessionData.feedback,
-            after24h: buildNextDayAnswer(answer, sessionData.feedback.baseline_nprs ?? 0)
+            // Bez bólu sprzed treningu punktem odniesienia jest ból zgłoszony zaraz po nim.
+            after24h: buildNextDayAnswer(answer, sessionData.feedback.baseline_nprs ?? sessionData.feedback.during?.max_nprs ?? 0)
         };
         const validation = validatePainMonitoring(feedback, { requireAfter24h: true });
         if (!validation.valid) return await reject(400, `Validation failed: ${validation.error}`);

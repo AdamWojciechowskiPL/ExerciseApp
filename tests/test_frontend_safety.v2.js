@@ -91,13 +91,6 @@ test('the SOS mode no longer exists', async () => {
     await signIn();
     const protocol = generateBioProtocol({ mode: 'reset', focusZone: 'full_body', durationMin: 5, userContext: {} });
     assert.notEqual(protocol.mode, 'sos');
-    const { assistant } = await load('assistantEngine.js');
-    const plan = { warmup: [], main: [{ sets: '3', reps_or_time: '10' }], cooldown: [] };
-    for (let level = 0; level <= 10; level++) {
-        const { main, _modificationInfo } = assistant.adjustTrainingVolume(plan, level);
-        assert.ok(Number(main[0].sets) <= 3, `level ${level} must not add sets`);
-        assert.ok(['standard', 'eco', 'care'].includes(_modificationInfo.appliedMode));
-    }
 });
 
 test('manual swap offers a safe exercise or keeps the original', async () => {
@@ -114,27 +107,15 @@ test('manual swap offers a safe exercise or keeps the original', async () => {
     }
 });
 
-test('stopping for pain removes the remaining sets of this exercise and leaves no stray breaks', async () => {
-    const { removeRemainingSets } = await load('training.js');
-    const work = (id, uniqueId) => ({ isWork: true, exerciseId: id, uniqueId });
-    const rest = { isWork: false, isRest: true };
-    const steps = [rest, work('a', 1), rest, work('a', 2), rest, work('b', 3), rest, work('a', 4), rest, work('c', 5)];
-    const result = removeRemainingSets(steps, 1);
-    assert.deepEqual(result.map((step) => step.uniqueId || 'rest'), ['rest', 1, 'rest', 3, 'rest', 5]);
-    assert.deepEqual(removeRemainingSets([work('a', 1), rest, work('a', 2)], 0).length, 1);
-});
-
 test('next-day question: only the last session, from the next day, for three days', async () => {
     const { getSessionAwaitingNextDayAnswer, buildPainFeedback } = await load('ui/painCheck.js');
-    const { mergeSessionParams } = await load('state.js');
     const state = await signIn();
     const now = new Date('2026-12-10T08:00:00');
     const session = (hoursAgo, feedback) => ({ sessionId: hoursAgo, completedAt: new Date(now - hoursAgo * 3600 * 1000).toISOString(), feedback });
     const ask = (...sessions) => { state.userProgress = { day: sessions }; return getSessionAwaitingNextDayAnswer(now)?.sessionId ?? null; };
 
-    mergeSessionParams({ baselinePain: 3 });
     const answered = buildPainFeedback(4);
-    assert.deepEqual(answered, { type: 'pain_monitoring', schema_version: 1, baseline_nprs: 3, during: { max_nprs: 4 } });
+    assert.deepEqual(answered, { type: 'pain_monitoring', schema_version: 1, during: { max_nprs: 4 } });
 
     assert.equal(ask(session(2, answered)), null, 'same day');
     assert.equal(ask(session(14, answered)), 14);

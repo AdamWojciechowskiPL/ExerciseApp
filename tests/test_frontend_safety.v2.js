@@ -107,22 +107,9 @@ test('manual swap offers a safe exercise or keeps the original', async () => {
     }
 });
 
-test('next-day question: only the last session, from the next day, for three days', async () => {
-    const { getSessionAwaitingNextDayAnswer, buildPainFeedback } = await load('ui/painCheck.js');
-    const state = await signIn();
-    const now = new Date('2026-12-10T08:00:00');
-    const session = (hoursAgo, feedback) => ({ sessionId: hoursAgo, completedAt: new Date(now - hoursAgo * 3600 * 1000).toISOString(), feedback });
-    const ask = (...sessions) => { state.userProgress = { day: sessions }; return getSessionAwaitingNextDayAnswer(now)?.sessionId ?? null; };
-
-    const answered = buildPainFeedback(4);
-    assert.deepEqual(answered, { type: 'pain_monitoring', schema_version: 1, during: { max_nprs: 4 } });
-
-    assert.equal(ask(session(2, answered)), null, 'same day');
-    assert.equal(ask(session(14, answered)), 14);
-    assert.equal(ask(session(80, answered)), null, 'too long ago');
-    assert.equal(ask(session(14, { ...answered, after24h: {} })), null, 'already answered');
-    assert.equal(ask(session(14, undefined)), null, 'old session without a pain answer');
-    assert.equal(ask(session(2, answered), session(20, answered)), null, 'newer session already done');
+test('pain feedback carries only the pain reported after training', async () => {
+    const { buildPainFeedback } = await load('ui/painCheck.js');
+    assert.deepEqual(buildPainFeedback(4), { type: 'pain_monitoring', schema_version: 1, during: { max_nprs: 4 } });
 });
 
 test('safety block works offline and reaches the account later', async () => {

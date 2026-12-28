@@ -15,9 +15,10 @@ const feedback = (during, after) => ({
 });
 const session = (id, fb, logs = []) => ({ session_id: id, completed_at: `2026-12-0${id}T10:00:00.000Z`, session_data: { feedback: fb, sessionLog: logs } });
 
-test('session status: no next-day answer is unknown, not green', () => {
+test('session status: the pain reported after training is enough, no rating is unknown', () => {
     assert.equal(evaluateSessionPain(null).status, 'unknown');
-    assert.equal(evaluateSessionPain(feedback(2)).status, 'unknown');
+    assert.equal(evaluateSessionPain(feedback(2)).status, 'green');
+    assert.equal(evaluateSessionPain({ type: 'pain_monitoring' }).status, 'unknown');
     assert.equal(evaluateSessionPain(feedback(2, {})).status, 'green');
     assert.equal(evaluateSessionPain(feedback(6)).status, 'amber');
     assert.equal(evaluateSessionPain(feedback(8)).status, 'red');
@@ -28,9 +29,9 @@ test('session status: no next-day answer is unknown, not green', () => {
 test('green streak skips unanswered sessions and ends on the first painful one', () => {
     const green = { feedback: feedback(1, {}) };
     assert.equal(analyzePainResponse([green, green, green]).greenStreak, 3);
-    const unanswered = { feedback: feedback(1) };
+    const unanswered = { feedback: undefined };
     const painful = { feedback: feedback(6) };
-    assert.equal(analyzePainResponse([green, unanswered, green, unanswered, green]).greenStreak, 3, 'two sessions a day, one answer');
+    assert.equal(analyzePainResponse([green, unanswered, green, unanswered, green]).greenStreak, 3, 'sessions without a rating are skipped');
     assert.equal(analyzePainResponse([green, painful, green]).greenStreak, 1);
     assert.equal(analyzePainResponse([unanswered, green]).painStatus, 'unknown', 'an old green answer is not repeated');
     assert.equal(analyzePainResponse([unanswered, painful, green]).painStatus, 'amber', 'a warning lasts until a green answer');
@@ -84,9 +85,9 @@ test('evolution through save-session: two easy sessions and a green last status'
         return (await call('save-session', saveBody({ feedback: current, sessionLog: easy }))).body.adaptation?.type || null;
     };
     assert.equal(await run([]), null);
-    assert.equal(await run([session(1, feedback(1), easy)]), null, 'missing next-day answer');
+    assert.equal(await run([session(1, undefined, easy)]), null, 'no pain rating before');
     assert.equal(await run([session(1, feedback(1, {}), easy)], feedback(7)), null, 'pain during this session');
-    assert.equal(await run([session(1, feedback(1, {}), easy)]), 'evolution');
+    assert.equal(await run([session(1, feedback(1), easy)]), 'evolution');
 });
 
 test('next-day answer: the server computes the difference and stores it on the real session', async () => {

@@ -9,6 +9,7 @@ import { checkNewBadges } from '../../gamification.js';
 import { mapDifficultySelectionToRating, buildExerciseDifficultyRatingsPayload } from '../../shared/exercise-difficulty-rating.mjs';
 import { buildExerciseRatingsPayload } from '../../shared/summary-feedback-payload.mjs';
 import { buildPainFeedback, generatePainScaleHTML, readPainScale, refreshPlan } from '../painCheck.js';
+import { shouldRefreshPlanForPain } from '../../clinicalContext.js';
 
 let sessionAffinityDeltas = {};
 let sessionDifficultyRatings = {};
@@ -320,8 +321,8 @@ export async function handleSummarySubmit(e) {
             }
         }
 
-        const needsLighterPlan = maxPain > MAX_ACCEPTED_PAIN;
-        if (needsLighterPlan) await refreshPlan();
+        // Plan przeliczamy po silnym bólu, a także po dobrej sesji, gdy bieżący plan jest jeszcze złagodzony.
+        if (maxPain > MAX_ACCEPTED_PAIN || shouldRefreshPlanForPain('green')) await refreshPlan();
 
         state.currentTrainingDate = null;
         state.sessionLog = [];

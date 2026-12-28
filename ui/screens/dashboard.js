@@ -21,7 +21,6 @@ import dataStore from '../../dataStore.js';
 import { initWizard } from '../wizard.js';
 import { handleHistoryInteractions } from '../historyInteractions.js';
 import { generateSafetyBlockHTML, getActiveSafetyBlock } from '../../safetyGate.js';
-import { createNextDayCard, getSessionAwaitingNextDayAnswer } from '../painCheck.js';
 
 // --- POMOCNICZE FUNKCJE STORAGE ---
 // savePlanToStorage is now imported from utils.js
@@ -383,9 +382,6 @@ export const renderMainScreen = async (isLoading = false) => {
 
     renderHero();
     containers.days.innerHTML = '';
-
-    const unansweredSession = getSessionAwaitingNextDayAnswer();
-    if (unansweredSession) containers.days.appendChild(createNextDayCard(unansweredSession, () => renderMainScreen(false)));
 
     const todaysSessions = state.userProgress[todayISO] || [];
     const completedSession = todaysSessions.find(s => s.status === 'completed');

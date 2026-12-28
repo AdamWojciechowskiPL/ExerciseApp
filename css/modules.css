@@ -2037,7 +2037,6 @@ input[type="range"] {
     color: var(--muted-text-color);
 }
 
-.next-day-card,
 .safety-block {
     margin-bottom: 1.25rem;
     padding: 1rem;
@@ -2048,15 +2047,8 @@ input[type="range"] {
     box-shadow: var(--shadow-card);
 }
 
-.next-day-card h3,
 .safety-block h2 {
     margin: 0 0 0.5rem;
-}
-
-.next-day-options {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
 }
 
 .safety-block {

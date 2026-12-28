@@ -11,7 +11,7 @@ import dataStore from '../../dataStore.js';
 import { workoutMixer } from '../../workoutMixer.js';
 import { getUserPayload } from '../../auth.js';
 import { scaleProtocol } from '../../protocolGenerator.js';
-import { createNextDayCard, getSessionAwaitingNextDayAnswer, redirectIfTrainingOnHold } from '../painCheck.js';
+import { redirectIfTrainingOnHold } from '../painCheck.js';
 
 // --- RENDEROWANIE PROTOKOŁU (Z SUWAKIEM) ---
 export const renderProtocolStart = async (protocol) => {
@@ -270,7 +270,6 @@ export const renderPreTrainingScreen = async (dayId, useDynamicPlan = false) => 
     };
 
     screen.innerHTML = `
-        <div id="next-day-container"></div>
         <div id="pre-training-header-container"></div>
         <div id="pre-training-list"></div>
 
@@ -347,15 +346,6 @@ export const renderPreTrainingScreen = async (dayId, useDynamicPlan = false) => 
     };
 
     updateScreen();
-
-    const unansweredSession = getSessionAwaitingNextDayAnswer();
-    if (unansweredSession) {
-        const nextDayCard = createNextDayCard(unansweredSession, async () => {
-            const { renderMainScreen } = await import('./dashboard.js');
-            await renderMainScreen(false);
-        });
-        screen.querySelector('#next-day-container').appendChild(nextDayCard);
-    }
 
     listContainer.addEventListener('click', (e) => {
         const btn = e.target.closest('.swap-btn');

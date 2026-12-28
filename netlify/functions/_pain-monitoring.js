@@ -7,7 +7,7 @@ const PAIN_CONFIG = {
     modifiers: { green: 1.0, unknown: 1.0, amber: 0.9, red: 0.75 }
 };
 
-// Dwie sesje dziennie z jedną odpowiedzią: do serii trzech zielonych potrzeba co najmniej sześciu sesji.
+// Tyle ostatnich sesji bierzemy pod uwagę przy ocenie bólu.
 const PAIN_HISTORY_SESSIONS = 10;
 
 const HARD_LOG_STATUS = 'stopped_pain';
@@ -17,8 +17,8 @@ const isDirectionalWorsening = (after24h) => Boolean(after24h) && (
 );
 
 /**
- * Status jednej sesji. Zielony wymaga odpowiedzi z następnego dnia; jej brak daje "unknown",
- * czyli ani zmniejszenia obciążenia, ani progresji.
+ * Status jednej sesji. Wystarcza ból zgłoszony po treningu; odpowiedź z następnego dnia (starsze sesje) może go
+ * tylko pogorszyć. Bez oceny bólu status to "unknown", czyli ani zmniejszenia obciążenia, ani progresji.
  */
 function evaluateSessionPain(feedback) {
     if (!feedback || feedback.type !== 'pain_monitoring') return { status: 'unknown', reason: 'no_answer', duringMax: 0, delta: 0 };
@@ -36,7 +36,8 @@ function evaluateSessionPain(feedback) {
         || hasMorningSymptoms || after?.response === 'worse') {
         return result('amber', 'moderate_symptoms');
     }
-    return after ? result('green', 'ok') : result('unknown', 'no_next_day_answer');
+    const isRated = Boolean(after) || Number.isFinite(feedback.during?.max_nprs);
+    return isRated ? result('green', 'ok') : result('unknown', 'no_pain_rating');
 }
 
 // Odpowiedzi opisujące bieżący ból. wizard_completed_at odróżnia nową ankietę z tymi samymi odpowiedziami od odświeżenia planu.

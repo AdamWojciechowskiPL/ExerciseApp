@@ -1,6 +1,7 @@
 import { state, mergeSessionParams } from '../../state.js';
 import { screens, initializeFocusElements, focus } from '../../dom.js';
-import { getActiveTrainingPlan, getHydratedDay, getISODate, parseSetCount, calculateSmartDuration, calculateSystemLoad, calculateClinicalProfile, getSessionFocus, savePlanToStorage } from '../../utils.js';
+import { getActiveTrainingPlan, getHydratedDay, getISODate, parseSetCount, calculateSmartDuration, calculateClinicalProfile, getSessionFocus, savePlanToStorage } from '../../utils.js';
+import { describePlanLoad, getTopLoadExercises } from '../../training/trainingLoad.js';
 import { navigateTo, showLoader, hideLoader } from '../core.js';
 import { generatePreTrainingCardHTML, getAffinityBadge } from '../templates.js';
 import { renderSwapModal, renderPreviewModal } from '../modals.js';
@@ -203,15 +204,10 @@ export const renderPreTrainingScreen = async (dayId, useDynamicPlan = false) => 
 
     const renderHeader = () => {
         const estimatedMinutes = calculateSmartDuration(dayPlan);
-        const systemLoad = calculateSystemLoad(dayPlan);
+        const load = describePlanLoad(dayPlan);
+        const topLoadNames = getTopLoadExercises(dayPlan).join(', ');
         const clinicalTags = calculateClinicalProfile(dayPlan);
         const focusArea = getSessionFocus(dayPlan);
-
-        let loadColor = '#4ade80';
-        let loadLabel = 'Lekki';
-        if (systemLoad > 30) { loadColor = '#facc15'; loadLabel = 'Umiarkowany'; }
-        if (systemLoad > 60) { loadColor = '#fb923c'; loadLabel = 'Wymagający'; }
-        if (systemLoad > 85) { loadColor = '#ef4444'; loadLabel = 'Maksymalny'; }
 
         const equipmentText = formatEquipmentList([...(dayPlan.warmup || []), ...(dayPlan.main || []), ...(dayPlan.cooldown || [])]);
 
@@ -250,12 +246,13 @@ export const renderPreTrainingScreen = async (dayId, useDynamicPlan = false) => 
 
             <div class="load-metric-container" style="margin-top:15px; margin-bottom:15px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; color:#475569; margin-bottom:5px;">
-                    <span style="font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">Obciążenie: <span style="color:${loadColor === '#4ade80' ? '#16a34a' : loadColor}">${loadLabel}</span></span>
-                    <span style="font-weight:600; opacity:0.8;">${systemLoad}%</span>
+                    <span style="font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">Obciążenie: ${load.label || `${load.points} pkt`}</span>
+                    <span style="font-weight:600; opacity:0.8;">${load.label ? `${load.percent}% zwykłego` : 'Porównanie po 3 treningach'}</span>
                 </div>
                 <div style="width:100%; height:6px; background:#f1f5f9; border-radius:3px; overflow:hidden;">
-                    <div style="width:${systemLoad}%; height:100%; background:${loadColor}; border-radius:3px; transition: width 0.5s ease;"></div>
+                    <div style="width:${load.barWidth}%; height:100%; background:${load.color}; border-radius:3px; transition: width 0.5s ease;"></div>
                 </div>
+                <p style="margin:6px 0 0; font-size:0.75rem; color:#64748b;">Najwięcej wnoszą: ${topLoadNames}</p>
             </div>
 
             <div class="wc-tags" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:1.2rem;">

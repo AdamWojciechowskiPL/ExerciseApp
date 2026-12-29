@@ -106,6 +106,13 @@ export const renderSettingsScreen = () => {
                         <span class="slider round"></span>
                     </label>
                 </div>
+                <div class="toggle-row">
+                    <div class="toggle-label"><strong>Animacja w czasie przygotowania</strong><p>Przed ćwiczeniem od razu widać animację zamiast opisu. Dotknięcie karty przełącza widok.</p></div>
+                    <label class="switch">
+                        <input type="checkbox" id="setting-prep-animation" aria-label="Animacja w czasie przygotowania" ${state.settings.prepAnimation ? 'checked' : ''}>
+                        <span class="slider round"></span>
+                    </label>
+                </div>
             </div>
 
             <button type="submit" class="action-btn" style="margin-top: 2rem; margin-bottom: 3rem;">Zapisz Zmiany</button>
@@ -167,6 +174,7 @@ export const renderSettingsScreen = () => {
             state.settings.appStartDate = screen.querySelector('#setting-start-date').value;
             state.settings.ttsEnabled = screen.querySelector('#setting-tts').checked;
             state.tts.isSoundOn = state.settings.ttsEnabled;
+            state.settings.prepAnimation = screen.querySelector('#setting-prep-animation').checked;
 
             state.settings.secondsPerRep = newSecondsPerRep;
             state.settings.restTimeFactor = newRestFactor;

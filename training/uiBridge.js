@@ -1,5 +1,6 @@
 import { state } from '../state.js';
 import { focus } from '../dom.js';
+import { bodyFigureSvg, getExerciseProfile } from './exerciseProfile.js';
 
 export function fitText(element) {
     if (!element) return;
@@ -51,62 +52,72 @@ export function updatePauseButtonState() {
     if (focus.timerDisplay) focus.timerDisplay.style.opacity = '1';
 }
 
+function sectionClass(sectionName) {
+    const name = (sectionName || '').toLowerCase();
+    if (name.includes('rozgrzewka') || name.includes('warmup') || name.includes('start')) return 'section-warmup';
+    if (name.includes('schłodzenie') || name.includes('cooldown') || name.includes('koniec')) return 'section-cooldown';
+    return 'section-main';
+}
+
+/** Kolejne serie tego samego ćwiczenia tworzą jedną grupę na pasku. */
+function groupStepsByExercise(steps) {
+    const groups = [];
+    steps.forEach((step, index) => {
+        if (!step.isWork) return;
+        const key = `${step.sectionName}|${step.exerciseId || step.id}`;
+        const last = groups[groups.length - 1];
+        if (last?.key === key) last.indexes.push(index);
+        else groups.push({ key, step, indexes: [index] });
+    });
+    return groups;
+}
+
 export function initProgressBar() {
     if (!focus.progressContainer) return;
-    focus.progressContainer.innerHTML = '';
 
-    state.flatExercises.forEach((exercise, realIndex) => {
-        if (!exercise.isWork) return;
+    focus.progressContainer.innerHTML = groupStepsByExercise(state.flatExercises).map(({ step, indexes }) => {
+        const segments = indexes
+            .map((index) => `<div class="progress-segment ${sectionClass(step.sectionName)}" data-real-index="${index}"></div>`)
+            .join('');
+        return `<div class="progress-group" data-last-index="${indexes[indexes.length - 1]}" style="flex-grow:${indexes.length}">
+            <div class="progress-segments">${segments}</div>
+            ${bodyFigureSvg(getExerciseProfile(step).zones)}
+        </div>`;
+    }).join('');
+}
 
-        const segment = document.createElement('div');
-        segment.className = 'progress-segment';
-        segment.dataset.realIndex = realIndex;
-
-        const secName = (exercise.sectionName || '').toLowerCase();
-        if (secName.includes('rozgrzewka') || secName.includes('warmup') || secName.includes('start')) {
-            segment.classList.add('section-warmup');
-        } else if (secName.includes('schłodzenie') || secName.includes('cooldown') || secName.includes('koniec')) {
-            segment.classList.add('section-cooldown');
-        } else {
-            segment.classList.add('section-main');
-        }
-
-        focus.progressContainer.appendChild(segment);
-    });
+/** Podpis paska: trenowany obszar, etap treningu i rodzaj pracy. W przerwie dotyczy następnego ćwiczenia. */
+function updateExerciseProfile(step) {
+    if (!focus.exerciseProfile) return;
+    if (!step) {
+        focus.exerciseProfile.innerHTML = '';
+        return;
+    }
+    const { label, zones, kind } = getExerciseProfile(step);
+    focus.exerciseProfile.innerHTML = `${bodyFigureSvg(zones)}<div class="exercise-profile-text"><strong></strong><span></span></div>`;
+    focus.exerciseProfile.querySelector('strong').textContent = label;
+    focus.exerciseProfile.querySelector('span').textContent = [kind, step.sectionName].filter(Boolean).join(' · ');
 }
 
 export function updateProgressBar() {
     if (!focus.progressContainer) return;
 
     const currentIndex = state.currentExerciseIndex;
-    const currentExercise = state.flatExercises[currentIndex];
-    const segments = focus.progressContainer.querySelectorAll('.progress-segment');
+    const isRest = !state.flatExercises[currentIndex]?.isWork;
+    const targetIndex = state.flatExercises.findIndex((step, index) => index >= currentIndex && step.isWork);
 
-    segments.forEach((segment) => {
-        const segmentRealIndex = parseInt(segment.dataset.realIndex, 10);
+    focus.progressContainer.querySelectorAll('.progress-segment').forEach((segment) => {
+        const index = parseInt(segment.dataset.realIndex, 10);
         segment.classList.remove('completed', 'active', 'rest-pulse', 'paused-active');
-
-        if (segmentRealIndex < currentIndex) {
-            segment.classList.add('completed');
-            return;
-        }
-
-        if (segmentRealIndex === currentIndex) {
-            segment.classList.add(state.isPaused ? 'paused-active' : 'active');
-            return;
-        }
-
-        if (currentExercise && !currentExercise.isWork && segmentRealIndex > currentIndex && !state.isPaused) {
-            let nextWorkIndex = -1;
-            for (let i = currentIndex + 1; i < state.flatExercises.length; i++) {
-                if (state.flatExercises[i].isWork) {
-                    nextWorkIndex = i;
-                    break;
-                }
-            }
-            if (segmentRealIndex === nextWorkIndex) {
-                segment.classList.add('rest-pulse');
-            }
-        }
+        if (index < currentIndex) segment.classList.add('completed');
+        else if (index === currentIndex) segment.classList.add(state.isPaused ? 'paused-active' : 'active');
+        else if (isRest && index === targetIndex && !state.isPaused) segment.classList.add('rest-pulse');
     });
+
+    focus.progressContainer.querySelectorAll('.progress-group').forEach((group) => {
+        group.classList.toggle('completed', parseInt(group.dataset.lastIndex, 10) < currentIndex);
+        group.classList.toggle('current', !!group.querySelector(`[data-real-index="${targetIndex}"]`));
+    });
+
+    updateExerciseProfile(state.flatExercises[targetIndex]);
 }

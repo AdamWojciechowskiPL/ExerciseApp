@@ -112,6 +112,40 @@ export function moveToPreviousExercise() {
     }
 }
 
+/** Karta z animacją i opisem. Dotknięcie przełącza widok (ui/screens/training.js). */
+function showVisualCard(exercise, stepIndex, preferAnimation) {
+    const animContainer = document.getElementById('focus-animation-container');
+    const descContainer = document.getElementById('focus-description');
+    const flipIndicator = document.querySelector('.flip-indicator');
+    if (!animContainer || !descContainer) return;
+
+    const hasAnimation = !!exercise?.hasAnimation;
+    const showAnimation = (isVisible) => {
+        animContainer.classList.toggle('hidden', !isVisible);
+        descContainer.classList.toggle('hidden', isVisible);
+    };
+    animContainer.innerHTML = hasAnimation ? '<div class="spinner-dots"></div>' : '';
+    flipIndicator?.classList.toggle('hidden', !hasAnimation);
+    showAnimation(hasAnimation && preferAnimation);
+    if (!hasAnimation) return;
+
+    dataStore.fetchExerciseAnimation(exercise.exerciseId || exercise.id).then((rawSvg) => {
+        if (state.currentExerciseIndex !== stepIndex) return;
+        if (!rawSvg) {
+            animContainer.innerHTML = '';
+            flipIndicator?.classList.add('hidden');
+            showAnimation(false);
+            return;
+        }
+        const cleanSvg = processSVG(rawSvg);
+        animContainer.innerHTML = cleanSvg;
+        if (state.flatExercises[stepIndex].isWork) {
+            exercise.animationSvg = cleanSvg;
+            syncStateToChromecast();
+        }
+    });
+}
+
 export async function startExercise(index, isResuming = false) {
     state.currentExerciseIndex = index;
     const exercise = state.flatExercises[index];
@@ -120,33 +154,9 @@ export async function startExercise(index, isResuming = false) {
     updateProgressBar();
     updatePauseButtonState();
 
-    const animContainer = document.getElementById('focus-animation-container');
-    const descContainer = document.getElementById('focus-description');
-    const flipIndicator = document.querySelector('.flip-indicator');
-
-    if (animContainer) animContainer.innerHTML = '';
-
-    if (exercise.hasAnimation && exercise.isWork) {
-        if (animContainer) {
-            animContainer.classList.remove('hidden');
-            animContainer.innerHTML = '<div class="spinner-dots"></div><style>.spinner-dots { width:30px; height:30px; border:4px solid #ccc; border-top-color:var(--primary-color); border-radius:50%; animation:spin 1s linear infinite; }</style>';
-        }
-        if (descContainer) descContainer.classList.add('hidden');
-        if (flipIndicator) flipIndicator.classList.remove('hidden');
-
-        dataStore.fetchExerciseAnimation(exercise.exerciseId || exercise.id).then((rawSvg) => {
-            if (rawSvg && state.currentExerciseIndex === index) {
-                const cleanSvg = processSVG(rawSvg);
-                exercise.animationSvg = cleanSvg;
-                if (animContainer) animContainer.innerHTML = cleanSvg;
-                syncStateToChromecast();
-            }
-        });
-    } else {
-        if (animContainer) animContainer.classList.add('hidden');
-        if (descContainer) descContainer.classList.remove('hidden');
-        if (flipIndicator) flipIndicator.classList.add('hidden');
-    }
+    // W przerwie karta pokazuje następne ćwiczenie: opis albo od razu animację, zależnie od ustawienia.
+    const shownExercise = exercise.isWork ? exercise : state.flatExercises[index + 1];
+    showVisualCard(shownExercise, index, exercise.isWork || state.settings.prepAnimation === true);
 
     if (exercise.isWork) {
         focus.exerciseName.textContent = exercise.name;
@@ -196,9 +206,6 @@ export async function startExercise(index, isResuming = false) {
             }
         }
     } else {
-        if (animContainer) animContainer.classList.add('hidden');
-        if (descContainer) descContainer.classList.remove('hidden');
-        if (flipIndicator) flipIndicator.classList.add('hidden');
         if (focus.affinityBadge) focus.affinityBadge.innerHTML = '';
 
         const upcomingExercise = state.flatExercises[index + 1];
@@ -211,10 +218,6 @@ export async function startExercise(index, isResuming = false) {
             const nextTempo = upcomingExercise.tempo_or_iso || 'Kontrolowane';
             focus.tempo.textContent = `Tempo: ${nextTempo}`;
             focus.tempo.classList.remove('hidden');
-        }
-
-        if (upcomingExercise.hasAnimation) {
-            dataStore.fetchExerciseAnimation(upcomingExercise.exerciseId || upcomingExercise.id);
         }
 
         focus.repBasedDoneBtn.classList.add('hidden');

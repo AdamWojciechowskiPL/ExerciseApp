@@ -11,6 +11,7 @@ const defaultSettings = {
     equipment: [],
     schedule: {},
     ttsEnabled: true,
+    prepAnimation: false, // w przerwie od razu animacja następnego ćwiczenia zamiast opisu
     secondsPerRep: 6,
     restTimeFactor: 1.0,
     wizardData: {},

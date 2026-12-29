@@ -441,9 +441,10 @@ export const renderTrainingScreen = () => {
     // --- USUNIĘTO div#focus-rating-container Z HTML ---
     screens.training.innerHTML = `
     <div class="focus-view">
-        <div id="focus-progress-bar" class="focus-progress-container"></div>
+        <div id="focus-progress-bar" class="focus-progress-container" aria-hidden="true"></div>
         <div class="focus-header-minimal">
             <button id="exit-training-btn" class="close-training-btn" aria-label="Zakończ trening"><svg width="18" height="18" aria-hidden="true"><use href="#icon-close"/></svg></button>
+            <div id="focus-exercise-profile" class="exercise-profile"></div>
             <div id="focus-total-time" class="session-elapsed-time">00:00</div>
         </div>
         <div class="focus-timer-container"><p id="focus-timer-display"></p></div>

@@ -220,14 +220,107 @@
 
 .focus-progress-container {
     width: 100%;
+    display: flex;
+    gap: 5px;
+    margin-bottom: 6px;
+    flex-shrink: 0;
+}
+
+.progress-group {
+    flex: 1 1 0;
+    min-width: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+.progress-segments {
+    width: 100%;
     height: 8px;
     display: flex;
     gap: 2px;
-    margin-bottom: 10px;
     background: rgba(0, 0, 0, 0.2);
     border-radius: 4px;
-    overflow: hidden;
+}
+
+/* Sylwetka: jasne pole to trenowany obszar ciała. */
+.body-figure {
+    height: 22px;
+    width: 10px;
     flex-shrink: 0;
+}
+
+.body-zone {
+    fill: rgba(255, 255, 255, 0.25);
+}
+
+.body-zone.is-trained {
+    fill: var(--gold-color);
+}
+
+.progress-group .body-figure {
+    opacity: 0.45;
+    transition: opacity 0.3s ease;
+}
+
+.progress-group.completed .body-figure {
+    opacity: 0.8;
+}
+
+.progress-group.current .body-figure {
+    opacity: 1;
+}
+
+.progress-group.completed .body-zone.is-trained {
+    fill: var(--accent-color);
+}
+
+.exercise-profile {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 0 8px;
+}
+
+.exercise-profile .body-figure {
+    height: 40px;
+    width: 18px;
+}
+
+.exercise-profile-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+}
+
+.exercise-profile-text strong {
+    font-size: 1rem;
+}
+
+.exercise-profile-text span {
+    font-size: 0.8rem;
+    opacity: 0.8;
+}
+
+.exercise-profile-text strong,
+.exercise-profile-text span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.spinner-dots {
+    width: 30px;
+    height: 30px;
+    border: 4px solid #ccc;
+    border-top-color: var(--primary-color);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
 }
 
 .progress-segment {
@@ -243,7 +336,7 @@
 }
 
 .progress-segment.section-main {
-    background-color: rgba(10, 147, 150, 0.3);
+    background-color: rgba(148, 210, 189, 0.32);
 }
 
 .progress-segment.section-cooldown {
@@ -255,7 +348,7 @@
 }
 
 .progress-segment.completed.section-main {
-    background-color: var(--secondary-color);
+    background-color: #2ec4b6;
 }
 
 .progress-segment.completed.section-cooldown {

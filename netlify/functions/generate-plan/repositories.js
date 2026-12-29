@@ -20,7 +20,7 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
         client.query(`SELECT session_data->'sessionLog' as logs, completed_at FROM training_sessions WHERE user_id = $1 AND completed_at > NOW() - INTERVAL '30 days'`, [userId]),
         client.query('SELECT exercise_id, avg_seconds_per_rep FROM user_exercise_stats WHERE user_id = $1', [userId]),
         client.query(`SELECT completed_at, session_data->'feedback' as feedback FROM training_sessions WHERE user_id = $1 ORDER BY completed_at DESC LIMIT ${PAIN_HISTORY_SESSIONS}`, [userId]),
-        client.query('SELECT original_exercise_id, replacement_exercise_id, adjustment_type FROM user_plan_overrides WHERE user_id = $1', [userId]),
+        client.query('SELECT original_exercise_id, replacement_exercise_id, adjustment_type, updated_at FROM user_plan_overrides WHERE user_id = $1', [userId]),
         calculateFatigueProfile(client, userId),
         client.query('SELECT settings FROM user_settings WHERE user_id = $1', [userId])
     ]);
@@ -39,12 +39,14 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
     });
 
     const historyMap = {};
+    const sessionsByExercise = {};
     hR.rows.forEach(r => {
         const sessionDate = new Date(r.completed_at);
         (r.logs || []).forEach(l => {
             const id = l.exerciseId || l.id;
             if (!id || l.status === 'skipped') return;
 
+            (sessionsByExercise[id] ||= new Set()).add(sessionDate.getTime());
             const existing = historyMap[id];
             const sameSession = existing && existing.date && sessionDate.getTime() === existing.date.getTime();
             const incomingSet = Number.isFinite(Number(l.currentSet)) ? Number(l.currentSet) : 0;
@@ -68,6 +70,9 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
             }
         });
     });
+
+    // Liczba sesji z ćwiczeniem w oknie historii: decyduje, kiedy ćwiczenie ustępuje innym.
+    for (const [id, sessions] of Object.entries(sessionsByExercise)) historyMap[id].exposures = sessions.size;
 
     const progressionMap = { sources: new Map(), targets: new Set(), overridesByOriginal: new Map() };
     oR.rows.forEach(r => {

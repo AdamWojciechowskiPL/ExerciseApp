@@ -3,7 +3,7 @@ const { pool, getUserIdFromEvent } = require('./_auth-helper.js');
 const { mergeSafetyBlocks } = require('../../shared/clinical-core/triage.js');
 
 // Pola, które użytkownik zmienia w Ustawieniach. Reszta (ankieta, blokada, faza, daty) należy do serwera.
-const PREFERENCE_FIELDS = ['appStartDate', 'ttsEnabled', 'secondsPerRep', 'restTimeFactor', 'painZones', 'equipment', 'schedule'];
+const PREFERENCE_FIELDS = ['appStartDate', 'ttsEnabled', 'prepAnimation', 'secondsPerRep', 'restTimeFactor', 'painZones', 'equipment', 'schedule'];
 
 const pickPreferences = (incoming) => Object.fromEntries(
   PREFERENCE_FIELDS.filter((field) => incoming[field] !== undefined).map((field) => [field, incoming[field]])

@@ -92,7 +92,7 @@ export const renderHelpScreen = () => {
                         <svg width="24" height="24"><use href="#icon-skip"/></svg> <span><strong>Pomiń:</strong> Przechodzi do kolejnego ćwiczenia bez zaliczenia.</span>
                     </div>
                     <div class="control-pair">
-                        <svg width="24" height="24"><use href="#icon-info"/></svg> <span><strong>Obróć kartę:</strong> Przełącza widok między animacją a opisem.</span>
+                        <svg width="24" height="24"><use href="#icon-info"/></svg> <span><strong>Obróć kartę:</strong> Przełącza widok między animacją a opisem, także w przerwie. W Ustawieniach wybierzesz, co widać najpierw.</span>
                     </div>
                 </div>
             </div>

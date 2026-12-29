@@ -13,8 +13,9 @@ const { applyMicroLoading } = require('../_amps-engine.js');
 const { analyzePainResponse } = require('../_pain-monitoring.js');
 const { derivePainZoneSet, normalizeStringArray, normalizeLowerSet, normalizeDiagnosisSet } = require('../_pain-taxonomy.js');
 const { validateTempoString, enforceTempoByPhaseIntent, SAFE_FALLBACK_TEMPO } = require('../_tempo-validator.js');
-const { normalizeWizardPayload } = require('../_wizard-canonical.js');
+const { normalizeCanonicalArray } = require('../_wizard-canonical.js');
 const structure = require('./session-structure.js');
+const dayIntensity = require('./day-intensity.js');
 
 const { PHASE_IDS } = require('../phase-catalog.js');
 
@@ -79,12 +80,7 @@ function cleanString(str) {
 }
 
 function normalizeHobbySet(rawHobby) {
-    const normalizedPayload = normalizeWizardPayload({ hobby: rawHobby });
-    const normalized = normalizeStringArray(normalizedPayload.hobby)
-        .map(cleanString)
-        .filter(Boolean)
-        .filter(v => v !== 'none' && v !== 'brak');
-    return new Set(normalized);
+    return new Set(normalizeCanonicalArray(rawHobby, 'hobby'));
 }
 
 function resolveValidTempo(rawTempo, fallbackTempo = null) {
@@ -1264,8 +1260,9 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
         candidates, progressionMap?.overridesByOriginal,
         (ex) => calculatePhaseFit(ex, phaseContext) > 0 && structure.structureFactor(ex, 'main', userData, todayState) > 0
     );
-    const allowNovelty = !ctx.isSevere && !['amber', 'red'].includes(ctx.painStatus)
-        && ![PHASE_IDS.REHAB, PHASE_IDS.DELOAD].includes(phaseContext.phaseId);
+    // Przy silnym lub nasilonym bólu, w rehabilitacji i regeneracji nie ma nowości ani mocnych dni.
+    const isProtected = ctx.isSevere || ['amber', 'red'].includes(ctx.painStatus)
+        || [PHASE_IDS.REHAB, PHASE_IDS.DELOAD].includes(phaseContext.phaseId);
 
     const plan = {
         id: `rolling-${Date.now()}`,
@@ -1287,12 +1284,67 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
     };
 
     let fatigueScore = fatigueProfile.fatigueScoreNow;
-    const weeklyUsage = new Map();
-    const weeklyCategoryUsage = new Map();
-    const weeklyFamilyUsage = new Map();
+    let usage = { weeklyUsage: new Map(), weeklyCategoryUsage: new Map(), weeklyFamilyUsage: new Map() };
     const lastPlannedDay = new Map();
+    const pZones = derivePainZoneSet(userData.pain_locations);
     let sessionIndex = 0;
+    let referenceLoad = null; // zwykłe obciążenie przy obecnych ustawieniach; do niego odnosi się dzień lekki i mocny
 
+    /** Układa jedną wersję treningu. Zużycie ćwiczeń zapisuje w kopii stanu, więc odrzucona wersja nie zostawia śladu. */
+    const draftSession = ({ dayNumber, dateString, wave, fatigueState, usage }) => {
+        const session = createInitialSession(dayNumber, targetMin);
+        const sState = {
+            usedIds: new Set(),
+            weeklyUsage: new Map(usage.weeklyUsage),
+            weeklyCategoryUsage: new Map(usage.weeklyCategoryUsage),
+            weeklyFamilyUsage: new Map(usage.weeklyFamilyUsage),
+            sessionCategoryUsage: new Map(), sessionFamilyUsage: new Map(), sessionPlaneUsage: new Map(),
+            historyMap: historyMap || {}, preferencesMap: preferencesMap || {},
+            promoted, lastPlannedDay, dayNumber: structure.toDayNumber(dateString),
+            anchorFamilies, anchorTargetExposure: targetExposure
+        };
+
+        ['warmup', 'main', 'cooldown'].forEach(sec => {
+            const counts = deriveSessionCounts(userData, ctx, targetMin);
+            for (const slot of structure.planSlots(sec, counts[sec], userData, { sessionIndex, allowNovelty: !isProtected })) {
+                const sectionFilter = (c) => {
+                    if (sec === 'warmup' || sec === 'cooldown') { if ((c.difficulty_level || 1) > 2) return false; }
+                    return true;
+                };
+                const ex = pickExerciseForSection(sec, slot, pool, userData, ctx, categoryWeights, sState, pZones, sectionFilter, phaseContext, fatigueProfile);
+                if (ex) {
+                    const rx = prescribeForExercise(ex, sec, userData, ctx, categoryWeights, fatigueState, targetMin, rpeData.volumeModifier, phaseContext, historyMap, wave);
+                    session[sec].push({ ...ex, ...rx });
+                }
+            }
+        });
+
+        if (session.warmup.length > 0) {
+            session.warmup.sort((a, b) => {
+                const aIsBreath = isBreathingCategory(a.category_id);
+                const bIsBreath = isBreathingCategory(b.category_id);
+                if (aIsBreath && !bIsBreath) return -1;
+                if (!aIsBreath && bIsBreath) return 1;
+                return (a.difficulty_level || 1) - (b.difficulty_level || 1);
+            });
+        }
+        if (session.cooldown.length > 0) {
+            session.cooldown.sort((a, b) => {
+                const aIsBreath = isBreathingCategory(a.category_id);
+                const bIsBreath = isBreathingCategory(b.category_id);
+                if (aIsBreath && !bIsBreath) return 1;
+                if (!aIsBreath && bIsBreath) return -1;
+                return (b.difficulty_level || 1) - (a.difficulty_level || 1);
+            });
+        }
+
+        expandSessionToTarget(session, pool, userData, ctx, categoryWeights, sState, pZones, paceMap, fatigueProfile, fatigueState, targetMin, rpeData.volumeModifier, phaseContext, historyMap, wave);
+        shrinkSessionToTarget(session, userData, paceMap, targetMin, phaseContext);
+        session.main = structure.orderMain(session.main, preferencesMap);
+        return { session, usage: sState, load: dayIntensity.sessionLoad(session, { preferencesMap, paceMap, userData }) };
+    };
+
+    // Fala obciążenia biegnie po treningach w fazie, a nie po dniach od wygenerowania planu.
     const undulationWave = [1.0, 0.85, 1.15, 0.9, 0.8, 1.2, 1.0];
 
     // ZMIANA: Obliczamy ile sesji pozostało do końca fazy
@@ -1306,9 +1358,6 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
         const isScheduled = schedulePattern.includes(dayOfWeek);
         const isForcedRest = forcedRestDates.has(dateString);
 
-        // Fala obciążenia biegnie po treningach w fazie, a nie po dniach od wygenerowania planu.
-        const dailyUndulation = undulationWave[((Number(currentSessionsDone) || 0) + sessionIndex) % undulationWave.length];
-
         if (dayOffset > 0) fatigueScore = Math.round(fatigueScore * 0.6);
 
         if (isScheduled && !isForcedRest) {
@@ -1318,68 +1367,23 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
                 break;
             }
 
-            let costOfSession = 25 * dailyUndulation;
+            const context = {
+                dayNumber: dayOffset + 1, dateString, usage,
+                fatigueState: fatigueScore >= fatigueProfile.fatigueThresholdFilter ? 'fatigued' : 'fresh'
+            };
+            const canPush = !isProtected && context.fatigueState !== 'fatigued';
+            const intensity = dayIntensity.forWave(undulationWave[((Number(currentSessionsDone) || 0) + sessionIndex) % undulationWave.length], canPush);
+            referenceLoad ??= dayIntensity.medianLoad(() => draftSession({ ...context, wave: 1 }));
+            const chosen = dayIntensity.pickDraft(() => draftSession({ ...context, wave: intensity.wave }), referenceLoad * intensity.loadTarget);
+            const { session } = chosen;
+            usage = chosen.usage;
+
             const sessionTitleSuffix = phaseContext.isOverride ? OVERRIDE_TITLE_SUFFIX[phaseContext.phaseId] || '' : '';
-            const session = createInitialSession(dayOffset + 1, targetMin);
-
-            let intensityLabel = "";
-            if (dailyUndulation > 1.1) intensityLabel = " (Mocny)";
-            else if (dailyUndulation < 0.9) intensityLabel = " (Lekki)";
-
+            const intensityLabel = dayIntensity.labelFor(intensity, chosen.load, referenceLoad);
             session.title = `Trening ${currentDate.toLocaleDateString('pl-PL', { weekday: 'long' })}${intensityLabel} ${sessionTitleSuffix}`.trim();
             session.date = dateString;
             session.type = 'workout';
-            const pZones = derivePainZoneSet(userData.pain_locations);
-
-            const sState = {
-                usedIds: new Set(),
-                weeklyUsage, weeklyCategoryUsage, weeklyFamilyUsage,
-                sessionCategoryUsage: new Map(), sessionFamilyUsage: new Map(), sessionPlaneUsage: new Map(),
-                historyMap: historyMap || {}, preferencesMap: preferencesMap || {},
-                promoted, lastPlannedDay, dayNumber: structure.toDayNumber(dateString),
-                anchorFamilies, anchorTargetExposure: targetExposure
-            };
-
-            const currentLoopFatigueState = fatigueScore >= fatigueProfile.fatigueThresholdFilter ? 'fatigued' : 'fresh';
-
-            ['warmup', 'main', 'cooldown'].forEach(sec => {
-                const counts = deriveSessionCounts(userData, ctx, targetMin);
-                for (const slot of structure.planSlots(sec, counts[sec], userData, { sessionIndex, allowNovelty })) {
-                    const sectionFilter = (c) => {
-                        if (sec === 'warmup' || sec === 'cooldown') { if ((c.difficulty_level || 1) > 2) return false; }
-                        return true;
-                    };
-                    const ex = pickExerciseForSection(sec, slot, pool, userData, ctx, categoryWeights, sState, pZones, sectionFilter, phaseContext, fatigueProfile);
-                    if (ex) {
-                        const rx = prescribeForExercise(ex, sec, userData, ctx, categoryWeights, currentLoopFatigueState, targetMin, rpeData.volumeModifier, phaseContext, historyMap, dailyUndulation);
-                        session[sec].push({ ...ex, ...rx });
-                    }
-                }
-            });
-
-            if (session.warmup.length > 0) {
-                session.warmup.sort((a, b) => {
-                    const aIsBreath = isBreathingCategory(a.category_id);
-                    const bIsBreath = isBreathingCategory(b.category_id);
-                    if (aIsBreath && !bIsBreath) return -1;
-                    if (!aIsBreath && bIsBreath) return 1;
-                    return (a.difficulty_level || 1) - (b.difficulty_level || 1);
-                });
-            }
-            if (session.cooldown.length > 0) {
-                session.cooldown.sort((a, b) => {
-                    const aIsBreath = isBreathingCategory(a.category_id);
-                    const bIsBreath = isBreathingCategory(b.category_id);
-                    if (aIsBreath && !bIsBreath) return 1;
-                    if (!aIsBreath && bIsBreath) return -1;
-                    return (b.difficulty_level || 1) - (a.difficulty_level || 1);
-                });
-            }
-
-            expandSessionToTarget(session, pool, userData, ctx, categoryWeights, sState, pZones, paceMap, fatigueProfile, currentLoopFatigueState, targetMin, rpeData.volumeModifier, phaseContext, historyMap, dailyUndulation);
-            shrinkSessionToTarget(session, userData, paceMap, targetMin, phaseContext);
-            session.main = structure.orderMain(session.main, preferencesMap);
-            ['warmup', 'main', 'cooldown'].forEach((sec) => session[sec].forEach((ex) => lastPlannedDay.set(ex.id, sState.dayNumber)));
+            ['warmup', 'main', 'cooldown'].forEach((sec) => session[sec].forEach((ex) => lastPlannedDay.set(ex.id, structure.toDayNumber(dateString))));
             sessionIndex++;
             const finalDur = Math.round(estimateSessionDurationSeconds(session, userData, paceMap, phaseContext) / 60);
             session.estimatedDurationMin = finalDur;
@@ -1389,7 +1393,7 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
             // ZMIANA: Zmniejszamy licznik dostępnych sesji po wygenerowaniu treningu
             sessionsRemaining--;
 
-            fatigueScore += costOfSession;
+            fatigueScore += 25 * intensity.wave;
             fatigueScore = Math.min(MAX_BUCKET_CAPACITY, Math.max(0, fatigueScore));
         } else {
             fatigueScore = Math.max(0, fatigueScore - 50);

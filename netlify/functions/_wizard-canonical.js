@@ -26,8 +26,14 @@ function normalizeEntry(value, group) {
     return aliasMap[raw] || raw;
 }
 
+const allowedByGroup = new Map();
+function allowedValues(group) {
+    if (!allowedByGroup.has(group)) allowedByGroup.set(group, new Set((CANONICAL[group] || []).map(v => String(v).toLowerCase())));
+    return allowedByGroup.get(group);
+}
+
 function normalizeCanonicalArray(values, group) {
-    const allowed = new Set((CANONICAL[group] || []).map(v => String(v).toLowerCase()));
+    const allowed = allowedValues(group);
     if (!Array.isArray(values)) return [];
 
     const out = [];
@@ -75,7 +81,7 @@ function normalizeMedicalClearance(raw) {
 }
 
 function normalizeCanonicalValue(value, group) {
-    const allowed = new Set((CANONICAL[group] || []).map(v => String(v).toLowerCase()));
+    const allowed = allowedValues(group);
     const normalized = normalizeEntry(value, group);
     return allowed.has(normalized) ? normalized : '';
 }

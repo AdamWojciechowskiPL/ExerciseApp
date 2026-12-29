@@ -1,85 +1,48 @@
 import { state } from '../state.js';
-import { generateFlatExercises } from './flatPlanGenerator.js';
-import { getExerciseProfile } from './exerciseProfile.js';
+import '../shared/training-load-core.js';
 
 /**
- * Obciążenie treningu = suma po seriach: minuty pracy × wysiłek ćwiczenia (1–10).
- * Czas treningu jest zwykle stały, dlatego o różnicach decydują atrybuty ćwiczeń.
+ * Obciążenie treningu do pokazania na ekranie. Wzór: shared/training-load-core.js.
  * Wagi są umowne (docs/obciazenie-treningu.md), więc wynik ma sens tylko w porównaniu
  * z innymi treningami tej samej osoby, a nie jako procent „maksimum”.
  */
 
-const EFFORT_BY_DIFFICULTY = [2, 4, 6, 8, 9];
-const JOINT_LOAD_POINTS = { low: 0, medium: 0.75, high: 1.5 };
-const METABOLIC_POINTS = 1;          // za każdy poziom intensywności metabolicznej powyżej 1
-const OWN_RATING_POINTS = 1;         // „za trudne” podnosi, „za łatwe” obniża
-const CALM_CATEGORIES = new Set(['breathing', 'muscle_relaxation']);
-const NO_RESISTANCE_KINDS = new Set(['Mobilność', 'Rozciąganie']);
-const NO_RESISTANCE_FACTOR = 0.6;
+const { exerciseEffort, setLoad, plannedLoad } = globalThis.__TrainingLoadCore;
 
 const COMPARISON_DAYS = 28;
 const MIN_SESSIONS_TO_COMPARE = 3;
 const TYPICAL_MARGIN = 0.12;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const DEFAULT_SET_SECONDS = 30;
-const DEFAULT_REPS = 10;
-const MIN_SECONDS_PER_REP = 2;
-
 const idOf = (step) => step.exerciseId || step.id;
+const paceOptions = () => ({ pace: state.exercisePace, defaultSecondsPerRep: state.settings.secondsPerRep });
+const allExercises = (dayPlan) => [...(dayPlan?.warmup || []), ...(dayPlan?.main || []), ...(dayPlan?.cooldown || [])];
 
 /** Wysiłek ćwiczenia w skali 1–10 na podstawie atrybutów z biblioteki i własnej oceny trudności. */
 export function getExerciseEffort(exercise) {
-    const ex = { ...exercise, ...state.exerciseLibrary[idOf(exercise)] };
-    if (CALM_CATEGORIES.has(ex.categoryId)) return 1;
-
-    const level = Math.min(EFFORT_BY_DIFFICULTY.length, Math.max(1, parseInt(ex.difficultyLevel, 10) || 1));
-    let effort = EFFORT_BY_DIFFICULTY[level - 1];
-    effort += (Math.max(1, Number(ex.metabolicIntensity) || 1) - 1) * METABOLIC_POINTS;
-    [ex.spineLoadLevel, ex.kneeLoadLevel, ex.shoulderLoadLevel, ex.impactLevel].forEach((joint) => {
-        effort += JOINT_LOAD_POINTS[joint] || 0;
-    });
-    if (NO_RESISTANCE_KINDS.has(getExerciseProfile(ex).kind)) effort *= NO_RESISTANCE_FACTOR;
-
     const preference = state.userPreferences[idOf(exercise)];
-    effort += (Number(preference?.difficulty ?? preference?.difficultyRating) || 0) * OWN_RATING_POINTS;
-    return Math.min(10, Math.max(1, effort));
-}
-
-function secondsPerRep(step) {
-    const measured = state.exercisePace?.[idOf(step)];
-    if (measured) return measured;
-    const tempo = String(step.tempo_or_iso || '').match(/(\d+)-(\d+)-(\d+)/);
-    if (tempo) return Math.max(MIN_SECONDS_PER_REP, tempo.slice(1).reduce((sum, part) => sum + Number(part), 0));
-    return state.settings.secondsPerRep || 6;
-}
-
-function setSeconds(step) {
-    const target = String(step.reps_or_time || '').toLowerCase().replace(/\/str\.?|\s*stron.*/g, '').trim();
-    const value = parseFloat(target.replace(',', '.'));
-    if (target.includes('min')) return (value || 1) * 60;
-    if (target.includes('s')) return value || DEFAULT_SET_SECONDS;
-    return (value || DEFAULT_REPS) * secondsPerRep(step);
-}
-
-/** Jeden element listy to jedna wykonana seria (na jedną stronę). */
-function sumLoad(steps) {
-    return steps.reduce((sum, step) => sum + (setSeconds(step) / 60) * getExerciseEffort(step), 0);
+    return exerciseEffort(
+        { ...exercise, ...state.exerciseLibrary[idOf(exercise)] },
+        preference?.difficulty ?? preference?.difficultyRating
+    );
 }
 
 export function calculateSessionLoad(session) {
-    return sumLoad((session?.sessionLog || []).filter((entry) => entry.status === 'completed' && !entry.isRest));
+    return (session?.sessionLog || [])
+        .filter((entry) => entry.status === 'completed' && !entry.isRest)
+        .reduce((sum, entry) => sum + setLoad(entry, getExerciseEffort(entry), paceOptions()), 0);
 }
 
+const plannedExerciseLoad = (exercise) => plannedLoad(exercise, getExerciseEffort(exercise), paceOptions());
+
 export function calculatePlanLoad(dayPlan) {
-    return dayPlan ? sumLoad(generateFlatExercises(dayPlan).filter((step) => step.isWork)) : 0;
+    return allExercises(dayPlan).reduce((sum, exercise) => sum + plannedExerciseLoad(exercise), 0);
 }
 
 /** Ćwiczenia, które wnoszą do obciążenia najwięcej. */
 export function getTopLoadExercises(dayPlan, count = 2) {
-    const exercises = [...(dayPlan?.warmup || []), ...(dayPlan?.main || []), ...(dayPlan?.cooldown || [])];
-    return exercises
-        .map((ex) => ({ name: ex.name, load: calculatePlanLoad({ main: [ex] }) }))
+    return allExercises(dayPlan)
+        .map((ex) => ({ name: ex.name, load: plannedExerciseLoad(ex) }))
         .sort((a, b) => b.load - a.load)
         .slice(0, count)
         .map((item) => item.name);

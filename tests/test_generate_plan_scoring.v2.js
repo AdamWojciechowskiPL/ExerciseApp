@@ -149,7 +149,7 @@ test('Difficulty rating soft-adjust: hard lowers score, easy mildly raises score
 
 
 
-test('Affinity multiplier is softly scaled and clamped to 0.80-1.20', () => {
+test('Affinity multiplier is scaled and clamped to 0.20-1.50', () => {
   const ex = makeExercise({ id: 'affinity-clamp', category_id: 'core_stability' });
   const weights = { core_stability: 1.0 };
 
@@ -159,10 +159,10 @@ test('Affinity multiplier is softly scaled and clamped to 0.80-1.20', () => {
   const maxLike = getScore(ex, weights, {}, null, { 'affinity-clamp': { score: 100, difficultyRating: 0 } });
   const maxDislike = getScore(ex, weights, {}, null, { 'affinity-clamp': { score: -100, difficultyRating: 0 } });
 
-  assert.ok(Math.abs(oneLike / neutral - 1.075) < 0.001, `Expected ~1.075x for one like, got ${oneLike / neutral}`);
-  assert.ok(Math.abs(oneDislike / neutral - 0.85) < 0.001, `Expected ~0.85x for one dislike, got ${oneDislike / neutral}`);
-  assert.ok(Math.abs(maxLike / neutral - 1.2) < 0.001, `Expected clamp at 1.2x, got ${maxLike / neutral}`);
-  assert.ok(Math.abs(maxDislike / neutral - 0.8) < 0.001, `Expected clamp at 0.8x, got ${maxDislike / neutral}`);
+  assert.ok(Math.abs(oneLike / neutral - 1.15) < 0.001, `Expected ~1.15x for one like, got ${oneLike / neutral}`);
+  assert.ok(Math.abs(oneDislike / neutral - 0.6) < 0.001, `Expected ~0.6x for one dislike, got ${oneDislike / neutral}`);
+  assert.ok(Math.abs(maxLike / neutral - 1.5) < 0.001, `Expected clamp at 1.5x, got ${maxLike / neutral}`);
+  assert.ok(Math.abs(maxDislike / neutral - 0.2) < 0.001, `Expected clamp at 0.2x, got ${maxDislike / neutral}`);
 });
 
 

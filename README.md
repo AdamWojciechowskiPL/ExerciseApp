@@ -133,18 +133,13 @@ Obsługa modyfikacji "w locie" (podczas trwania treningu):
 Nowatorski model **Progresji Probabilistycznej**, który działa podczas **generowania nowego planu**. Zastępuje sztywne podmienianie ćwiczeń logiką opartą na wagach.
 
 *   **Zasada Bezpieczeństwa (Fail-Safe):** Nawet jeśli użytkownik odblokował trudniejsze ćwiczenie (Ewolucja), system najpierw sprawdza, czy posiada on wymagany sprzęt i czy stan kliniczny na to pozwala. Jeśli nie – override jest ignorowany.
-*   **Cykl Adaptacyjny:** To, co wczoraj było wyzwaniem ("Main"), jutro staje się rozgrzewką ("Warmup").
-
-**Matryca Wag Losowania (Generator):**
-| Typ Ćwiczenia | Sekcja Main | Sekcja Warmup | Sekcja Cooldown | Logika |
-| :--- | :--- | :--- | :--- | :--- |
-| **Cel Ewolucji (Trudne)** | **x3.0** (Priorytet) | x0.5 (Unikaj) | x0.1 (Zabronione) | Nauka nowego ruchu. |
-| **Źródło Ewolucji (Łatwe)** | x0.2 (Nuda) | **x1.5** (Idealne) | **x2.0** (Idealne) | Degradacja do roli rozgrzewki. |
+*   **Zamiana wariantu:** ćwiczenie zastąpione wypada z puli, a nowy wariant ma wyższą wagę (x3) w części głównej. Gdy nowego wariantu nie wolno teraz użyć (sprzęt, ból, faza), zostaje dotychczasowe ćwiczenie. Przy sprzecznych wpisach wygrywa nowszy.
+*   Zasady układania sesji i źródła: [`docs/dobor-cwiczen.md`](docs/dobor-cwiczen.md).
 
 ### 6. Feedback Loop (Affinity + kolejne generacje planu)
 Mechanizm adaptacji oparty na zapisie preferencji (`affinity_score`, `difficulty_rating`) podczas zapisu sesji i wykorzystaniu tych sygnałów przy **następnych** generacjach planu.
 
-*   **Like/Dislike (Affinity):** Aktualizuje `affinity_score`, który wzmacnia lub osłabia przyszłe pozycje w rankingu (w granicach soft-scoringu).
+*   **Like/Dislike (Affinity):** Aktualizuje `affinity_score`, który zmienia wagę ćwiczenia od x0,2 do x1,5. Jedno „nie lubię” to x0,6.
 *   **Trudność (`difficulty_rating`):** Oznaczenie "za trudne" nakłada miękką karę scoringową, a "za łatwe" daje niewielki bonus (bez omijania guardrails bezpieczeństwa).
 *   **Priorytet sygnału hard:** `difficulty_rating = hard` ma pierwszeństwo nad dodatnim `affinity` — ćwiczenie nie dostaje dodatniego bonusu netto.
 *   **Kontrakt `save-session` (jawny):**
@@ -440,25 +435,9 @@ Analityka tempa:
 Aplikacja dostępna pod: `http://localhost:8888`
 
 ---
-## 🚀 Logika Exercise Affinity Engine (Mixer v2.0)
+## 🚀 Dobór ćwiczeń
 
-Nowy algorytm doboru ćwiczeń (`workoutMixer.js`) łączy twarde dane kliniczne z miękkimi preferencjami użytkownika.
-
-### Wzór Rankingu Kandydata
-```javascript
-FinalScore = (FreshnessScore * 1.0)
-           + (AffinityScore * 1.5)
-           + RandomFactor
-           - DifficultyPenalty
-```
-
-1.  **Freshness (Świeżość):** Ćwiczenia nierobione dawno mają wyższy priorytet. Kara -100 pkt za ćwiczenia robione wczoraj/dziś.
-2.  **Affinity (Preferencje):**
-    *   **Like (👍):** +20 pkt (Boostuje szansę wylosowania).
-    *   **Dislike (👎):** -20 pkt (Obniża szansę, ale nie blokuje całkowicie, jeśli brak alternatyw).
-3.  **Difficulty Penalty (Bezpiecznik):**
-    *   **Za trudne (🔥):** -50 pkt. Ćwiczenie spada na dno listy kandydatów. System dąży do jego wymiany (Dewolucji).
-4.  **Priorytet Kliniczny:** Niezależnie od punktów, ćwiczenie musi najpierw przejść walidację Wizarda (np. zakaz rotacji przy przepuklinie).
+Ćwiczenia losuje serwer (`generate-plan/engine.js` i `generate-plan/session-structure.js`); `workoutMixer.js` obsługuje tylko ręczną wymianę. Najpierw działają reguły bezpieczeństwa, potem układ sesji (tułów, nogi, obszar bólu), dopiero na końcu preferencje: „lubię” podnosi wagę do x1,5, „nie lubię” obniża ją do x0,2. Szczegóły: [`docs/dobor-cwiczen.md`](docs/dobor-cwiczen.md).
 
 ---
 

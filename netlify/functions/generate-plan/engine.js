@@ -14,6 +14,7 @@ const { analyzePainResponse } = require('../_pain-monitoring.js');
 const { derivePainZoneSet, normalizeStringArray, normalizeLowerSet, normalizeDiagnosisSet } = require('../_pain-taxonomy.js');
 const { validateTempoString, enforceTempoByPhaseIntent, SAFE_FALLBACK_TEMPO } = require('../_tempo-validator.js');
 const { normalizeWizardPayload } = require('../_wizard-canonical.js');
+const structure = require('./session-structure.js');
 
 const { PHASE_IDS } = require('../phase-catalog.js');
 
@@ -26,16 +27,20 @@ const DEFAULT_TARGET_MIN = 30;
 const DEFAULT_SCHEDULE_PATTERN = [1, 3, 5];
 
 const MIN_MAIN_EXERCISES = 2;
-const MAX_SETS_MAIN = 6;
+// Do tylu serii wolno wydłużyć ćwiczenie, aby wypełnić czas sesji; potem lepiej dodać kolejne ćwiczenie.
+const MAX_SETS_EXPANDED = 4;
+const MAX_SETS_EXPANDED_STRENGTH = 5;
 const MAX_SETS_MOBILITY = 3;
 const GLOBAL_MAX_REPS = 25;
 const MAX_BUCKET_CAPACITY = 120;
 const DIRECTIONAL_BIAS_PENALTY_MULTIPLIER = 0.82;
 const DIFFICULTY_RATING_SOFT_PENALTY = 0.88;
 const DIFFICULTY_RATING_SOFT_BONUS = 1.07;
-const AFFINITY_SCORE_TO_MULTIPLIER_FACTOR = 0.005;
-const AFFINITY_MULTIPLIER_MIN = 0.80;
-const AFFINITY_MULTIPLIER_MAX = 1.20;
+// Jedno „nie lubię” to -30 punktów (waga 0,6), dwa: 0,2. Ćwiczenie nie znika, bo zakaz ma osobny przycisk.
+const AFFINITY_LIKE_FACTOR = 0.01;
+const AFFINITY_DISLIKE_FACTOR = 0.4 / 30;
+const AFFINITY_MULTIPLIER_MIN = 0.20;
+const AFFINITY_MULTIPLIER_MAX = 1.50;
 
 const FIXED_KNEE_ANGLE_POSITIONS = new Set(['quadruped', 'kneeling', 'half_kneeling', 'sitting']);
 const SEAT_NAMES = new Set(['chair', 'bench']);
@@ -241,15 +246,6 @@ function initCategoryWeightsFromExercises(exercises) {
 function boost(weights, categoryId, delta) { const key = String(categoryId); if (weights[key] != null) { weights[key] += delta; } }
 function multiplyMatching(weights, predicateFn, factor) { for (const cat of Object.keys(weights)) { if (predicateFn(cat)) { weights[cat] = weights[cat] * factor; } } }
 
-// Ślizgi nerwowe tylko przy bólu schodzącym do nogi albo mrowieniu, nie przy samym bólu pleców czy barku.
-function hasRadicularSymptoms(userData) {
-    const painLocs = normalizeLowerSet(userData?.pain_locations);
-    if (painLocs.has('sciatica')) return true;
-    const painChar = normalizeLowerSet(userData?.pain_character);
-    const hasSpinePain = ['low_back', 'lumbar', 'lumbar_general', 'si_joint', 'neck', 'cervical'].some((loc) => painLocs.has(loc));
-    return hasSpinePain && ['radiating', 'numbness', 'burning'].some((sign) => painChar.has(sign));
-}
-
 function buildDynamicCategoryWeights(exercises, userData, ctx) {
     const weights = initCategoryWeightsFromExercises(exercises);
     const painLocs = normalizeLowerSet(userData?.pain_locations);
@@ -342,7 +338,7 @@ function buildDynamicCategoryWeights(exercises, userData, ctx) {
         multiplyMatching(weights, (cat) => isConditioningCategory(cat), 0.9);
     }
     if (diagnosis.has('scoliosis')) { boost(weights, 'core_anti_rotation', 0.6); boost(weights, 'core_anti_lateral_flexion', 0.6); }
-    if (hasRadicularSymptoms(userData)) {
+    if (structure.hasLegNerveSymptoms(userData)) {
         const nfBoost = ctx.isSevere ? 1.5 : 2.0;
         boost(weights, 'nerve_flossing', nfBoost); boost(weights, 'glute_activation', 0.4);
     }
@@ -652,13 +648,13 @@ function calculateScoreComponents(ex, section, userData, ctx, categoryWeights, s
     goal = goalMultiplierForExercise(ex, userData, ctx);
     variety = varietyPenalty(ex, state, section);
 
-    // Affinity score pełni rolę miękkiego sygnału adherencji i nie dominuje rankingu.
-    // Dodatkowo clamp utrzymuje wpływ w bezpiecznym zakresie.
+    // Sympatia zmienia wybór tylko wśród ćwiczeń z tego samego filaru sesji, więc nie usuwa z planu
+    // potrzebnej partii ciała. Reguły bezpieczeństwa działają wcześniej.
     let pref = { score: 0, difficultyRating: 0 };
     if (state.preferencesMap) {
         pref = state.preferencesMap[ex.id] || pref;
         const affScore = pref.score || 0;
-        const rawAffinityMultiplier = 1.0 + (affScore * AFFINITY_SCORE_TO_MULTIPLIER_FACTOR);
+        const rawAffinityMultiplier = 1.0 + affScore * (affScore < 0 ? AFFINITY_DISLIKE_FACTOR : AFFINITY_LIKE_FACTOR);
         affinity = clamp(rawAffinityMultiplier, AFFINITY_MULTIPLIER_MIN, AFFINITY_MULTIPLIER_MAX);
     }
 
@@ -764,82 +760,46 @@ function selectMicrocycleAnchors(candidates, userData, ctx, categoryWeights, pha
     return { anchorFamilies, targetExposure };
 }
 
-function pickExerciseForSection(section, candidates, userData, ctx, categoryWeights, state, painZoneSet, extraFilterFn = null, phaseContext = null, fatigueProfile = null) {
-    const filtered = [];
-    for (const ex of candidates) {
-        if (state.usedIds.has(ex.id)) continue;
-        if (extraFilterFn && !extraFilterFn(ex)) continue;
-        filtered.push(ex);
+function pickExerciseForSection(section, slot, candidates, userData, ctx, categoryWeights, state, painZoneSet, extraFilterFn = null, phaseContext = null, fatigueProfile = null) {
+    const available = candidates.filter((ex) => !state.usedIds.has(ex.id) && (!extraFilterFn || extraFilterFn(ex)));
+    const scores = new Map(available.map((ex) => [
+        ex.id,
+        scoreExercise(ex, section, userData, ctx, categoryWeights, state, painZoneSet, phaseContext, fatigueProfile)
+            * structure.structureFactor(ex, section, userData, state)
+    ]));
+    const scoreOf = (ex) => scores.get(ex.id);
+
+    let selected = null;
+    for (const fits of structure.slotFilters(slot, state)) {
+        selected = weightedPick(available.filter(fits), scoreOf);
+        if (selected) break;
     }
-    if (filtered.length === 0) return null;
+    if (!selected) return null;
 
-    const overrideMap = state.progressionMap?.overridesByOriginal;
-    if (overrideMap && overrideMap.size > 0) {
-        const overriddenCandidates = filtered
-            .map(ex => ({ ex, override: overrideMap.get(ex.id) }))
-            .filter(item => item.override && (item.override.adjustment_type === 'evolution' || item.override.adjustment_type === 'devolution'));
-
-        if (overriddenCandidates.length > 0) {
-            overriddenCandidates.sort((a, b) => {
-                const sA = scoreExercise(a.ex, section, userData, ctx, categoryWeights, state, painZoneSet, phaseContext, fatigueProfile);
-                const sB = scoreExercise(b.ex, section, userData, ctx, categoryWeights, state, painZoneSet, phaseContext, fatigueProfile);
-                return sB - sA;
-            });
-
-            const top = overriddenCandidates[0];
-            const replacement = filtered.find(ex => ex.id === top.override.replacement_exercise_id);
-            if (replacement) {
-                const selected = replacement;
-                state.usedIds.add(selected.id);
-                state.weeklyUsage.set(selected.id, (state.weeklyUsage.get(selected.id) || 0) + 1);
-                state.weeklyCategoryUsage.set(selected.category_id, (state.weeklyCategoryUsage.get(selected.category_id) || 0) + 1);
-                state.sessionCategoryUsage.set(selected.category_id, (state.sessionCategoryUsage.get(selected.category_id) || 0) + 1);
-                const famKey = deriveFamilyKey(selected);
-                state.weeklyFamilyUsage.set(famKey, (state.weeklyFamilyUsage.get(famKey) || 0) + 1);
-                state.sessionFamilyUsage.set(famKey, (state.sessionFamilyUsage.get(famKey) || 0) + 1);
-                return JSON.parse(JSON.stringify(selected));
-            }
-        }
-    }
-
-    const picked = weightedPick(filtered, (ex) => scoreExercise(ex, section, userData, ctx, categoryWeights, state, painZoneSet, phaseContext, fatigueProfile));
-    if (!picked) return null;
-
-    let selected = picked;
-    const override = state.progressionMap?.overridesByOriginal?.get(picked.id);
-    if (override && (override.adjustment_type === 'evolution' || override.adjustment_type === 'devolution')) {
-        const replacement = filtered.find(ex => ex.id === override.replacement_exercise_id);
-        if (replacement) selected = replacement;
-    }
-
+    const result = JSON.parse(JSON.stringify(selected));
+    const reason = structure.selectionReason(selected, state);
+    if (reason) result.selectionReason = reason;
     if (section === 'main') {
-        const primaryScore = scoreExercise(selected, section, userData, ctx, categoryWeights, state, painZoneSet, phaseContext, fatigueProfile);
-        const primaryFamily = deriveFamilyKey(selected);
-        const potentialAlts = filtered.filter(ex => ex.id !== selected.id && deriveFamilyKey(ex) === primaryFamily);
-        let altCandidate = null;
-        if (potentialAlts.length > 0) {
-            potentialAlts.sort((a, b) => {
-                const sA = scoreExercise(a, section, userData, ctx, categoryWeights, state, painZoneSet, phaseContext, fatigueProfile);
-                const sB = scoreExercise(b, section, userData, ctx, categoryWeights, state, painZoneSet, phaseContext, fatigueProfile);
-                return sB - sA;
-            });
-            altCandidate = potentialAlts[0];
-        }
-        if (altCandidate) {
-            const altScore = scoreExercise(altCandidate, section, userData, ctx, categoryWeights, state, painZoneSet, phaseContext, fatigueProfile);
-            if (altScore >= primaryScore * 0.95) { selected.alternatives = [JSON.parse(JSON.stringify(altCandidate))]; }
-        }
+        const family = deriveFamilyKey(selected);
+        const alternative = available
+            .filter((ex) => ex.id !== selected.id && deriveFamilyKey(ex) === family)
+            .sort((a, b) => scoreOf(b) - scoreOf(a))[0];
+        if (alternative && scoreOf(alternative) >= scoreOf(selected) * 0.95) result.alternatives = [JSON.parse(JSON.stringify(alternative))];
     }
 
-    state.usedIds.add(selected.id);
-    state.weeklyUsage.set(selected.id, (state.weeklyUsage.get(selected.id) || 0) + 1);
-    state.weeklyCategoryUsage.set(selected.category_id, (state.weeklyCategoryUsage.get(selected.category_id) || 0) + 1);
-    state.sessionCategoryUsage.set(selected.category_id, (state.sessionCategoryUsage.get(selected.category_id) || 0) + 1);
-    const famKey = deriveFamilyKey(selected);
-    state.weeklyFamilyUsage.set(famKey, (state.weeklyFamilyUsage.get(famKey) || 0) + 1);
-    state.sessionFamilyUsage.set(famKey, (state.sessionFamilyUsage.get(famKey) || 0) + 1);
+    registerUsage(selected, state);
+    return result;
+}
 
-    return JSON.parse(JSON.stringify(selected));
+function registerUsage(ex, state) {
+    const increment = (map, key) => map.set(key, (map.get(key) || 0) + 1);
+    const family = deriveFamilyKey(ex);
+    state.usedIds.add(ex.id);
+    increment(state.weeklyUsage, ex.id);
+    increment(state.weeklyCategoryUsage, ex.category_id);
+    increment(state.sessionCategoryUsage, ex.category_id);
+    increment(state.weeklyFamilyUsage, family);
+    increment(state.sessionFamilyUsage, family);
 }
 
 // ============================================================================
@@ -1228,7 +1188,10 @@ function expandSessionToTarget(session, candidates, userData, ctx, categoryWeigh
 
     const targetSec = targetMin * 60;
     let guard = 0;
-    const MAX_SETS_SAFE = 5;
+    const maxSetsOf = (ex) => {
+        if (isMobilityCategory(ex.category_id) || String(ex.category_id).includes('nerve') || ex.is_unilateral) return MAX_SETS_MOBILITY;
+        return phaseContext?.phaseId === PHASE_IDS.STRENGTH ? MAX_SETS_EXPANDED_STRENGTH : MAX_SETS_EXPANDED;
+    };
 
     while (guard < 30) {
         const estimated = estimateSessionDurationSeconds(session, userData, paceMap, phaseContext);
@@ -1243,8 +1206,7 @@ function expandSessionToTarget(session, candidates, userData, ctx, categoryWeigh
                     if (ex.volumeLocked) return false;
                     if (ex.conditioning_style === 'interval') return false;
                     if (isBreathingCategory(ex.category_id)) return false;
-                    if (ex.is_unilateral && currentSets >= 3) return false;
-                    return currentSets < MAX_SETS_SAFE;
+                    return currentSets < maxSetsOf(ex);
                 })
                 .sort((a, b) => parseInt(a.sets) - parseInt(b.sets));
 
@@ -1259,7 +1221,7 @@ function expandSessionToTarget(session, candidates, userData, ctx, categoryWeigh
         if (volumeIncreased) continue;
 
         let newExerciseAdded = false;
-        const ex = pickExerciseForSection('main', candidates, userData, ctx, categoryWeights, sState, pZones, (c) => !isBreathingCategory(c.category_id), phaseContext, fatigueProfile);
+        const ex = pickExerciseForSection('main', { preferFamiliar: true }, candidates, userData, ctx, categoryWeights, sState, pZones, (c) => !isBreathingCategory(c.category_id), phaseContext, fatigueProfile);
         if (ex) {
             const rx = prescribeForExercise(ex, 'main', userData, ctx, categoryWeights, fatigueState, targetMin, rpeModifier, phaseContext, historyMap, undulationFactor);
             session.main.push({ ...ex, ...rx });
@@ -1296,6 +1258,15 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
     const { anchorFamilies, targetExposure } = selectMicrocycleAnchors(candidates, userData, ctx, categoryWeights, phaseContext, fatigueProfile);
     console.log(`[PlanGen] Anchors selected (${anchorFamilies.size}):`, Array.from(anchorFamilies));
 
+    // Zastąpione warianty wypadają z puli raz, przed układaniem tygodnia.
+    const todayState = { historyMap, dayNumber: structure.toDayNumber(new Date()) };
+    const { candidates: pool, promoted } = structure.applyProgressions(
+        candidates, progressionMap?.overridesByOriginal,
+        (ex) => calculatePhaseFit(ex, phaseContext) > 0 && structure.structureFactor(ex, 'main', userData, todayState) > 0
+    );
+    const allowNovelty = !ctx.isSevere && !['amber', 'red'].includes(ctx.painStatus)
+        && ![PHASE_IDS.REHAB, PHASE_IDS.DELOAD].includes(phaseContext.phaseId);
+
     const plan = {
         id: `rolling-${Date.now()}`,
         days: [],
@@ -1319,6 +1290,8 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
     const weeklyUsage = new Map();
     const weeklyCategoryUsage = new Map();
     const weeklyFamilyUsage = new Map();
+    const lastPlannedDay = new Map();
+    let sessionIndex = 0;
 
     const undulationWave = [1.0, 0.85, 1.15, 0.9, 0.8, 1.2, 1.0];
 
@@ -1333,7 +1306,8 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
         const isScheduled = schedulePattern.includes(dayOfWeek);
         const isForcedRest = forcedRestDates.has(dateString);
 
-        const dailyUndulation = undulationWave[dayOffset % 7];
+        // Fala obciążenia biegnie po treningach w fazie, a nie po dniach od wygenerowania planu.
+        const dailyUndulation = undulationWave[((Number(currentSessionsDone) || 0) + sessionIndex) % undulationWave.length];
 
         if (dayOffset > 0) fatigueScore = Math.round(fatigueScore * 0.6);
 
@@ -1362,11 +1336,7 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
                 weeklyUsage, weeklyCategoryUsage, weeklyFamilyUsage,
                 sessionCategoryUsage: new Map(), sessionFamilyUsage: new Map(), sessionPlaneUsage: new Map(),
                 historyMap: historyMap || {}, preferencesMap: preferencesMap || {},
-                progressionMap: {
-                    sources: progressionMap?.sources || new Map(),
-                    targets: progressionMap?.targets || new Set(),
-                    overridesByOriginal: progressionMap?.overridesByOriginal || new Map()
-                },
+                promoted, lastPlannedDay, dayNumber: structure.toDayNumber(dateString),
                 anchorFamilies, anchorTargetExposure: targetExposure
             };
 
@@ -1374,12 +1344,12 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
 
             ['warmup', 'main', 'cooldown'].forEach(sec => {
                 const counts = deriveSessionCounts(userData, ctx, targetMin);
-                for (let i = 0; i < counts[sec]; i++) {
+                for (const slot of structure.planSlots(sec, counts[sec], userData, { sessionIndex, allowNovelty })) {
                     const sectionFilter = (c) => {
                         if (sec === 'warmup' || sec === 'cooldown') { if ((c.difficulty_level || 1) > 2) return false; }
                         return true;
                     };
-                    const ex = pickExerciseForSection(sec, candidates, userData, ctx, categoryWeights, sState, pZones, sectionFilter, phaseContext, fatigueProfile);
+                    const ex = pickExerciseForSection(sec, slot, pool, userData, ctx, categoryWeights, sState, pZones, sectionFilter, phaseContext, fatigueProfile);
                     if (ex) {
                         const rx = prescribeForExercise(ex, sec, userData, ctx, categoryWeights, currentLoopFatigueState, targetMin, rpeData.volumeModifier, phaseContext, historyMap, dailyUndulation);
                         session[sec].push({ ...ex, ...rx });
@@ -1406,8 +1376,11 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
                 });
             }
 
-            expandSessionToTarget(session, candidates, userData, ctx, categoryWeights, sState, pZones, paceMap, fatigueProfile, currentLoopFatigueState, targetMin, rpeData.volumeModifier, phaseContext, historyMap, dailyUndulation);
+            expandSessionToTarget(session, pool, userData, ctx, categoryWeights, sState, pZones, paceMap, fatigueProfile, currentLoopFatigueState, targetMin, rpeData.volumeModifier, phaseContext, historyMap, dailyUndulation);
             shrinkSessionToTarget(session, userData, paceMap, targetMin, phaseContext);
+            session.main = structure.orderMain(session.main, preferencesMap);
+            ['warmup', 'main', 'cooldown'].forEach((sec) => session[sec].forEach((ex) => lastPlannedDay.set(ex.id, sState.dayNumber)));
+            sessionIndex++;
             const finalDur = Math.round(estimateSessionDurationSeconds(session, userData, paceMap, phaseContext) / 60);
             session.estimatedDurationMin = finalDur;
 

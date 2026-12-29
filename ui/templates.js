@@ -615,6 +615,19 @@ export function generateSessionCardHTML(session) {
     </div>`;
 }
 
+// Dlaczego generator wybrał ćwiczenie (pole selectionReason z serwera).
+const SELECTION_BADGES = {
+    progression: { label: '📈 Trudniejszy wariant', background: '#f0fdf4', color: '#15803d', border: '#bbf7d0' },
+    easier_variant: { label: '🪜 Łatwiejszy wariant', background: '#fffbeb', color: '#b45309', border: '#fcd34d' },
+    new: { label: '🆕 Nowe', background: '#e0f2fe', color: '#0369a1', border: '#bae6fd' },
+    familiar: { label: '🔁 Kontynuacja', background: '#f3f4f6', color: '#374151', border: '#d1d5db' }
+};
+
+function getSelectionBadge(reason) {
+    const badge = SELECTION_BADGES[reason];
+    return badge ? `<span class="meta-badge" style="background:${badge.background}; color:${badge.color}; border:1px solid ${badge.border};">${badge.label}</span>` : '';
+}
+
 export function generatePreTrainingCardHTML(ex, index) {
     const uniqueId = `ex-${index}`;
     const exerciseId = ex.id || ex.exerciseId;
@@ -632,6 +645,7 @@ export function generatePreTrainingCardHTML(ex, index) {
     if (ex.isPersonalized) badgeHTML = `<span class="meta-badge" style="background:var(--gold-color); color:#000; border:none;">✨ Personalizacja</span>`;
     else if (ex.isDynamicSwap) badgeHTML = `<span class="meta-badge" style="background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd;">🎲 Mix</span>`;
     else if (ex.isSwapped) badgeHTML = `<span class="meta-badge" style="background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0;">🔄 Wybór</span>`;
+    else badgeHTML = getSelectionBadge(ex.selectionReason);
 
     let kneeBadge = '';
     if (ex.kneeLoadLevel && ex.kneeLoadLevel !== 'low') {

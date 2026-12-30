@@ -20,6 +20,7 @@ import {
 } from './training/sessionBackup.js';
 import { generateFlatExercises as generateFlatExercisesFromDay } from './training/flatPlanGenerator.js';
 import {
+    fitNextUp,
     fitText,
     initProgressBar,
     updatePauseButtonState,
@@ -152,6 +153,7 @@ const findWorkExercise = (fromIndex) => state.flatExercises.find((step, index) =
 function showNextUp(exercise) {
     focus.nextExerciseName.textContent = exercise ? exercise.name : 'Koniec treningu';
     renderExerciseSetup(focus.nextExerciseSetup, exercise);
+    fitNextUp();
 }
 
 export async function startExercise(index, isResuming = false) {

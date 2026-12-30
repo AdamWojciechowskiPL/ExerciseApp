@@ -617,17 +617,26 @@
     justify-content: center;
     align-items: center;
     gap: 6px;
+    min-height: 1.6em;
     white-space: nowrap;
 }
 
+/* Rozmiar dobiera fitNextUp() w training/uiBridge.js. */
 .focus-next-up strong,
 #next-exercise-name {
+    font-size: var(--next-font-size, inherit);
     opacity: 0.6;
 }
 
 #next-exercise-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+/* Dwa wiersze drobnym drukiem mieszczą się w wysokości jednego zwykłego. */
+.focus-next-up.two-lines #next-exercise-name {
+    white-space: normal;
+    line-height: 1.1;
+    text-wrap: balance;
 }
 
 .next-setup {

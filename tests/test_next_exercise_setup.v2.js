@@ -30,14 +30,15 @@ test('equipment is shown only when the exercise needs it', async () => {
     const labels = (exercise) => getExerciseSetup(exercise).map((item) => item.label);
     assert.deepEqual(labels({ id: 'a', position: 'standing', equipment: ['none'] }), ['Stojąco']);
     assert.deepEqual(labels({ id: 'a', position: 'half_kneeling', equipment: ['Step', 'Mini band'] }), ['Klęk na jednym kolanie', 'Mini band (krótka guma)', 'Stopień / podest']);
+    assert.deepEqual(labels({ id: 'a', position: 'supine', equipment: ['Exercise mat', 'Mini band'] }), ['Na plecach', 'Mini band (krótka guma)']);
     assert.deepEqual(labels(undefined), []);
 });
 
 test('the library wins over data stored in an older plan', async () => {
     const { state } = await load('state.js');
     const { getExerciseSetup } = await load('training/exerciseSetup.js');
-    state.exerciseLibrary = { a: { position: 'supine', equipment: ['Exercise mat'] } };
-    assert.deepEqual(getExerciseSetup({ exerciseId: 'a', position: 'standing', equipment: ['Chair'] }).map((item) => item.label), ['Na plecach', 'Mata']);
+    state.exerciseLibrary = { a: { position: 'supine', equipment: ['Wall'] } };
+    assert.deepEqual(getExerciseSetup({ exerciseId: 'a', position: 'standing', equipment: ['Chair'] }).map((item) => item.label), ['Na plecach', 'Ściana']);
 });
 
 test('the TV gets the icons of the next exercise', () => {

@@ -113,7 +113,6 @@
         </symbol>
 
         <!-- Sprzęt: nazwa z bazy małymi literami, zob. training/exerciseSetup.js -->
-        <symbol id="icon-eq-exercise-mat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18h13"/><circle cx="18" cy="15" r="3"/><path d="M18 15h.01"/><path d="M3 18v-1.5"/></symbol>
         <symbol id="icon-eq-chair" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v18"/><path d="M7 13h10v8"/><path d="M7 6h3v4H7"/></symbol>
         <symbol id="icon-eq-wall" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v16H3z"/><path d="M3 9.3h18M3 14.6h18M9 4v5.3M15 9.3v5.3M9 14.6V20"/></symbol>
         <symbol id="icon-eq-step" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18V9h-6v5.5H9V20"/></symbol>

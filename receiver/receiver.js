@@ -7,6 +7,7 @@ const CUSTOM_NAMESPACE = 'urn:x-cast:com.trening.app';
 const IDLE_TIMEOUT = 43200;
 
 let lastRenderedSvg = null;
+let lastRenderedSetup = '';
 let internalKeepAliveInterval = null;
 let wakeLock = null;
 
@@ -224,7 +225,8 @@ const UI = {
         animationContainer: document.getElementById('tv-animation-container'),
         exerciseName: document.getElementById('exercise-name'),
         exerciseDetails: document.getElementById('exercise-details'),
-        nextExercise: document.getElementById('next-exercise')
+        nextExercise: document.getElementById('next-exercise'),
+        nextSetup: document.getElementById('next-setup')
     },
     video: {
         iframe: document.getElementById('youtube-player')
@@ -306,6 +308,7 @@ function updateTrainingUI(data) {
     if (data.exerciseName) UI.training.exerciseName.textContent = data.exerciseName;
     if (data.exerciseDetails) UI.training.exerciseDetails.textContent = data.exerciseDetails;
     if (data.nextExercise) UI.training.nextExercise.textContent = data.nextExercise;
+    updateNextSetup(data.nextSetup || []);
 
     if (data.isRest !== undefined) {
         if (data.isRest) {
@@ -329,6 +332,16 @@ function updateTrainingUI(data) {
             lastRenderedSvg = null;
         }
     }
+}
+
+// Ikony pozycji i sprzętu następnego ćwiczenia. Stan przychodzi co sekundę, więc rysujemy tylko po zmianie.
+function updateNextSetup(items) {
+    const key = items.map((item) => item.icon).join();
+    if (key === lastRenderedSetup) return;
+    lastRenderedSetup = key;
+    UI.training.nextSetup.innerHTML = items
+        .map((item) => `<svg><use href="../icons/sprite.svg#${item.icon}"/></svg>`)
+        .join('');
 }
 
 function playVideo(youtubeId) {

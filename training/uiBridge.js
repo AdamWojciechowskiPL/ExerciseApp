@@ -16,6 +16,26 @@ export function fitText(element) {
     });
 }
 
+const SMALLEST_NEXT_FONT = 10;
+
+/** Nazwa następnego ćwiczenia ma się zmieścić obok ikon w całości: najpierw mniejszą czcionką, potem w dwóch wierszach. */
+export function fitNextUp() {
+    const name = focus.nextExerciseName;
+    const row = name?.closest('.focus-next-up');
+    if (!row) return;
+    row.classList.remove('two-lines');
+    row.style.removeProperty('--next-font-size');
+    requestAnimationFrame(() => {
+        const isTooWide = () => name.scrollWidth > name.clientWidth;
+        let size = parseFloat(window.getComputedStyle(name).fontSize);
+        while (isTooWide() && size > SMALLEST_NEXT_FONT) {
+            size = Math.max(SMALLEST_NEXT_FONT, size - 0.5);
+            row.style.setProperty('--next-font-size', `${size}px`);
+        }
+        row.classList.toggle('two-lines', isTooWide());
+    });
+}
+
 export function updateTrainingHeaderControls(index) {
     if (focus.ttsIcon) {
         const useEl = focus.ttsIcon.querySelector('use');

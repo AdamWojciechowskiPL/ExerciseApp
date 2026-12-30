@@ -65,23 +65,19 @@
 
         <!-- Kneeling (Tall) -->
         <symbol id="icon-pos-kneeling" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="5" r="1.5"></circle>
-            <path d="M12 14v-7"></path>
-            <path d="M12 14l-4 6"></path>
-            <path d="M12 14l4 6"></path>
-            <path d="M12 7l-3 4"></path>
-            <path d="M12 7l3 4"></path>
-            <path d="M4 20h16" stroke-opacity="0.3"></path>
+            <circle cx="13" cy="4" r="1.5"></circle>
+            <path d="M13 7v12H6"></path>
+            <path d="M13 8l4 4"></path>
+            <path d="M4 21.5h16" stroke-width="1.5" stroke-opacity="0.3"></path>
         </symbol>
 
         <!-- Half Kneeling (Lunge) -->
         <symbol id="icon-pos-half-kneeling" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="5" r="1.5"></circle>
-            <path d="M12 7v7"></path>
-            <path d="M12 14l-3 6"></path>
-            <path d="M12 14h4v6"></path>
-            <path d="M12 7l-2 3"></path>
-            <path d="M12 7l2 3"></path>
+            <circle cx="12" cy="4" r="1.5"></circle>
+            <path d="M12 7v6l-1 6H5"></path>
+            <path d="M12 13h5v6h2"></path>
+            <path d="M12 8l4 2"></path>
+            <path d="M4 21.5h16" stroke-width="1.5" stroke-opacity="0.3"></path>
         </symbol>
 
         <!-- Quadruped (Table Top) -->
@@ -115,5 +111,29 @@
             <path d="M7 17l4 0"></path>
             <path d="M9 17v-3"></path> <!-- Ręka pod głowę -->
         </symbol>
+
+        <!-- Sprzęt: nazwa z bazy małymi literami, zob. training/exerciseSetup.js -->
+        <symbol id="icon-eq-exercise-mat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18h13"/><circle cx="18" cy="15" r="3"/><path d="M18 15h.01"/><path d="M3 18v-1.5"/></symbol>
+        <symbol id="icon-eq-chair" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v18"/><path d="M7 13h10v8"/><path d="M7 6h3v4H7"/></symbol>
+        <symbol id="icon-eq-wall" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v16H3z"/><path d="M3 9.3h18M3 14.6h18M9 4v5.3M15 9.3v5.3M9 14.6V20"/></symbol>
+        <symbol id="icon-eq-step" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18V9h-6v5.5H9V20"/></symbol>
+        <symbol id="icon-eq-resistance-band" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6M21 9v6"/><path d="M3 12c3-6 6-6 9 0s6 6 9 0"/></symbol>
+        <symbol id="icon-eq-mini-band" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="12" rx="9" ry="5"/><ellipse cx="12" cy="12" rx="6" ry="2.4"/></symbol>
+        <symbol id="icon-eq-dumbbells" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12h8M5.5 7v10M8 5.5v13M16 5.5v13M18.5 7v10"/></symbol>
+        <symbol id="icon-eq-kettlebells" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 11 7.5 6a2 2 0 0 1 2-2.5h5a2 2 0 0 1 2 2.5l-1 5"/><circle cx="12" cy="15" r="5.5"/></symbol>
+        <symbol id="icon-eq-barbell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12h22M5 6v12M8 8.5v7M19 6v12M16 8.5v7"/></symbol>
+        <symbol id="icon-eq-cable-machine" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V3h9"/><circle cx="14" cy="5" r="2"/><path d="M16 5v9M13.5 14h5M3 21h5"/></symbol>
+        <symbol id="icon-eq-landmine-attachment" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h7M6 20v-3"/><path d="M6 17 19 6"/><path d="m16.5 4 4 4.7"/></symbol>
+        <symbol id="icon-eq-ab-wheel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5"/><path d="M2 12h4M18 12h4"/></symbol>
+        <symbol id="icon-eq-bed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M3 16h18v3M21 16v-3a3 3 0 0 0-3-3H3"/><path d="M6 13h.01"/></symbol>
+        <symbol id="icon-eq-foam-roller" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="6" cy="12" rx="3" ry="5"/><path d="M6 7h12c1.7 0 3 2.2 3 5s-1.3 5-3 5H6"/><circle cx="6" cy="12" r="1"/></symbol>
+        <symbol id="icon-eq-pull-up-bar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h20M5 3v6M19 3v6"/><path d="M9 6v4M15 6v4"/></symbol>
+        <symbol id="icon-eq-dowel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 20 4"/></symbol>
+        <symbol id="icon-eq-towel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18"/><path d="M7 4v16h10V4M7 16h10"/></symbol>
+        <symbol id="icon-eq-bench" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h20v3H2z"/><path d="M5 13v6M19 13v6"/></symbol>
+        <symbol id="icon-eq-pillow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7c5 1.5 11 1.5 16 0-1.5 3.5-1.5 6.5 0 10-5-1.5-11-1.5-16 0 1.5-3.5 1.5-6.5 0-10z"/></symbol>
+        <symbol id="icon-eq-desk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h20M4 7v12M20 7v12M13 7v5h7"/></symbol>
+        <symbol id="icon-eq-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h20M5 8v11M19 8v11"/></symbol>
+        <symbol id="icon-eq-wobble-board" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18"/><path d="M7 11a5 5 0 0 0 10 0"/><path d="M3 20h18"/></symbol>
     </defs>
 </svg>

@@ -606,11 +606,50 @@
 
 .focus-next-up {
     text-align: center;
-    opacity: 0.6;
     padding-bottom: 0;
     font-size: 0.85rem;
     flex-shrink: 0;
     margin-top: 0;
+}
+
+.focus-next-up p {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    min-height: 1.6em;
+    white-space: nowrap;
+}
+
+/* Rozmiar dobiera fitNextUp() w training/uiBridge.js. */
+.focus-next-up strong,
+#next-exercise-name {
+    font-size: var(--next-font-size, inherit);
+    opacity: 0.6;
+}
+
+#next-exercise-name {
+    min-width: 0;
+}
+
+/* Dwa wiersze drobnym drukiem mieszczą się w wysokości jednego zwykłego. */
+.focus-next-up.two-lines #next-exercise-name {
+    white-space: normal;
+    line-height: 1.1;
+    text-wrap: balance;
+}
+
+.next-setup {
+    display: flex;
+    flex-shrink: 0;
+    gap: 6px;
+}
+
+/* Ujemny margines: ikona jest większa od tekstu, ale nie podnosi wiersza. */
+.next-setup svg {
+    width: 24px;
+    height: 24px;
+    margin: -4px 0;
 }
 
 .visual-card-wrapper {

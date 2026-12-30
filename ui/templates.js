@@ -1,6 +1,7 @@
 import { formatEquipmentList } from './equipmentLabels.js';
 import { state } from '../state.js';
-import { extractYoutubeId, calculateSystemLoad, calculateClinicalProfile, getSessionFocus, getISODate } from '../utils.js';
+import { extractYoutubeId, calculateClinicalProfile, getSessionFocus, getISODate } from '../utils.js';
+import { describePlanLoad, describeSessionLoad } from '../training/trainingLoad.js';
 import { BADGES_CONFIG } from '../gamification.js';
 
 // --- HELPERY (WEWNĘTRZNE) ---
@@ -250,15 +251,9 @@ export function generateCalendarPageHTML(dayData, estimatedMinutes, dateObj, wiz
 
     const equipmentText = formatEquipmentList([...(dayData.warmup || []), ...(dayData.main || []), ...(dayData.cooldown || [])]);
 
-    const systemLoad = calculateSystemLoad(dayData, false);
+    const load = describePlanLoad(dayData);
     const clinicalTags = calculateClinicalProfile(dayData);
     const focusArea = getSessionFocus(dayData);
-
-    let loadColor = '#4ade80';
-    let loadLabel = 'Lekki';
-    if (systemLoad > 30) { loadColor = '#facc15'; loadLabel = 'Umiarkowany'; }
-    if (systemLoad > 60) { loadColor = '#fb923c'; loadLabel = 'Wymagający'; }
-    if (systemLoad > 85) { loadColor = '#ef4444'; loadLabel = 'Maksymalny'; }
 
     const gridItemStyle = `
         background: rgba(255,255,255,0.6);
@@ -346,16 +341,16 @@ export function generateCalendarPageHTML(dayData, estimatedMinutes, dateObj, wiz
                     <div style="${gridItemStyle}">
                         <div style="${topSlotStyle}">
                              <div style="width:100%; height:6px; background:#e5e7eb; border-radius:3px; overflow:hidden;">
-                                <div style="width:${systemLoad}%; height:100%; background:${loadColor}; border-radius:3px;"></div>
+                                <div style="width:${load.barWidth}%; height:100%; background:${load.color}; border-radius:3px;"></div>
                             </div>
                         </div>
                         <div style="${middleSlotStyle}">
                             <div style="font-weight:800; font-size:0.9rem; color:#333; line-height: 1.2;">
-                                <span style="font-weight:600;">${systemLoad}%</span>
+                                ${load.label || `${load.points} pkt`}
                             </div>
                         </div>
                         <div style="${bottomSlotStyle}">
-                            <span>${loadLabel}</span>
+                            <span>Obciążenie</span>
                         </div>
                     </div>
                 </div>
@@ -536,13 +531,7 @@ export function generateSessionCardHTML(session) {
     }
     const mins = Math.floor(durationNetto / 60);
 
-    let sessionLoad = 0;
-    if (session.sessionLog) sessionLoad = calculateSystemLoad(session.sessionLog, true);
-    if (sessionLoad === 0) sessionLoad = 50;
-
-    let loadColor = '#facc15';
-    if (sessionLoad > 75) loadColor = '#ef4444';
-    else if (sessionLoad < 35) loadColor = '#4ade80';
+    const load = describeSessionLoad(session);
 
     const sessionRatings = {};
     if (session.exerciseRatings && Array.isArray(session.exerciseRatings)) {
@@ -595,9 +584,9 @@ export function generateSessionCardHTML(session) {
                     <div class="history-kpi-card">
                         <div class="history-kpi-icon">📊</div>
                         <div class="history-load-track">
-                            <div class="history-load-fill" style="width:${sessionLoad}%; background:${loadColor};"></div>
+                            <div class="history-load-fill" style="width:${load.barWidth}%; background:${load.color};"></div>
                         </div>
-                        <div class="history-kpi-value">${sessionLoad}%</div>
+                        <div class="history-kpi-value">${load.label || `${load.points} pkt`}</div>
                         <div class="history-kpi-label">Obciążenie</div>
                     </div>
                 </div>

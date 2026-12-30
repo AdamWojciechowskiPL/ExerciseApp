@@ -2,6 +2,7 @@ import { state } from '../state.js';
 import { focus } from '../dom.js';
 import { getIsCasting, sendTrainingStateUpdate } from '../cast.js';
 import { processSVG } from '../utils.js';
+import { getExerciseSetup } from './exerciseSetup.js';
 
 function findNextWorkExercise(startIndex) {
     for (let i = startIndex + 1; i < state.flatExercises.length; i++) {
@@ -26,6 +27,7 @@ export function syncStateToChromecast() {
             ? `Cel: ${exercise.reps_or_time} | Tempo: ${exercise.tempo_or_iso}`
             : `Następne: ${(state.flatExercises[state.currentExerciseIndex + 1] || {}).name || ''}`,
         nextExercise: nextWorkExercise ? nextWorkExercise.name : 'Koniec',
+        nextSetup: getExerciseSetup(nextWorkExercise),
         isRest: !exercise.isWork,
         animationSvg: exercise.animationSvg ? processSVG(exercise.animationSvg) : null
     };

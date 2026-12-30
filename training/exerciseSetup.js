@@ -2,7 +2,7 @@ import { state } from '../state.js';
 import { getEquipmentLabel, getUniqueEquipment } from '../ui/equipmentLabels.js';
 
 // Pozycja i sprzęt następnego ćwiczenia, żeby można było przygotować się zawczasu.
-// Ikony: icons/sprite.svg (icon-pos-*, icon-eq-*).
+// Ikony: icons/sprite.svg (icon-pos-*, icon-eq-*). Telewizor pokazuje te same: receiver/receiver.js.
 
 const POSITION_LABELS = {
     standing: 'Stojąco',
@@ -16,9 +16,6 @@ const POSITION_LABELS = {
 };
 
 const iconName = (value) => value.replace(/[^a-z]+/g, '-');
-// „Stopień / podest” → „Stopień”, „Mini band (krótka guma)” → „Mini band”: na telefonie liczy się miejsce.
-const shortLabel = (label) => label.split(/ [/(]/)[0];
-
 /** Lista { icon, label }: najpierw pozycja, potem każdy potrzebny sprzęt. */
 export function getExerciseSetup(exercise) {
     if (!exercise) return [];
@@ -27,17 +24,14 @@ export function getExerciseSetup(exercise) {
         ? [{ icon: `icon-pos-${iconName(source.position)}`, label: POSITION_LABELS[source.position] }]
         : [];
     const equipment = getUniqueEquipment([source])
-        .map((name) => ({ icon: `icon-eq-${iconName(name)}`, label: shortLabel(getEquipmentLabel(name)) }));
+        .map((name) => ({ icon: `icon-eq-${iconName(name)}`, label: getEquipmentLabel(name) }));
     return [...position, ...equipment];
 }
 
+/** Same ikony, bez podpisów; nazwę zna czytnik ekranu. */
 export function renderExerciseSetup(container, exercise) {
     if (!container) return;
-    container.replaceChildren(...getExerciseSetup(exercise).map(({ icon, label }) => {
-        const item = document.createElement('span');
-        item.className = 'next-setup-item';
-        item.innerHTML = `<svg aria-hidden="true"><use href="#${icon}"/></svg><span></span>`;
-        item.lastElementChild.textContent = label;
-        return item;
-    }));
+    container.innerHTML = getExerciseSetup(exercise)
+        .map(({ icon, label }) => `<svg role="img" aria-label="${label}"><use href="#${icon}"/></svg>`)
+        .join('');
 }

@@ -29,7 +29,7 @@ test('equipment is shown only when the exercise needs it', async () => {
     const { getExerciseSetup } = await load('training/exerciseSetup.js');
     const labels = (exercise) => getExerciseSetup(exercise).map((item) => item.label);
     assert.deepEqual(labels({ id: 'a', position: 'standing', equipment: ['none'] }), ['Stojąco']);
-    assert.deepEqual(labels({ id: 'a', position: 'half_kneeling', equipment: ['Step', 'Mini band'] }), ['Klęk na jednym kolanie', 'Mini band', 'Stopień']);
+    assert.deepEqual(labels({ id: 'a', position: 'half_kneeling', equipment: ['Step', 'Mini band'] }), ['Klęk na jednym kolanie', 'Mini band (krótka guma)', 'Stopień / podest']);
     assert.deepEqual(labels(undefined), []);
 });
 
@@ -38,4 +38,11 @@ test('the library wins over data stored in an older plan', async () => {
     const { getExerciseSetup } = await load('training/exerciseSetup.js');
     state.exerciseLibrary = { a: { position: 'supine', equipment: ['Exercise mat'] } };
     assert.deepEqual(getExerciseSetup({ exerciseId: 'a', position: 'standing', equipment: ['Chair'] }).map((item) => item.label), ['Na plecach', 'Mata']);
+});
+
+test('the TV gets the icons of the next exercise', () => {
+    const cast = fs.readFileSync(path.join(ROOT, 'training/castSync.js'), 'utf8');
+    const receiver = fs.readFileSync(path.join(ROOT, 'receiver/receiver.js'), 'utf8');
+    assert.match(cast, /nextSetup: getExerciseSetup\(nextWorkExercise\)/);
+    assert.match(receiver, /updateNextSetup\(data\.nextSetup \|\| \[\]\)/);
 });

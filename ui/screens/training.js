@@ -468,7 +468,7 @@ export const renderTrainingScreen = () => {
                 <button id="skip-btn" class="control-icon-btn" aria-label="Pomiń ćwiczenie"><svg aria-hidden="true"><use href="#icon-skip"/></svg></button>
             </div>
         </div>
-        <div class="focus-next-up"><p><strong>Następne:</strong> <span id="next-exercise-name"></span></p><div id="next-exercise-setup" class="next-setup"></div></div>
+        <div class="focus-next-up"><p><strong>Następne:</strong> <span id="next-exercise-name"></span><span id="next-exercise-setup" class="next-setup"></span></p></div>
     </div>`;
 
     initializeFocusElements();

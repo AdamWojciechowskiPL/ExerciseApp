@@ -39,6 +39,7 @@ export function initializeFocusElements() {
     focus.ttsIcon = document.getElementById('tts-icon');
 
     focus.nextExerciseName = document.getElementById('next-exercise-name');
+    focus.nextExerciseSetup = document.getElementById('next-exercise-setup');
     focus.exitTrainingBtn = document.getElementById('exit-training-btn');
 
     focus.prevStepBtn = document.getElementById('prev-step-btn');

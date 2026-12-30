@@ -26,6 +26,7 @@ import {
     updateProgressBar,
     updateTrainingHeaderControls
 } from './training/uiBridge.js';
+import { renderExerciseSetup } from './training/exerciseSetup.js';
 
 function logCurrentStep(status) {
     const exercise = state.flatExercises[state.currentExerciseIndex];
@@ -146,6 +147,13 @@ function showVisualCard(exercise, stepIndex, preferAnimation) {
     });
 }
 
+const findWorkExercise = (fromIndex) => state.flatExercises.find((step, index) => index >= fromIndex && step.isWork);
+
+function showNextUp(exercise) {
+    focus.nextExerciseName.textContent = exercise ? exercise.name : 'Koniec treningu';
+    renderExerciseSetup(focus.nextExerciseSetup, exercise);
+}
+
 export async function startExercise(index, isResuming = false) {
     state.currentExerciseIndex = index;
     const exercise = state.flatExercises[index];
@@ -172,14 +180,7 @@ export async function startExercise(index, isResuming = false) {
         focus.focusDescription.textContent = exercise.description || '';
         if (focus.affinityBadge) focus.affinityBadge.innerHTML = getAffinityBadge(exercise.exerciseId || exercise.id);
 
-        let nextWorkExercise = null;
-        for (let i = index + 1; i < state.flatExercises.length; i++) {
-            if (state.flatExercises[i].isWork) {
-                nextWorkExercise = state.flatExercises[i];
-                break;
-            }
-        }
-        focus.nextExerciseName.textContent = nextWorkExercise ? nextWorkExercise.name : 'Koniec treningu';
+        showNextUp(findWorkExercise(index + 1));
 
         if (!isResuming) {
             stopTimer();
@@ -223,19 +224,11 @@ export async function startExercise(index, isResuming = false) {
         focus.repBasedDoneBtn.classList.add('hidden');
         focus.pauseResumeBtn.classList.remove('hidden');
 
-        let afterUpcomingExercise = null;
-        for (let i = index + 2; i < state.flatExercises.length; i++) {
-            if (state.flatExercises[i].isWork) {
-                afterUpcomingExercise = state.flatExercises[i];
-                break;
-            }
-        }
-
         focus.exerciseName.textContent = `Następne: ${upcomingExercise.name}`;
         fitText(focus.exerciseName);
         focus.exerciseDetails.textContent = `Seria ${upcomingExercise.currentSet}/${upcomingExercise.totalSets} | Cel: ${upcomingExercise.reps_or_time}`;
         focus.focusDescription.textContent = upcomingExercise.description || 'Brak opisu.';
-        focus.nextExerciseName.textContent = afterUpcomingExercise ? afterUpcomingExercise.name : 'Koniec treningu';
+        showNextUp(findWorkExercise(index + 2));
         focus.timerDisplay.classList.remove('rep-based-text');
         focus.timerDisplay.classList.remove('target-reached');
 

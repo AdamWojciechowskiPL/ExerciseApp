@@ -1,4 +1,4 @@
-# Aplikacja Treningowa (Smart Rehab PWA) v5.1.1
+# Aplikacja Treningowa (Smart Rehab PWA) v5.8.0
 
 Zaawansowana aplikacja PWA (Progressive Web App) łącząca inteligentny trening siłowy z nowoczesną rehabilitacją. System wykorzystuje architekturę Serverless (Netlify Functions + Neon DB) oraz silnik **"Adaptive Calendar Engine (ACE)"**, który zamiast sztywnych planów tygodniowych generuje dynamiczne, "kroczące" okno treningowe dopasowane do realnego kalendarza użytkownika.
 
@@ -382,7 +382,7 @@ Lista ćwiczeń zablokowanych przez użytkownika.
 Struktura dla planów **statycznych** (szablonów).
 
 ### 7. `user_integrations`
-Nieużywana (dawna integracja ze Stravą). Zostaje, by usunięcie konta czyściło stare wpisy.
+Nieużywana (dawna integracja ze Stravą; integracja z Garmin nie przechowuje tokenów w tej bazie). Zostaje, by usunięcie konta czyściło stare wpisy.
 
 ### 8. `user_plan_overrides`
 Przechowuje trwałe zamiany ćwiczeń (Ewolucja/Dewolucja) dokonane przez algorytm lub usera.
@@ -402,6 +402,39 @@ Przechowuje relację emocjonalną i percepcyjną użytkownika z ćwiczeniem.
 ### 10. `user_exercise_stats`
 Analityka tempa:
 *   `avg_seconds_per_rep`: Średni czas wykonania jednego powtórzenia przez użytkownika. Używane przez silnik estymacji czasu.
+---
+
+## ⌚ Integracja z Garmin Connect
+
+Zakończony trening trafia do Garmin Connect przez mikroserwis [garmin-uploader-api](https://github.com/AdamWojciechowskiPL/-garmin-uploader-api) na Railway, który korzysta z jednego konta Garmin. Dlatego wysyłać może tylko właściciel aplikacji.
+
+### Konfiguracja Netlify
+
+*Site configuration → Environment variables*, zakres **Functions**, kontekst **Production**:
+
+| Zmienna | Wartość |
+| --- | --- |
+| `GARMIN_UPLOADER_URL` | `https://garmin-uploader-api-production.up.railway.app` |
+| `GARMIN_UPLOADER_API_KEY` | ta sama wartość co `API_SECRET` na Railway (oznacz jako sekret) |
+| `GARMIN_OWNER_USER_ID` | identyfikator właściciela z Auth0: *User Management → Users → user_id* (np. `auth0\|abc123` lub `google-oauth2\|123`) |
+
+Po zapisaniu zmiennych wdróż stronę ponownie, potem włącz *Ustawienia → Garmin Connect* i zapisz. Bez kompletu zmiennych (lub z adresem innym niż HTTPS) integracja jest wyłączona. Nie dodawaj tych zmiennych do Deploy Previews.
+
+Na Railway: Serverless włączony, jedna replika, wolumen na tokeny, bez monitoringu typu „uptime ping”. `ALLOWED_ORIGINS` nie ma tu znaczenia, bo wywołuje serwer, nie przeglądarka.
+
+### Działanie
+
+* Pole „Wyślij trening do Garmin Connect” w podsumowaniu (wybór pamiętany na urządzeniu) i przycisk przy treningu w historii.
+* `netlify/functions/garmin-upload.js` sprawdza token Auth0, właściciela i własność sesji, buduje plik z rekordu w bazie, budzi serwis (`GET /health`, do 20 s) i wysyła jeden `POST /upload` (do 30 s). Bez crona, kolejki i healthchecków w tle.
+* Stan w `training_sessions.session_data.garmin`: brak, `sending`, `sent`, `error`, `unknown`. Bez migracji bazy.
+* `unknown` (np. timeout po wysłaniu pliku) nie jest ponawiany automatycznie. Ponowienie wymaga potwierdzenia po sprawdzeniu w Garmin Connect.
+
+### Co trafia do Garmin
+
+Plik FIT, sport „training”, podtyp „strength training”: nazwa, początek, czas całkowity i czas netto. Nazwy protokołów (zawierają części ciała) są zastępowane przez „Trening ExerciseApp”. Nie ma ćwiczeń, serii, GPS, tętna ani kalorii.
+
+Garmin nie dokumentuje, które pola wgranego pliku importuje; w szczególności może nadać własną nazwę aktywności zamiast nazwy z pliku.
+
 ---
 
 ## 🚀 Instalacja i Uruchomienie
@@ -425,6 +458,10 @@ Analityka tempa:
     AUTH0_AUDIENCE=...
     ENCRYPTION_SECRET_KEY=...
     URL=http://localhost:8888
+    # opcjonalnie, patrz „Integracja z Garmin Connect”
+    GARMIN_UPLOADER_URL=https://...
+    GARMIN_UPLOADER_API_KEY=...
+    GARMIN_OWNER_USER_ID=auth0|...
     ```
 
 4.  Uruchom lokalnie:

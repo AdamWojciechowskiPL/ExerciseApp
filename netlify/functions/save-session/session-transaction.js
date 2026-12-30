@@ -55,9 +55,13 @@ async function executeSaveSessionTransaction(client, userId, payload) {
 
         session_data = enrichSessionLog(session_data, settings);
 
-        await client.query(`
+        // Stan wysyłki do Garmin ustawia wyłącznie garmin-upload.
+        delete session_data.garmin;
+
+        const inserted = await client.query(`
             INSERT INTO training_sessions (user_id, plan_id, started_at, completed_at, session_data)
             VALUES ($1, $2, $3, $4, $5)
+            RETURNING session_id
         `, [userId, planId, startedAt, completedAt, JSON.stringify({
             ...session_data,
             exerciseRatings,
@@ -84,6 +88,7 @@ async function executeSaveSessionTransaction(client, userId, payload) {
         await client.query('COMMIT');
 
         return {
+            sessionId: inserted?.rows?.[0]?.session_id ?? null,
             adaptationResult,
             newStats,
             phaseState,

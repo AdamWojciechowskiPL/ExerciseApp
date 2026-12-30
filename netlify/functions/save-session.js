@@ -63,6 +63,7 @@ exports.handler = async (event) => {
                 statusCode: 201,
                 body: JSON.stringify({
                     message: 'Saved',
+                    sessionId: result.sessionId,
                     adaptation: result.adaptationResult,
                     newStats: result.newStats,
                     phaseUpdate: result.phaseTransition ? {

@@ -3,6 +3,7 @@ import { state } from '../state.js';
 import { extractYoutubeId, calculateClinicalProfile, getSessionFocus, getISODate } from '../utils.js';
 import { describePlanLoad, describeSessionLoad } from '../training/trainingLoad.js';
 import { BADGES_CONFIG } from '../gamification.js';
+import { renderGarminControl } from './garminSync.js';
 
 // --- HELPERY (WEWNĘTRZNE) ---
 
@@ -596,6 +597,7 @@ export function generateSessionCardHTML(session) {
                 ${exercisesHtml}
             </div>
             <div class="history-session-footer">
+                ${renderGarminControl(session)}
                 <button class="delete-session-btn" data-session-id="${session.sessionId}">
                     <svg width="14" height="14"><use href="#icon-trash"/></svg> Usuń
                 </button>

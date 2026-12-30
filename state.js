@@ -12,6 +12,7 @@ const defaultSettings = {
     schedule: {},
     ttsEnabled: true,
     prepAnimation: false, // w przerwie od razu animacja następnego ćwiczenia zamiast opisu
+    garminEnabled: false,
     secondsPerRep: 6,
     restTimeFactor: 1.0,
     wizardData: {},
@@ -41,6 +42,7 @@ export const state = {
     exerciseLibrary: {},
     blacklist: [],
     isHistoryLoaded: false,
+    garmin: { status: 'not_configured' },
 
     currentTrainingDate: null,
     currentTrainingDayId: null,

@@ -7,6 +7,7 @@ import { generateSessionCardHTML } from '../templates.js';
 import dataStore from '../../dataStore.js';
 import { renderDetailAssessmentModal } from '../modals.js'; // Import Modala
 import { handleHistoryInteractions } from '../historyInteractions.js';
+import { handleGarminClick } from '../garminSync.js';
 
 export const renderHistoryScreen = async (forceRefresh = false) => {
     navigateTo('history');
@@ -89,6 +90,8 @@ export const renderDayDetailsScreen = (isoDate, customBackAction = null) => {
     const contentContainer = screens.dayDetails.querySelector('#day-details-content');
 
     contentContainer.addEventListener('click', async (e) => {
+
+        if (handleGarminClick(e)) return;
 
         // 1. USUWANIE SESJI
         const delBtn = e.target.closest('.delete-session-btn');

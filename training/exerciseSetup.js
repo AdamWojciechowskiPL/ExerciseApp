@@ -15,8 +15,11 @@ const POSITION_LABELS = {
     side_lying: 'Na boku'
 };
 
+// Mata leży rozłożona przez cały trening, więc jej ikona niczego nie zapowiada.
+const ALWAYS_READY = 'exercise mat';
+
 const iconName = (value) => value.replace(/[^a-z]+/g, '-');
-/** Lista { icon, label }: najpierw pozycja, potem każdy potrzebny sprzęt. */
+/** Lista { icon, label }: najpierw pozycja, potem każdy potrzebny sprzęt poza matą. */
 export function getExerciseSetup(exercise) {
     if (!exercise) return [];
     const source = { ...exercise, ...state.exerciseLibrary[exercise.exerciseId || exercise.id] };
@@ -24,6 +27,7 @@ export function getExerciseSetup(exercise) {
         ? [{ icon: `icon-pos-${iconName(source.position)}`, label: POSITION_LABELS[source.position] }]
         : [];
     const equipment = getUniqueEquipment([source])
+        .filter((name) => name !== ALWAYS_READY)
         .map((name) => ({ icon: `icon-eq-${iconName(name)}`, label: getEquipmentLabel(name) }));
     return [...position, ...equipment];
 }

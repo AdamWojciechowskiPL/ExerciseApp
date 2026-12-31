@@ -153,6 +153,8 @@ export const settingsStore = {
     async removeFromBlacklist(exerciseId) {
         await callAPI('manage-blacklist', { method: 'DELETE', body: { exerciseId } });
         state.blacklist = state.blacklist.filter((id) => id !== exerciseId);
+        // Dostępność ćwiczeń liczy serwer razem z czarną listą, więc bibliotekę trzeba pobrać na nowo.
+        await this.loadAppContent();
     },
 
     async recalculateStats() {

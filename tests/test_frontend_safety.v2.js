@@ -246,3 +246,29 @@ test('training waits until the plan includes the reported pain (audit R12)', asy
         storage.clear();
     }
 });
+
+test('cofnięcie „Nie lubię” usuwa blokadę i pobiera bibliotekę na nowo', async (t) => {
+    const { default: dataStore } = await load('dataStore.js');
+    const state = await signIn();
+    state.blacklist = ['a', 'b'];
+    const calls = [];
+    let status = 500;
+    const originalFetch = global.fetch;
+    global.fetch = async (url, options = {}) => {
+        calls.push([url.split('/').pop(), options.method]);
+        const body = url.endsWith('get-app-content') ? { exercises: { a: { name: 'A', isAllowed: true } } } : {};
+        return { ok: status === 200, status, text: async () => JSON.stringify(body) };
+    };
+    t.after(() => { global.fetch = originalFetch; });
+    t.mock.method(console, 'log', () => {});
+
+    await assert.rejects(dataStore.removeFromBlacklist('a'));
+    assert.deepEqual(state.blacklist, ['a', 'b'], 'nieudane żądanie nie zmienia listy');
+
+    status = 200;
+    calls.length = 0;
+    await dataStore.removeFromBlacklist('a');
+    assert.deepEqual(calls, [['manage-blacklist', 'DELETE'], ['get-app-content', 'GET']]);
+    assert.deepEqual(state.blacklist, ['b']);
+    assert.equal(state.exerciseLibrary.a.isAllowed, true);
+});

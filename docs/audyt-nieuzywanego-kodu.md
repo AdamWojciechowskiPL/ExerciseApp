@@ -22,10 +22,11 @@ Dwie pozycje były używane i **zostały**:
 * `screens.library` w `dom.js`: `navigateTo('library')` sięga po nią przez `screens[nazwa]`.
 * `.shield-score.vulnerable`: klasa powstaje ze statusu `Vulnerable` z serwera.
 
+Poprawione: „Nie lubię” można cofnąć w Atlasie (filtr „Nie lubię”, przycisk „Przywróć”).
+
 ## Zostaje do decyzji właściciela
 
-1. **„Nie lubię” jest nieodwracalne w interfejsie.** `settingsStore.removeFromBlacklist` i gałąź `DELETE` w `manage-blacklist` czekają na przycisk w Atlasie albo na usunięcie.
-2. `patch-session-feedback`: aplikacja go nie woła, ale ma testy i logikę blokady bezpieczeństwa.
-3. `settings.painZones`, `equipment`, `schedule` nie są martwe: czyta je serwer.
+1. `patch-session-feedback`: aplikacja go nie woła, ale ma testy i logikę blokady bezpieczeństwa.
+2. `settings.painZones`, `equipment`, `schedule` nie są martwe: czyta je serwer.
 
 Nietknięte, bo kosmetyczne: przypisania nadpisywane przed odczytem (`no-useless-assignment`) i zbędne `export`.

@@ -124,7 +124,7 @@ export const renderProtocolStart = async (protocol) => {
                 });
 
                 if (swapType === 'blacklist') {
-                    if (confirm(`Dodać poprzednie ćwiczenie do czarnej listy?`)) {
+                    if (confirm(`Dodać poprzednie ćwiczenie do czarnej listy?\nCofniesz to w Atlasie, w filtrze „Nie lubię”.`)) {
                         dataStore.addToBlacklist(oldId, newExerciseDef.id);
                     }
                 }
@@ -386,7 +386,7 @@ export const renderPreTrainingScreen = async (dayId, useDynamicPlan = false) => 
                 renderPreTrainingScreen(dayId, true);
 
                 if (swapType === 'blacklist') {
-                    if (confirm(`Dodać "${foundExercise.name}" do czarnej listy?`)) {
+                    if (confirm(`Dodać "${foundExercise.name}" do czarnej listy?\nCofniesz to w Atlasie, w filtrze „Nie lubię”.`)) {
                         dataStore.addToBlacklist(foundExercise.id || foundExercise.exerciseId, newExerciseDef.id);
                     }
                 }

@@ -31,6 +31,7 @@ const SPECIAL_FILTERS = [
     { id: 'all', label: 'Wszystkie', check: () => true },
     { id: 'favorites', label: '⭐ Ulubione', check: (ex) => (state.userPreferences[ex.id]?.score || 0) > 0 },
     { id: 'safe', label: '✅ Bezpieczne', check: (ex) => ex.isAllowed !== false && !(state.blacklist || []).includes(ex.id) },
+    { id: 'blocked', label: '🚫 Nie lubię', check: (ex) => (state.blacklist || []).includes(ex.id) },
     { id: 'progression', label: '📈 Progresje', check: (ex) => isExerciseInOverrideChain(ex.id) },
     { id: 'hard_rated', label: '🔴 Trudne dla mnie', check: (ex) => (state.userPreferences[ex.id]?.difficultyRating || 0) > 0 },
     { id: 'easy_rated', label: '🟢 Łatwe dla mnie', check: (ex) => (state.userPreferences[ex.id]?.difficultyRating || 0) < 0 },
@@ -255,6 +256,7 @@ function createRowHTML(ex) {
         rejectionHtml = `<div class="rejection-badge ${reason.cssClass}">${reason.icon} ${reason.label}</div>`;
     }
 
+    const restoreBtn = isBlacklisted ? `<button data-action="restore" data-id="${ex.id}" class="mini-action-btn">↩️ Przywróć</button>` : '';
     const videoId = extractYoutubeId(ex.youtube_url);
     const videoBtn = videoId ? `<button data-action="video" data-url="https://youtu.be/${videoId}" class="mini-action-btn btn-video">🎬 Wideo</button>` : '';
     const previewBtn = ex.hasAnimation ? `<button data-action="preview" data-id="${ex.id}" class="mini-action-btn btn-preview">👁️ Podgląd</button>` : '';
@@ -320,10 +322,25 @@ function createRowHTML(ex) {
             <p class="ex-desc">${ex.description || 'Brak opisu.'}</p>
             <div class="ex-actions-footer">
                 <div class="left-actions">${previewBtn}${videoBtn}</div>
-                <div class="right-actions"><button data-action="tune" data-id="${ex.id}" class="mini-action-btn btn-tune">🎛️ Kalibruj</button></div>
+                <div class="right-actions">${restoreBtn}<button data-action="tune" data-id="${ex.id}" class="mini-action-btn btn-tune">🎛️ Kalibruj</button></div>
             </div>
         </div>` : ''}
     </div>`;
+}
+
+async function restoreExercise(button, id) {
+    button.disabled = true;
+    showLoader();
+    try {
+        await dataStore.removeFromBlacklist(id);
+        await renderLibraryScreen();
+    } catch (error) {
+        console.error('Restore from blacklist failed:', error);
+        button.disabled = false;
+        alert('Nie udało się przywrócić ćwiczenia. Spróbuj ponownie.');
+    } finally {
+        hideLoader();
+    }
 }
 
 function attachEvents(container) {
@@ -357,6 +374,7 @@ function attachEvents(container) {
                     if (svg) renderPreviewModal(svg, state.exerciseLibrary[id].name);
                 }
                 if (action === 'video') window.open(btn.dataset.url, '_blank');
+                if (action === 'restore') await restoreExercise(btn, id);
             }
         });
     }

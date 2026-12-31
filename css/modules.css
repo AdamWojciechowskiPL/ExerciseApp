@@ -1467,7 +1467,8 @@
     align-items: center;
 }
 
-.left-actions {
+.left-actions,
+.right-actions {
     display: flex;
     gap: 8px;
 }

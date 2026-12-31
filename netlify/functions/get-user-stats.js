@@ -1,6 +1,7 @@
 // netlify/functions/get-user-stats.js
 const { pool, getUserIdFromEvent } = require('./_auth-helper.js');
-const { calculateStreak, calculateResilience } = require('./_stats-helper.js');
+const { calculateResilience } = require('./_stats-helper.js');
+const { loadStreak } = require('./_training-streak.js');
 const { calculateAcuteFatigue } = require('./_fatigue-calculator.js'); // Updated import
 
 const LEVEL_THRESHOLDS = [
@@ -53,7 +54,7 @@ exports.handler = async (event) => {
       });
 
       const totalSessions = historyResult.rowCount;
-      const streak = calculateStreak(allDates);
+      const streak = await loadStreak(client, userId, allDates);
       const resilience = calculateResilience(allDates);
 
       if (totalSessions > 0 && (!totalSeconds || isNaN(totalSeconds) || totalSeconds === 0)) {

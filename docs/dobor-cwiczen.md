@@ -9,10 +9,9 @@ Kod: `netlify/functions/generate-plan/session-structure.js` (układ sesji) i `en
 | Zasada | Wartość | Podstawa |
 |---|---|---|
 | Każda część główna ma ćwiczenie na tułów i na nogi/biodra, a przy bólu także na bolący obszar. Gdy miejsc jest mniej, obszar bólu zostaje, reszta zmienia się co sesję. | min. po 1 | ostrożność |
-| Znane ćwiczenia wracają, dopóki nie były za trudne, nielubiane albo przerwane z bólu | 2–21 dni od ostatniego wykonania | badanie [1], częściowo; długość okna: ostrożność |
+| Znane ćwiczenia wracają, dopóki nie były za trudne ani nielubiane | 2–21 dni od ostatniego wykonania | badanie [1], częściowo; długość okna: ostrożność |
 | Nowość: jedno miejsce w sesji; żadnego przy silnym lub nasilonym bólu, w regeneracji i rehabilitacji | maks. 1 | badanie [1, 2]; liczba: ostrożność |
 | Ćwiczenie ustępuje innym, gdy robi się monotonne | 8 sesji w 30 dniach | ostrożność |
-| Ćwiczenie przerwane z powodu bólu nie wraca | 7 dni | ostrożność |
 | Wymagające ćwiczenie (poziom 3+ albo duże obciążenie) rzadko dzień po dniu | waga x0,2 | ostrożność |
 | Ślizgi nerwów nogi tylko przy rwie albo przy bólu pleców z promieniowaniem, drętwieniem lub pieczeniem; przy rwie tylko nerw kulszowy | 0 bez wskazania | ostrożność; przegląd [3] dotyczy dolegliwości z udziałem nerwów |
 | Ćwiczenia szyi, stawu skokowego i końcowego wyprostu kolana bez dolegliwości w tym miejscu | waga x0,25 | ostrożność |

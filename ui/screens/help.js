@@ -71,8 +71,8 @@ export const renderHelpScreen = () => {
                     <div class="legend-item">
                         <div class="icon-box"><svg width="24" height="24"><use href="#icon-streak-fire"/></svg></div>
                         <div class="legend-desc">
-                            <strong>Dni z rzędu (ogień)</strong>
-                            <p>Liczba kolejnych dni zgodnych z planem. Przerwa z powodu bólu jest w porządku.</p>
+                            <strong>Seria (ogień)</strong>
+                            <p>Kolejne dni z treningiem bez opuszczenia planu. Planowy odpoczynek i dzień zamieniony na wolny nie przerywają serii, a opuszczony trening można odrobić w innym dniu.</p>
                         </div>
                     </div>
 

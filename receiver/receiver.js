@@ -273,7 +273,7 @@ function updateUserStats(stats) {
     if (stats.tierName) UI.idle.heroTitle.textContent = stats.tierName;
     if (stats.totalSessions) UI.idle.sessionCount.textContent = stats.totalSessions;
     if (stats.streak !== undefined) {
-        UI.idle.streakCount.textContent = `${stats.streak} Dni z rzędu`;
+        UI.idle.streakCount.textContent = `Seria: ${stats.streak}`;
         UI.idle.streakFire.style.opacity = stats.streak > 0 ? '1' : '0.3';
     }
 }

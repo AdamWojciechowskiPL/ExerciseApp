@@ -8,12 +8,11 @@
  */
 
 const { normalizeLowerSet, normalizeDiagnosisSet } = require('../_pain-taxonomy.js');
-const { HARD_LOG_STATUS, isExplicitlyHard } = require('../_pain-monitoring.js');
+const { isExplicitlyHard } = require('../_pain-monitoring.js');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FAMILIAR_MAX_AGE_DAYS = 21;
 const ROTATION_AFTER_EXPOSURES = 8; // tyle sesji w 30 dniach, potem ćwiczenie ustępuje innym
-const PAIN_PAUSE_DAYS = 7;
 const DISLIKED_SCORE = -30;
 
 const WITHOUT_INDICATION_FACTOR = 0.25;
@@ -146,7 +145,6 @@ function describeExposure(ex, state) {
     return {
         daysSince: Math.max(0, Math.min(historyAge, plannedAge)),
         count: (history?.exposures || 0) + (state.weeklyUsage?.get(ex.id) || 0),
-        isPausedForPain: history?.status === HARD_LOG_STATUS && historyAge < PAIN_PAUSE_DAYS,
         wasHard: isExplicitlyHard(history)
     };
 }
@@ -173,7 +171,6 @@ const isNew = (ex, state) => describeExposure(ex, state).count === 0 && !state.p
 /** Mnożnik do wyniku punktowego, wspólny dla wszystkich miejsc w sesji. */
 function structureFactor(ex, section, userData, state) {
     const exposure = describeExposure(ex, state);
-    if (exposure.isPausedForPain) return 0;
     let factor = indicationFactor(ex, userData);
     if (exposure.daysSince <= 1 && isDemanding(ex)) factor *= NEXT_DAY_FACTOR;
     if (section === 'main') {

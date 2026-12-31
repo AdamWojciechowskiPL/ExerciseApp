@@ -10,6 +10,7 @@ const PAIN_CONFIG = {
 // Tyle ostatnich sesji bierzemy pod uwagę przy ocenie bólu.
 const PAIN_HISTORY_SESSIONS = 10;
 
+// Tylko w treningach sprzed wersji 5.2.0 (dawny przycisk „Przerywam z powodu bólu”). Liczy się jak „za trudne”.
 const HARD_LOG_STATUS = 'stopped_pain';
 
 const isDirectionalWorsening = (after24h) => Boolean(after24h) && (

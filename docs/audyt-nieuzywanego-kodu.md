@@ -38,9 +38,11 @@ Ograniczenia: analiza statyczna. Nie sprawdzałem bazy ani logów produkcji, wi�
 | `receiver/` | w konsekwencji obsługa `PLAY_VIDEO`, `STOP_VIDEO`, `playVideo` i ramka YouTube (`stopVideo` jest jeszcze wołane przy `SHOW_IDLE`) |
 | `workoutMixer.js` | `getAlternative`, `findBestVariant`, `mergeExerciseData` (najpierw przenieść test na `renderSwapModal`) |
 | `netlify/functions/_amps-engine.js` | `applyImmediatePlanAdjustmentsInMemory` zawsze zwraca `false`; wywołanie w `save-session/adaptation-service.js` |
-| `state.js` | `sessionParams.timeFactor` (tylko zapisywany), `masteryStats`, `settings.painZones`, `settings.equipment`, `settings.schedule` (nieczytane w przeglądarce) |
+| `state.js` | `sessionParams.timeFactor` (tylko zapisywany), `masteryStats` |
 | `get-app-content`, `get-or-create-user-data` | puste pola odpowiedzi `training_plans: {}` i `stats: null` |
 | `dom.js`, `icons/sprite.svg` | `screens.library`, symbol `icon-sliders` |
+
+**Nie usuwać:** `settings.painZones`, `equipment` i `schedule` wyglądają na martwe w przeglądarce, ale korzysta z nich serwer.
 
 ## Nieużywane importy i zmienne
 

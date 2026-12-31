@@ -330,6 +330,15 @@ test('brak konfiguracji, także adres bez HTTPS, wyłącza integrację', async (
     }
 });
 
+test('log braku konfiguracji podaje nazwy zmiennych, bez wartości', (t) => {
+    const warn = t.mock.method(console, 'warn', () => {});
+    garminClient.getAvailability(OWNER, { GARMIN_UPLOADER_URL: 'http://uploader.example', GARMIN_UPLOADER_API_KEY: API_KEY });
+    const line = warn.mock.calls[0].arguments.join(' ');
+    assert.match(line, /brak GARMIN_OWNER_USER_ID/);
+    assert.match(line, /nie zaczyna się od https/);
+    assert.ok(!line.includes(API_KEY) && !line.includes('uploader.example'));
+});
+
 test('złe żądania są odrzucane przed wysyłką', async (t) => {
     const mock = setup(t, { rows: [session({}, { status: 'interrupted' })] });
     assert.equal((await call({}, 'GET')).statusCode, 405);

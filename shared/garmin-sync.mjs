@@ -3,6 +3,7 @@
 
 export const GARMIN_MESSAGES = {
     sent: 'Wysłano do Garmin Connect.',
+    sent_without_details: 'Wysłano do Garmin Connect, ale bez opisu z ćwiczeniami.',
     duplicate: 'Ten trening jest już w Garmin Connect.',
     sending: 'Trwa wysyłanie do Garmin Connect…',
     unavailable: 'Serwis Garmin nie odpowiada. Trening nie został wysłany.',

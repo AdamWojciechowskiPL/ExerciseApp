@@ -27,7 +27,7 @@ export const renderSettingsScreen = () => {
                     <span class="status-badge ${garminStatus === 'ready' ? 'completed' : ''}">${garminStatus === 'ready' ? 'Gotowa' : 'Brak konfiguracji'}</span>
                 </div>
                 <div class="toggle-row" style="margin-top:12px;">
-                    <div class="toggle-label"><strong>Wysyłanie treningów</strong><p>Po treningu i z historii. Przekazywane są: nazwa, data, czas i typ aktywności.</p></div>
+                    <div class="toggle-label"><strong>Wysyłanie treningów</strong><p>Po treningu i z historii. Przekazywane są: nazwa, data, czas, typ aktywności oraz wykonane ćwiczenia i serie.</p></div>
                     <label class="switch">
                         <input type="checkbox" id="setting-garmin" aria-label="Wysyłanie treningów do Garmin Connect" ${state.settings.garminEnabled ? 'checked' : ''} ${garminStatus === 'ready' ? '' : 'disabled'}>
                         <span class="slider round"></span>

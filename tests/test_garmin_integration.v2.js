@@ -75,6 +75,7 @@ require.cache[authPath] = {
 const { handler, activityName } = require(resolveAppModule('garmin-upload.js'));
 const garminClient = require(resolveAppModule('_garmin-client.js'));
 const { buildFitActivity } = require(resolveAppModule('_fit-activity.js'));
+const { completedSets, toFitSet, buildDescription } = require(resolveAppModule('_garmin-exercises.js'));
 
 const session = (overrides = {}, data = {}) => ({
     session_id: '42',
@@ -86,14 +87,14 @@ const session = (overrides = {}, data = {}) => ({
         trainingTitle: 'Trening środa (lżejszy)',
         netDurationSeconds: 2100,
         notes: 'bolał krzyż',
-        sessionLog: [{ name: 'Dead Bug', status: 'completed' }],
+        sessionLog: [{ name: 'Dead Bug', status: 'completed', reps_or_time: '10', rating: 'hard' }],
         ...data
     },
     ...overrides
 });
 
 const reply = (status, body) => ({ status, json: async () => body });
-const OK = reply(200, { status: 'ok' });
+const OK = reply(200, { status: 'ok', details: 'ok' });
 
 // Kolejne odpowiedzi /upload; /health domyślnie działa.
 function mockFetch({ health = [], upload = [OK] } = {}) {
@@ -133,7 +134,7 @@ const storedStatus = () => db.sessions.get('42').session_data.garmin?.status;
 
 // --- Plik aktywności ---
 
-test('plik FIT przechodzi kontrolę oficjalnego dekodera Garmin i zawiera tylko zmierzone dane', async () => {
+test('plik FIT przechodzi kontrolę oficjalnego dekodera Garmin i zawiera tylko zapisane dane', async () => {
     const { Decoder, Stream } = await import('@garmin/fitsdk');
     const startedAt = new Date('2026-12-30T17:00:00.000Z');
     const file = buildFitActivity({ name: 'Trening środa', startedAt, elapsedSeconds: 2400, timerSeconds: 2100, utcOffsetMinutes: 60 });
@@ -158,6 +159,52 @@ test('plik FIT przechodzi kontrolę oficjalnego dekodera Garmin i zawiera tylko 
     for (const record of messages.recordMesgs) assert.deepEqual(Object.keys(record), ['timestamp']);
     const fields = Object.values(messages).flat().flatMap(Object.keys);
     assert.deepEqual(fields.filter((name) => /position|heartRate|calories|distance/i.test(name)), []);
+});
+
+test('serie w pliku FIT: powtórzenia, czas i godzina tylko tam, gdzie aplikacja je zapisała', async () => {
+    const { Decoder, Stream } = await import('@garmin/fitsdk');
+    const startedAt = new Date('2026-12-30T17:00:00.000Z');
+    const sets = completedSets([
+        { name: 'Side plank (Lewa)', status: 'completed', reps_or_time: '30 s', duration: 30, endedAt: '2026-12-30T17:05:00.000Z' },
+        { name: 'Bodyweight Glute Bridge', status: 'completed', reps_or_time: '12', duration: 45 },
+        { name: 'Cat-cow (full)', status: 'completed', reps_or_time: '8' },
+        { name: 'Pominięte', status: 'skipped', reps_or_time: '5' },
+        { name: 'Przerwa', status: 'completed', isRest: true }
+    ]).map(toFitSet);
+    const file = buildFitActivity({ name: 'x', startedAt, elapsedSeconds: 2400, timerSeconds: 2100, sets });
+
+    const decoder = new Decoder(Stream.fromByteArray(file));
+    assert.equal(decoder.checkIntegrity(), true);
+    const { messages, errors } = decoder.read();
+    assert.deepEqual(errors, []);
+    const [plank, bridge, unknown] = messages.setMesgs;
+    assert.equal(messages.setMesgs.length, 3);
+    assert.deepEqual([plank.category[0], plank.duration, plank.repetitions], ['plank', 30, undefined]);
+    assert.equal(plank.startTime.toISOString(), '2026-12-30T17:04:30.000Z');
+    assert.equal(plank.timestamp.toISOString(), '2026-12-30T17:05:00.000Z');
+    assert.deepEqual([bridge.category[0], bridge.repetitions, bridge.duration], ['hipRaise', 12, 45]);
+    assert.equal(bridge.startTime, undefined, 'bez godziny serii nie zgadujemy początku');
+    assert.equal(unknown.category[0], 'unknown');
+    assert.equal(unknown.duration, undefined);
+});
+
+test('opis aktywności: pełne nazwy i serie, bez ocen, w limicie długości', () => {
+    const entry = (name, amount) => ({ name, status: 'completed', reps_or_time: amount, rating: 'hard', rir: 0 });
+    const description = buildDescription(completedSets([
+        entry('Bird Dog', '10'), entry('Bird Dog', '10'), entry('Bird Dog', '10'),
+        entry('Side plank (Lewa)', '30 s'), entry('Side plank (Prawa)', '30 s'),
+        entry('McGill curl-up', '8'), entry('McGill curl-up', '6')
+    ]));
+    assert.equal(description, [
+        'Ćwiczenia i serie (powtórzenia lub czas według planu):',
+        '• Bird Dog: 3 × 10',
+        '• Side plank: L 30 s, P 30 s',
+        '• McGill curl-up: 8, 6'
+    ].join('\n'));
+
+    const long = buildDescription(completedSets(Array.from({ length: 200 }, (_, i) => entry(`Ćwiczenie numer ${i}`, '10'))));
+    assert.ok(long.length <= 2000 && long.endsWith('\n…'));
+    assert.equal(buildDescription(completedSets(undefined)), '');
 });
 
 test('nazwa aktywności nie ujawnia bólu, części ciała ani trybu fazy', () => {
@@ -187,6 +234,19 @@ test('poprawny upload: health, jeden POST z kluczem i plikiem FIT, stan „wysł
     const bytes = Buffer.from(await file.arrayBuffer());
     assert.equal(bytes.subarray(8, 12).toString(), '.FIT');
     for (const secretText of ['krzyż', 'Dead Bug', 'lżejszy']) assert.equal(bytes.includes(secretText), false);
+
+    assert.equal(options.body.get('name'), 'Trening środa');
+    assert.equal(options.body.get('start_time'), '2026-12-30T17:00:00.000Z');
+    const description = options.body.get('description');
+    assert.match(description, /Dead Bug: 1 × 10/);
+    assert.doesNotMatch(description, /krzyż|hard/);
+});
+
+test('gdy mikroserwis nie zapisze opisu, użytkownik się o tym dowiaduje', async (t) => {
+    setup(t, { fetchPlan: { upload: [reply(200, { status: 'ok' })] } });
+    const { garmin } = (await call()).data;
+    assert.deepEqual([garmin.status, garmin.code], ['sent', 'sent_without_details']);
+    assert.equal(garminClient.classifyResponse(200, { status: 'ok', details: 'failed' }, { expectsDetails: true }).code, 'sent_without_details');
 });
 
 test('tylko właściciel wysyła; inni nie dochodzą do bazy ani do Railway', async (t) => {
@@ -330,7 +390,7 @@ test('klucz API nie trafia do odpowiedzi, logów, bazy ani plików przeglądarki
         assert.equal(text.includes(API_KEY), false);
     }
 
-    const browserFiles = ['service-worker.js', 'index.html', 'app.js', 'apiClient.js', 'garminStore.js', 'ui/garminSync.js', 'shared/garmin-sync.mjs', 'netlify.toml'];
+    const browserFiles = ['training.js', 'service-worker.js', 'index.html', 'app.js', 'apiClient.js', 'garminStore.js', 'ui/garminSync.js', 'shared/garmin-sync.mjs', 'netlify.toml'];
     for (const file of browserFiles) assert.doesNotMatch(read(file), /GARMIN_UPLOADER|X-API-Key/, file);
 });
 

@@ -3,11 +3,11 @@
 // Wynik: 'sent' (Garmin ma aktywność), 'error' (na pewno nie przyjął), 'unknown' (mógł przyjąć).
 'use strict';
 
-// Netlify przerywa funkcję po 60 s: budzenie (20 s) + upload (30 s) + zapas na bazę.
+// Netlify przerywa funkcję po 60 s: budzenie (20 s) + upload z opisem (35 s) + zapas na bazę.
 const WAKE_BUDGET_MS = 20000;
 const HEALTH_TIMEOUT_MS = 8000;
 const RETRY_DELAY_MS = 2000;
-const UPLOAD_TIMEOUT_MS = 30000;
+const UPLOAD_TIMEOUT_MS = 35000;
 
 const result = (status, code) => ({ status, code });
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -44,8 +44,12 @@ async function wakeService(baseUrl, { fetchImpl, sleep, now }) {
     return false;
 }
 
-function classifyResponse(status, body) {
-    if (status === 200) return body?.status === 'ok' ? result('sent', 'sent') : result('unknown', 'unknown');
+function classifyResponse(status, body, { expectsDetails = false } = {}) {
+    if (status === 200) {
+        if (body?.status !== 'ok') return result('unknown', 'unknown');
+        // Starsza wersja mikroserwisu pomija nazwę i opis bez błędu.
+        return result('sent', expectsDetails && body.details !== 'ok' ? 'sent_without_details' : 'sent');
+    }
 
     const detail = typeof body?.detail === 'string' ? body.detail : '';
     if (status === 401) return result('error', 'api_key');
@@ -64,11 +68,12 @@ function classifyResponse(status, body) {
 /**
  * Jeden POST, bez automatycznych powtórzeń: po zerwanym połączeniu Garmin mógł już przyjąć plik.
  */
-async function sendActivity({ config, file, fileName }, { fetchImpl = fetch, sleep = delay, now = Date.now } = {}) {
+async function sendActivity({ config, file, fileName, details = {} }, { fetchImpl = fetch, sleep = delay, now = Date.now } = {}) {
     if (!await wakeService(config.baseUrl, { fetchImpl, sleep, now })) return result('error', 'unavailable');
 
     const form = new FormData();
     form.append('file', new Blob([file], { type: 'application/octet-stream' }), fileName);
+    Object.entries(details).forEach(([key, value]) => value && form.append(key, value));
 
     let response;
     try {
@@ -85,7 +90,7 @@ async function sendActivity({ config, file, fileName }, { fetchImpl = fetch, sle
     }
 
     const body = await response.json().catch(() => null);
-    const outcome = classifyResponse(response.status, body);
+    const outcome = classifyResponse(response.status, body, { expectsDetails: Boolean(details.name || details.description) });
     if (outcome.code !== 'sent') {
         console.warn('[garmin] Upload response:', response.status, String(body?.detail || '').slice(0, 300));
     }

@@ -1,6 +1,6 @@
 // netlify/functions/_fit-activity.js
-// Minimalny plik FIT zakończonego treningu siłowego: nazwa, początek, czas trwania i typ aktywności.
-// Bez GPS, tętna, kalorii i bez nazw ćwiczeń. Test sprawdza wynik oficjalnym dekoderem Garmin.
+// Minimalny plik FIT zakończonego treningu siłowego: nazwa, początek, czas trwania, typ aktywności i serie.
+// Bez GPS, tętna i kalorii. Test sprawdza wynik oficjalnym dekoderem Garmin.
 'use strict';
 
 const FIT_EPOCH_OFFSET_S = 631065600; // 1989-12-31T00:00:00Z
@@ -9,9 +9,11 @@ const PROFILE_VERSION = 2132;
 const MANUFACTURER_DEVELOPMENT = 255;
 const SPORT_TRAINING = 10;
 const SUB_SPORT_STRENGTH = 20;
+const SET_TYPE_ACTIVE = 1;
 
 const TYPES = {
     enum: { id: 0x00, size: 1, write: (buf, v) => buf.writeUInt8(v) },
+    uint8: { id: 0x02, size: 1, write: (buf, v) => buf.writeUInt8(v) },
     uint16: { id: 0x84, size: 2, write: (buf, v) => buf.writeUInt16LE(v) },
     uint32: { id: 0x86, size: 4, write: (buf, v) => buf.writeUInt32LE(v) },
     uint32z: { id: 0x8c, size: 4, write: (buf, v) => buf.writeUInt32LE(v) }
@@ -58,11 +60,29 @@ function message(globalNumber, fields) {
 
 const toFitTime = (date) => Math.floor(date.getTime() / 1000) - FIT_EPOCH_OFFSET_S;
 
+// Wiadomość „set”. Pola bez danych pomijamy: bez godziny serii nie wymyślamy jej początku.
+function setMessage(set, index, activityStart, activityEnd) {
+    const ended = set.endedAt ? toFitTime(set.endedAt) : null;
+    const isTimed = ended !== null && ended >= activityStart && ended <= activityEnd;
+    return message(225, [
+        field(254, 'uint32', isTimed ? ended : activityEnd),
+        field(5, 'uint8', SET_TYPE_ACTIVE),
+        field(7, 'uint16', set.category),
+        field(10, 'uint16', index),
+        ...(set.durationSeconds ? [field(0, 'uint32', Math.round(set.durationSeconds * 1000))] : []),
+        ...(set.repetitions !== null ? [field(3, 'uint16', set.repetitions)] : []),
+        ...(isTimed && set.durationSeconds
+            ? [field(6, 'uint32', Math.max(activityStart, ended - Math.round(set.durationSeconds)))]
+            : [])
+    ]);
+}
+
 /**
- * @param {{ name: string, startedAt: Date, elapsedSeconds: number, timerSeconds: number, utcOffsetMinutes?: number }} activity
+ * @param {{ name: string, startedAt: Date, elapsedSeconds: number, timerSeconds: number, utcOffsetMinutes?: number,
+ *   sets?: { category: number, repetitions: number|null, durationSeconds: number|null, endedAt: Date|null }[] }} activity
  * @returns {Buffer}
  */
-function buildFitActivity({ name, startedAt, elapsedSeconds, timerSeconds, utcOffsetMinutes = 0 }) {
+function buildFitActivity({ name, startedAt, elapsedSeconds, timerSeconds, utcOffsetMinutes = 0, sets = [] }) {
     const start = toFitTime(startedAt);
     const end = start + Math.round(elapsedSeconds);
     const elapsedMs = Math.round(elapsedSeconds * 1000);
@@ -86,6 +106,7 @@ function buildFitActivity({ name, startedAt, elapsedSeconds, timerSeconds, utcOf
         timerEvent(start, 0),
         // record zawiera wyłącznie czas: część importerów odrzuca plik bez tych wiadomości
         message(20, [timestamp(start)]),
+        ...sets.map((set, index) => setMessage(set, index, start, end)),
         message(20, [timestamp(end)]),
         timerEvent(end, 4),
         // lap

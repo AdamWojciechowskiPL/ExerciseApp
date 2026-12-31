@@ -6,6 +6,7 @@
 const { pool, getUserIdFromEvent } = require('./_auth-helper.js');
 const { getConfig, getAvailability, sendActivity } = require('./_garmin-client.js');
 const { buildFitActivity } = require('./_fit-activity.js');
+const { completedSets, toFitSet, buildDescription } = require('./_garmin-exercises.js');
 
 // Dłużej niż limit funkcji Netlify (60 s): starszy stan „wysyłanie” oznacza przerwaną funkcję.
 const STALE_SENDING_MS = 2 * 60 * 1000;
@@ -32,8 +33,11 @@ function buildActivity(row, utcOffsetMinutes) {
 
     const net = Number(sessionData.netDurationSeconds);
     const offset = Number(utcOffsetMinutes);
+    const sets = completedSets(sessionData.sessionLog);
     return {
         name: activityName(sessionData.trainingTitle),
+        sets: sets.map(toFitSet),
+        description: buildDescription(sets),
         startedAt,
         elapsedSeconds,
         timerSeconds: net > 0 ? Math.min(net, elapsedSeconds) : elapsedSeconds,
@@ -136,7 +140,12 @@ exports.handler = async (event) => {
             outcome = await sendActivity({
                 config: getConfig(),
                 file: buildFitActivity(claim.activity),
-                fileName: `exerciseapp-${sessionId}.fit`
+                fileName: `exerciseapp-${sessionId}.fit`,
+                details: {
+                    name: claim.activity.name,
+                    description: claim.activity.description,
+                    start_time: claim.activity.startedAt.toISOString()
+                }
             });
         } catch (error) {
             console.error('[garmin] Send failed:', error.message);

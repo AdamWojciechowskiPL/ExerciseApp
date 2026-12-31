@@ -28,6 +28,7 @@ Po zapisaniu sesji frontend wysyła wyłącznie aktywnie wspierane pola:
 * `feedback` (opcjonalne): `{ type: 'pain_monitoring', schema_version: 1, during: { max_nprs } }`, najwyższy ból 0–10 w trakcie treningu (przed treningiem nie pytamy; starsze sesje mają jeszcze `baseline_nprs`)
 
 Status bólu wynika z `during.max_nprs`: do 5 zielony (progresja), 6–7 bursztynowy, od 8 czerwony. Sesja bez oceny bólu ma status „nieznany”.
+Pole `sessionLog[].painful` to znacznik „Bolało” przy ćwiczeniu. Liczy się jak „za trudne”, wstrzymuje ćwiczenie na 7 dni i przelicza plan; można je zmienić w historii (`update-exercise-log`).
 Aplikacja nie pyta już o ból następnego dnia. Endpoint `patch-session-feedback` i pole `after24h` zostają dla starszych danych; `save-session` odrzuca `after24h`.
 
 Jeżeli plan nie odświeżył się po zgłoszonym bólu, treningi są wstrzymane do udanego przeliczenia (`redirectIfTrainingOnHold`).
@@ -365,7 +366,8 @@ Historia wykonanych treningów.
           "rating": "ok",       // Enum: good/ok/hard/skipped
           "rir": 2,             // Int: Rezerwa powtórzeń
           "tech": 8,            // Int: Ocena techniki (1-10)
-          "inferred": true      // Bool: Czy system zgadł ocenę?
+          "inferred": true,     // Bool: Czy system zgadł ocenę?
+          "painful": false      // Bool: Znacznik „Bolało”
         }
       ]
     }

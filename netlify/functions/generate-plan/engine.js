@@ -1118,6 +1118,20 @@ function updateExValue(ex, newVal, isTime) {
     if (ex.is_unilateral && !ex.reps_or_time.includes('/str')) { ex.reps_or_time += "/str."; }
 }
 
+// Przy ćwiczeniach na stronę pole sets liczy obie strony razem (jak w training/flatPlanGenerator.js).
+const isOneSided = (ex) => ex.is_unilateral || parseDose(ex.reps_or_time).perSide;
+
+function countRounds(ex) {
+    const sets = parseInt(ex.sets, 10) || 1;
+    return isOneSided(ex) ? Math.ceil(sets / 2) : sets;
+}
+
+function dropRound(ex) {
+    const rounds = countRounds(ex) - 1;
+    ex.sets = String(isOneSided(ex) ? rounds * 2 : rounds);
+}
+
+// Kolejność skracania: serie do dwóch (na stronę), potem powtórzenia lub czas, dopiero na końcu ostatnia para serii i ćwiczenia.
 function shrinkSessionToTarget(session, userData, paceMap, targetMin) {
     const targetSec = targetMin * 60;
     const toleranceSec = 60;
@@ -1135,13 +1149,12 @@ function shrinkSessionToTarget(session, userData, paceMap, targetMin) {
             let candidate = null;
             let maxDur = -1;
             for (const ex of session[sec]) {
-                const s = parseInt(ex.sets, 10);
-                if (s > 2) {
+                if (countRounds(ex) > 2) {
                     const dur = estimateExerciseDurationSeconds(ex, userData, paceMap, userRestFactor);
                     if (dur > maxDur) { maxDur = dur; candidate = ex; }
                 }
             }
-            if (candidate) { candidate.sets = String(parseInt(candidate.sets, 10) - 1); setsReduced = true; break; }
+            if (candidate) { dropRound(candidate); setsReduced = true; break; }
         }
         if (setsReduced) { safetyLoop++; continue; }
 
@@ -1149,14 +1162,13 @@ function shrinkSessionToTarget(session, userData, paceMap, targetMin) {
         for (const sec of ['main', 'cooldown']) {
             if (!session[sec]) continue;
             for (const ex of session[sec]) {
-                const valStr = String(ex.reps_or_time).toLowerCase();
-                const isTime = valStr.includes('s') || valStr.includes('min');
+                const dose = parseDose(ex.reps_or_time);
                 let changed = false;
-                if (isTime) {
-                    let s = parseRepsOrTimeToSeconds(ex.reps_or_time);
+                if (dose.isTime) {
+                    let s = dose.value;
                     if (s >= 45) { s -= 15; updateExValue(ex, s, true); changed = true; }
                 } else {
-                    let r = parseInt(valStr, 10) || 10;
+                    let r = dose.value || 10;
                     if (r >= 8) { r -= 2; updateExValue(ex, r, false); changed = true; }
                 }
                 if (changed) fineTuned = true;
@@ -1167,8 +1179,7 @@ function shrinkSessionToTarget(session, userData, paceMap, targetMin) {
         let desperateSets = false;
         if (session.main) {
             for (const ex of session.main) {
-                const s = parseInt(ex.sets, 10);
-                if (s > 1) { ex.sets = String(s - 1); desperateSets = true; break; }
+                if (countRounds(ex) > 1) { dropRound(ex); desperateSets = true; break; }
             }
         }
         if (desperateSets) { safetyLoop++; continue; }
@@ -1448,6 +1459,7 @@ module.exports = {
     prescribeForExercise,
     applyDoseLimits,
     estimateSessionDurationSeconds,
+    shrinkSessionToTarget,
     buildRollingPlan,
     validateAndCorrectPlan,
     analyzePainResponse,

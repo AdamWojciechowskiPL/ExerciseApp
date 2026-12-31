@@ -1,7 +1,6 @@
 // gamification.js
 
 import { state } from './state.js';
-import { getISODate } from './utils.js';
 
 const LEVEL_THRESHOLDS = [
     0, 1, 3, 6, 10, 15, 21, 28, 36, 45,
@@ -26,9 +25,9 @@ export const BADGES_CONFIG = [
     { id: 'centurion', label: 'Centurion', desc: 'Ukończono 100 treningów', icon: '👑', condition: (s) => s.totalSessions >= 100 },
 
     // Seria (Streak)
-    { id: 'streak_3', label: 'Trójpak', desc: '3 dni treningowe z rzędu', icon: '⚡', condition: (s) => s.streak >= 3 },
-    { id: 'streak_7', label: 'Tydzień Mocy', desc: '7 dni treningowych z rzędu', icon: '🗓️', condition: (s) => s.streak >= 7 },
-    { id: 'streak_30', label: 'Nawyk Żelaza', desc: '30 dni treningowych z rzędu', icon: '🚀', condition: (s) => s.streak >= 30 },
+    { id: 'streak_3', label: 'Trójpak', desc: '3 dni treningowe z rzędu według planu', icon: '⚡', condition: (s) => s.streak >= 3 },
+    { id: 'streak_7', label: 'Tydzień Mocy', desc: '7 dni treningowych z rzędu według planu', icon: '🗓️', condition: (s) => s.streak >= 7 },
+    { id: 'streak_30', label: 'Nawyk Żelaza', desc: '30 dni treningowych z rzędu według planu', icon: '🚀', condition: (s) => s.streak >= 30 },
 
     // Tarcza (Resilience)
     { id: 'shield_guardian', label: 'Strażnik', desc: 'Tarcza Resilience > 80%', icon: '🛡️', condition: (s) => (s.resilience && s.resilience.score >= 80) },
@@ -40,58 +39,19 @@ export const BADGES_CONFIG = [
     { id: 'phase_metabolic_master', label: 'Piecyk', desc: 'Ukończono fazę Metabolic', icon: '🚒', type: 'manual' }
 ];
 
-function calculateStreak(userProgress) {
-    const dates = Object.keys(userProgress).sort((a, b) => new Date(b) - new Date(a));
-    if (dates.length === 0) return 0;
-
-    const now = new Date();
-    const today = getISODate(now);
-
-    const yesterdayDate = new Date(now);
-    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-    const yesterday = getISODate(yesterdayDate);
-
-    if (dates[0] !== today && dates[0] !== yesterday) {
-        return 0;
-    }
-
-    let streak = 1;
-    let currentDateStr = dates[0];
-
-    for (let i = 1; i < dates.length; i++) {
-        const prevDateStr = dates[i];
-        const curr = new Date(currentDateStr);
-        const prev = new Date(prevDateStr);
-        const diffDays = Math.round(Math.abs(curr - prev) / (1000 * 60 * 60 * 24));
-
-        if (diffDays === 1) {
-            streak++;
-            currentDateStr = prevDateStr;
-        } else if (diffDays === 0) {
-            continue;
-        } else {
-            break;
-        }
-    }
-    return streak;
-}
-
 export function getGamificationState(userProgress) {
     let localTotalSessions = 0;
-    let localStreak = 0;
     let serverTotalSessions = state.userStats?.totalSessions || 0;
-    let serverStreak = state.userStats?.streak || 0;
 
     if (userProgress && Object.keys(userProgress).length > 0) {
         Object.values(userProgress).forEach(daySessions => {
             localTotalSessions += daySessions.length;
         });
-        localStreak = calculateStreak(userProgress);
     }
 
     serverTotalSessions = parseInt(serverTotalSessions) || 0;
     const totalSessions = Math.max(localTotalSessions, serverTotalSessions);
-    const streak = localStreak > 0 ? Math.max(localStreak, serverStreak) : serverStreak;
+    const streak = state.userStats?.streak || 0; // liczy serwer: _training-streak.js
 
     let currentLevel = 1;
     let nextLevelThreshold = LEVEL_THRESHOLDS[1];

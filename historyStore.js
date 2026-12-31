@@ -64,15 +64,22 @@ export const historyStore = {
     },
 
     async updateExerciseLog(sessionId, exerciseId, tech, rir, difficultyDeviation, rating) {
-        const body = { sessionId, exerciseId };
-        if (tech !== undefined && tech !== null) body.tech = tech;
-        if (rir !== undefined && rir !== null) body.rir = rir;
-        if (difficultyDeviation !== undefined) body.difficultyDeviation = difficultyDeviation;
-        if (rating !== undefined) body.rating = rating;
+        const changes = {};
+        if (tech !== undefined && tech !== null) changes.tech = tech;
+        if (rir !== undefined && rir !== null) changes.rir = rir;
+        if (difficultyDeviation !== undefined) changes.difficultyDeviation = difficultyDeviation;
+        if (rating !== undefined) changes.rating = rating;
+        return this.saveExerciseLogChanges(sessionId, exerciseId, changes);
+    },
 
+    async setExercisePainful(sessionId, exerciseId, painful) {
+        return this.saveExerciseLogChanges(sessionId, exerciseId, { painful });
+    },
+
+    async saveExerciseLogChanges(sessionId, exerciseId, changes) {
         const response = await callAPI('update-exercise-log', {
             method: 'POST',
-            body
+            body: { sessionId, exerciseId, ...changes }
         });
 
         if (response) {

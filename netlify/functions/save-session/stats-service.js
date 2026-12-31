@@ -1,13 +1,14 @@
 'use strict';
 
-const { calculateStreak, calculateResilience, calculateAndUpsertPace } = require('../_stats-helper.js');
+const { calculateResilience, calculateAndUpsertPace } = require('../_stats-helper.js');
+const { loadStreak } = require('../_training-streak.js');
 
 async function calculateUserStats(client, userId) {
     const historyResult = await client.query('SELECT completed_at FROM training_sessions WHERE user_id = $1 ORDER BY completed_at DESC', [userId]);
     const allDates = historyResult.rows.map(r => new Date(r.completed_at));
     return {
         totalSessions: historyResult.rowCount,
-        streak: calculateStreak(allDates),
+        streak: await loadStreak(client, userId, allDates),
         resilience: calculateResilience(allDates)
     };
 }

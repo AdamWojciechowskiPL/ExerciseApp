@@ -67,10 +67,9 @@ test('an exercise returns after a rest day, but not when hard, disliked or done 
     assert.equal(familiar({ date: daysAgo(3) }, { preferencesMap: { a: { score: -30 } } }), false);
 });
 
-test('an exercise stopped because of pain is paused for a week', () => {
-    const factor = (days) => structure.structureFactor(makeEx('a'), 'main', {}, stateWith({ a: { status: 'stopped_pain', date: daysAgo(days), exposures: 1 } }));
-    assert.equal(factor(3), 0);
-    assert.ok(factor(8) > 0);
+test('an exercise stopped because of pain before version 5.2.0 still counts as too hard', () => {
+    const state = stateWith({ a: { status: 'stopped_pain', date: daysAgo(3), exposures: 1 } });
+    assert.equal(structure.isFamiliar(makeEx('a'), state), false);
 });
 
 test('a demanding exercise is avoided on the following day', () => {

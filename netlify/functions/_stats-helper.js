@@ -4,29 +4,6 @@
 const RESILIENCE_WINDOW_DAYS = 14;
 const RESILIENCE_TARGET_SESSIONS = 10;
 
-function calculateStreak(dates) {
-    if (!dates || dates.length === 0) return 0;
-    const uniqueDates = [...new Set(dates.map(d => d.toISOString().split('T')[0]))];
-    const now = new Date();
-    const today = now.toISOString().split('T')[0];
-    const yesterdayDate = new Date(now);
-    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-    const yesterday = yesterdayDate.toISOString().split('T')[0];
-
-    if (uniqueDates[0] !== today && uniqueDates[0] !== yesterday) return 0;
-
-    let streak = 1;
-    let currentDateStr = uniqueDates[0];
-    for (let i = 1; i < uniqueDates.length; i++) {
-        const prevDateStr = uniqueDates[i];
-        const diffDays = Math.round(Math.abs(new Date(currentDateStr) - new Date(prevDateStr)) / (1000 * 60 * 60 * 24));
-        if (diffDays === 1) { streak++; currentDateStr = prevDateStr; }
-        else if (diffDays === 0) continue;
-        else break;
-    }
-    return streak;
-}
-
 function calculateResilience(dates) {
     const now = new Date();
     const cutoffDate = new Date(now);
@@ -150,4 +127,4 @@ async function applyEntropy(client, userId) {
     }
 }
 
-module.exports = { calculateStreak, calculateResilience, calculateAndUpsertPace, applyEntropy };
+module.exports = { calculateResilience, calculateAndUpsertPace, applyEntropy };

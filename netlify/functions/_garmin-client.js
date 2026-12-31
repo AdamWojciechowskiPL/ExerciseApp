@@ -21,10 +21,23 @@ function getConfig(env = process.env) {
     return { baseUrl, apiKey, ownerId };
 }
 
+// Do logów funkcji: tylko nazwy zmiennych, nigdy wartości.
+function configProblems(env) {
+    const problems = ['GARMIN_UPLOADER_URL', 'GARMIN_UPLOADER_API_KEY', 'GARMIN_OWNER_USER_ID']
+        .filter((name) => !String(env[name] || '').trim())
+        .map((name) => `brak ${name}`);
+    const url = String(env.GARMIN_UPLOADER_URL || '').trim();
+    if (url && !url.startsWith('https://')) problems.push('GARMIN_UPLOADER_URL nie zaczyna się od https://');
+    return problems.join(', ');
+}
+
 // 'ready' | 'not_configured' | 'forbidden'. Nie odpytuje Railway.
 function getAvailability(userId, env = process.env) {
     const config = getConfig(env);
-    if (!config) return 'not_configured';
+    if (!config) {
+        console.warn(`[garmin] Brak konfiguracji: ${configProblems(env)}`);
+        return 'not_configured';
+    }
     return userId === config.ownerId ? 'ready' : 'forbidden';
 }
 

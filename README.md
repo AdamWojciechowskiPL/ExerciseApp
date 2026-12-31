@@ -424,6 +424,7 @@ Na Railway: Serverless włączony, jedna replika, wolumen na tokeny, bez monitor
 ### Działanie
 
 * Pole „Wyślij trening do Garmin Connect” w podsumowaniu (wybór pamiętany na urządzeniu) i przycisk przy treningu w historii.
+* „Brak konfiguracji” w aplikacji: powód jest w Netlify → *Logs → Functions → get-or-create-user-data* (wpis `[garmin] Brak konfiguracji`). Po zmianie zmiennych trzeba wdrożyć stronę ponownie.
 * `netlify/functions/garmin-upload.js` sprawdza token Auth0, właściciela i własność sesji, buduje plik z rekordu w bazie, budzi serwis (`GET /health`, do 20 s) i wysyła jeden `POST /upload` (do 30 s). Bez crona, kolejki i healthchecków w tle.
 * Stan w `training_sessions.session_data.garmin`: brak, `sending`, `sent`, `error`, `unknown`. Bez migracji bazy.
 * `unknown` (np. timeout po wysłaniu pliku) nie jest ponawiany automatycznie. Ponowienie wymaga potwierdzenia po sprawdzeniu w Garmin Connect.

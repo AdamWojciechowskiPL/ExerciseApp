@@ -396,6 +396,14 @@ test('klasyfikacja odpowiedzi: pewny błąd, pewny sukces albo wynik niejednozna
     }
 });
 
+test('brak potwierdzenia importu: błąd z własnym komunikatem, inne 422 bez zmian', async () => {
+    const { describeGarminState } = await import('../shared/garmin-sync.mjs');
+    const outcome = garminClient.classifyResponse(422, { detail: 'Garmin nie potwierdził utworzenia aktywności.' });
+    assert.deepEqual(outcome, { status: 'error', code: 'unconfirmed' });
+    assert.deepEqual(describeGarminState(outcome), { text: 'Garmin nie potwierdził importu.', actionLabel: 'Ponów' });
+    assert.equal(garminClient.classifyResponse(422, { detail: [{ msg: 'Field required' }] }).code, 'rejected');
+});
+
 // --- Duplikaty ---
 
 test('dwa równoczesne żądania dają jeden POST, a wysłany trening nie wychodzi drugi raz', async (t) => {

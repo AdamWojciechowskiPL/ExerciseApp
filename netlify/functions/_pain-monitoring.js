@@ -88,8 +88,10 @@ function analyzePainResponse(recentSessions, { painAnswersAt = null } = {}) {
     };
 }
 
-const isExplicitlyHard = (log) => log?.status === HARD_LOG_STATUS
+// Znacznik „Bolało” przy ćwiczeniu (podsumowanie treningu i historia).
+const isPainful = (log) => log?.painful === true;
+const isExplicitlyHard = (log) => isPainful(log) || log?.status === HARD_LOG_STATUS
     || (log?.inferred !== true && (log?.rating === 'hard' || log?.difficultyDeviation === 'hard'));
-const isExplicitlyEasy = (log) => log?.status === 'completed' && log?.difficultyDeviation === 'easy';
+const isExplicitlyEasy = (log) => !isPainful(log) && log?.status === 'completed' && log?.difficultyDeviation === 'easy';
 
-module.exports = { PAIN_CONFIG, PAIN_HISTORY_SESSIONS, HARD_LOG_STATUS, evaluateSessionPain, analyzePainResponse, resolvePainAnswersAt, isExplicitlyHard, isExplicitlyEasy };
+module.exports = { PAIN_CONFIG, PAIN_HISTORY_SESSIONS, HARD_LOG_STATUS, evaluateSessionPain, analyzePainResponse, resolvePainAnswersAt, isPainful, isExplicitlyHard, isExplicitlyEasy };

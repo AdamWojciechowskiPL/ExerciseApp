@@ -1,6 +1,6 @@
 'use strict';
 
-const { HARD_LOG_STATUS, PAIN_HISTORY_SESSIONS, resolvePainAnswersAt } = require('../_pain-monitoring.js');
+const { HARD_LOG_STATUS, PAIN_HISTORY_SESSIONS, isPainful, resolvePainAnswersAt } = require('../_pain-monitoring.js');
 
 const RPE_TREND_SESSIONS = 3;
 
@@ -44,7 +44,7 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
         const sessionDate = new Date(r.completed_at);
         (r.logs || []).forEach(l => {
             const id = l.exerciseId || l.id;
-            if (!id || l.status === 'skipped') return;
+            if (!id || (l.status === 'skipped' && !isPainful(l))) return;
 
             (sessionsByExercise[id] ||= new Set()).add(sessionDate.getTime());
             const existing = historyMap[id];
@@ -59,6 +59,7 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
                 historyMap[id] = {
                     date: sessionDate,
                     status: sameSession && existing.status === HARD_LOG_STATUS ? HARD_LOG_STATUS : l.status,
+                    painful: isPainful(l) || Boolean(sameSession && existing.painful),
                     inferred: l.inferred === true,
                     rir: l.rir,
                     rating: l.rating,

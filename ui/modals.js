@@ -160,6 +160,11 @@ export function renderEvolutionModal(adaptation, onCheck) {
     const config = isEvo
         ? { title: "Trudniejszy wariant", desc: "To ćwiczenie było łatwe w dwóch kolejnych treningach, bez wzrostu bólu. W następnym planie dostaniesz trudniejszą wersję.", icon: "🏆", color: "var(--gold-color)", btnText: "OK" }
         : { title: "Lżejszy wariant", desc: "To ćwiczenie było za trudne albo sprawiło ból. W następnym planie dostaniesz lżejszą wersję.", icon: "🛡️", color: "var(--secondary-color)", btnText: "OK" };
+    if (adaptation.painful) {
+        config.desc = adaptation.type === 'devolution'
+            ? 'To ćwiczenie znowu bolało. Od następnego planu zastąpi je łatwiejszy wariant.'
+            : 'To ćwiczenie bolało, więc przez 7 dni nie będzie go w planie. Potem wróci w lżejszej wersji.';
+    }
 
     overlay.innerHTML = `
         <div class="evolution-modal" style="--glow-color: ${config.color}">

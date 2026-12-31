@@ -10,7 +10,7 @@ exports.handler = async (event) => {
 
     try {
         const userId = await getUserIdFromEvent(event);
-        const { sessionId, exerciseId, tech, rir, difficultyDeviation, rating } = JSON.parse(event.body);
+        const { sessionId, exerciseId, tech, rir, difficultyDeviation, rating, painful } = JSON.parse(event.body);
 
         if (!sessionId || !exerciseId) {
             return { statusCode: 400, body: JSON.stringify({ error: 'Missing required fields' }) };
@@ -35,6 +35,8 @@ exports.handler = async (event) => {
             const sessionData = res.rows[0].session_data;
             const log = sessionData.sessionLog || [];
             let updated = false;
+            const hasAssessment = [tech, rir, difficultyDeviation, rating].some((value) => value !== undefined);
+            const hasCompletedSet = log.some((entry) => String(entry.exerciseId || entry.id) === String(exerciseId) && entry.status === 'completed');
 
             // 2. Znajdź i zaktualizuj wpisy dla danego ćwiczenia
             // Aktualizujemy wszystkie wpisy dla tego ID (np. jeśli są 3 serie, aktualizujemy ocenę dla całości w tym kontekście UX)
@@ -42,6 +44,11 @@ exports.handler = async (event) => {
             for (const entry of log) {
                 const entryId = entry.exerciseId || entry.id;
                 if (String(entryId) === String(exerciseId)) {
+                    updated = true;
+                    // Pominięte serie oznaczamy tylko wtedy, gdy żadnej nie wykonano (jak w podsumowaniu treningu).
+                    if (typeof painful === 'boolean' && (entry.status === 'completed' || !hasCompletedSet)) entry.painful = painful;
+                    if (!hasAssessment) continue;
+
                     // Aktualizacja wartości
                     if (tech !== undefined) entry.tech = tech;
                     if (rir !== undefined) entry.rir = rir;
@@ -64,8 +71,6 @@ exports.handler = async (event) => {
                         else if (rir >= 3) entry.rating = 'good';
                         else entry.rating = 'ok';
                     }
-
-                    updated = true;
                 }
             }
 

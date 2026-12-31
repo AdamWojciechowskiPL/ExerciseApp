@@ -1,7 +1,7 @@
 // netlify/functions/_amps-engine.js
 'use strict';
 
-const { isExplicitlyHard, isExplicitlyEasy } = require('./_pain-monitoring.js');
+const { isPainful, isExplicitlyHard, isExplicitlyEasy } = require('./_pain-monitoring.js');
 
 const SCORE_LIKE_INCREMENT = 15;
 const SCORE_DISLIKE_DECREMENT = 30;
@@ -209,13 +209,15 @@ async function analyzeAndAdjustPlan(client, userId, sessionLog, { painStatus = '
     // 1. KRYTYCZNE PROBLEMY (RIR 0, Tech <= 4, Rating 'hard')
     // Kolejność AMPS: najpierw redukcja objętości (micro_dose),
     // dewolucja wariantu dopiero po kolejnym sygnale trudności.
-    const hardEx = sessionLog.find(l => !l.isRest && (
+    // Ćwiczenie, które bolało, ma pierwszeństwo przed zbyt trudnym.
+    const hardEx = sessionLog.find(l => !l.isRest && isPainful(l)) || sessionLog.find(l => !l.isRest && (
         isExplicitlyHard(l)
         || (l.status === 'completed' && ((l.rir !== undefined && l.rir <= 0) || (l.tech !== undefined && l.tech <= 4)))
     ));
 
     if (hardEx) {
         const currentId = hardEx.exerciseId || hardEx.id;
+        const painful = isPainful(hardEx);
         console.log(`[AMPS] Detected struggle with ${currentId} (RIR:${hardEx.rir}, Tech:${hardEx.tech}). Checking options...`);
 
         const currentOverrideRes = await client.query(`
@@ -239,7 +241,7 @@ async function analyzeAndAdjustPlan(client, userId, sessionLog, { painStatus = '
                     updated_at = CURRENT_TIMESTAMP
             `, [userId, currentId]);
 
-            return { original: hardEx.name, type: 'micro_dose', newName: `${hardEx.name} (Redukcja objętości)` };
+            return { original: hardEx.name, painful, type: 'micro_dose', newName: `${hardEx.name} (Redukcja objętości)` };
         }
 
         // Powtórzony negatywny sygnał mimo micro_dose: dewolucja wariantu.
@@ -261,11 +263,11 @@ async function analyzeAndAdjustPlan(client, userId, sessionLog, { painStatus = '
                 ON CONFLICT (user_id, exercise_id) DO UPDATE SET difficulty_rating = 1
             `, [userId, currentId]);
 
-            return { original: hardEx.name, type: 'devolution', newId: parentEx.id, newName: parentEx.name };
+            return { original: hardEx.name, painful, type: 'devolution', newId: parentEx.id, newName: parentEx.name };
         }
 
         // Brak prostszej dewolucji w drzewie: utrzymaj micro_dose.
-        return { original: hardEx.name, type: 'micro_dose', newName: `${hardEx.name} (Redukcja objętości)` };
+        return { original: hardEx.name, painful, type: 'micro_dose', newName: `${hardEx.name} (Redukcja objętości)` };
     }
 
     // 2. PROGRESJA: jawne „łatwe” w dwóch kolejnych sesjach z tym ćwiczeniem i zielony status bólu.

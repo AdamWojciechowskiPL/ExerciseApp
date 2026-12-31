@@ -37,10 +37,10 @@ export const renderSummaryScreen = () => {
 
     const summaryScreen = screens.summary;
 
-    const completedLogs = (state.sessionLog || []).filter(l => l.status === 'completed' && !l.isRest);
-    const hasData = completedLogs.length > 0;
+    const workLogs = (state.sessionLog || []).filter(l => !l.isRest && ['completed', 'skipped'].includes(l.status));
+    const hasData = workLogs.length > 0;
     // --- GRUPOWANIE SERII PO ĆWICZENIU ---
-    const groupedExercises = completedLogs.reduce((acc, log) => {
+    const groupedExercises = workLogs.reduce((acc, log) => {
         const id = log.exerciseId || log.id;
         if (!acc[id]) {
             acc[id] = {
@@ -52,7 +52,12 @@ export const renderSummaryScreen = () => {
         return acc;
     }, {});
 
-    const groupedArray = Object.values(groupedExercises);
+    const groupedArray = Object.values(groupedExercises).map((ex) => {
+        const completedSets = ex.sets.filter(l => l.status === 'completed');
+        // Ćwiczenie pominięte w całości też można oznaczyć jako bolesne.
+        return completedSets.length > 0 ? { ...ex, sets: completedSets } : { ...ex, isSkipped: true };
+    });
+    const setsByExercise = new Map(groupedArray.map((ex) => [String(ex.exerciseId || ex.id), ex.sets]));
 
     const renderLogs = (exercises) => {
         return exercises.map(ex => {
@@ -72,6 +77,21 @@ export const renderSummaryScreen = () => {
                 <button type="button" class="deviation-btn easy" data-type="easy" title="Za łatwe (RIR 4+)">⬆️ Łatwe</button>
                 <button type="button" class="deviation-btn hard" data-type="hard" title="Za trudne (RIR 0-1)">⬇️ Trudne</button>
             </div>`;
+
+            const painButtonHtml = `<button type="button" class="pain-flag-btn ${ex.sets.some(l => l.painful) ? 'active' : ''}" aria-pressed="${ex.sets.some(l => l.painful)}">🤕 Bolało</button>`;
+
+            if (ex.isSkipped) {
+                return `
+            <div class="rating-card" data-id="${id}">
+                <div class="rating-card-main">
+                    <div class="rating-info">
+                        <div class="rating-name">${displayName}</div>
+                        <div class="rating-score-row">Pominięte</div>
+                    </div>
+                    <div class="summary-actions-container">${painButtonHtml}</div>
+                </div>
+            </div>`;
+            }
 
             // --- GENEROWANIE TABELI SERII ---
             const setsHtml = ex.sets.map((setLog, index) => {
@@ -124,6 +144,7 @@ export const renderSummaryScreen = () => {
                 <!-- NOWA SEKCJA STATYSTYK -->
                 <div class="set-breakdown-container">
                     ${setsHtml}
+                    ${painButtonHtml}
                 </div>
             </div>
             `;
@@ -157,6 +178,7 @@ export const renderSummaryScreen = () => {
                 <label style="display:block; margin-bottom:5px; font-weight:700;">Raport Ćwiczeń</label>
                 <p style="font-size:0.8rem; color:#666; margin-bottom:10px;">
                     Oceń trudność (strzałki) i zaznacz ulubione ćwiczenia (kciuki). Bez oceny liczba serii się nie zmieni.
+                    „Bolało” wyłącza ćwiczenie z planu na 7 dni.
                 </p>
                 ${contentHtml}
             </div>
@@ -176,6 +198,14 @@ export const renderSummaryScreen = () => {
     formContainer.querySelector('#garmin-sync-checkbox')?.addEventListener('change', (e) => setSendPreference(e.target.checked));
 
     formContainer.addEventListener('click', (e) => {
+        const painBtn = e.target.closest('.pain-flag-btn');
+        if (painBtn) {
+            const isPainful = painBtn.classList.toggle('active');
+            painBtn.setAttribute('aria-pressed', String(isPainful));
+            setsByExercise.get(painBtn.closest('.rating-card').dataset.id).forEach((log) => { log.painful = isPainful; });
+            return;
+        }
+
         const deviationBtn = e.target.closest('.deviation-btn');
         if (deviationBtn) {
             e.preventDefault();
@@ -334,8 +364,9 @@ export async function handleSummarySubmit(e) {
             }
         }
 
-        // Plan przeliczamy po silnym bólu, a także po dobrej sesji, gdy bieżący plan jest jeszcze złagodzony.
-        if (maxPain > MAX_ACCEPTED_PAIN || shouldRefreshPlanForPain('green')) await refreshPlan();
+        // Plan przeliczamy po silnym bólu, po ćwiczeniu oznaczonym „Bolało”, a także po dobrej sesji, gdy bieżący plan jest jeszcze złagodzony.
+        const hasPainfulExercise = state.sessionLog.some((log) => log.painful);
+        if (maxPain > MAX_ACCEPTED_PAIN || hasPainfulExercise || shouldRefreshPlanForPain('green')) await refreshPlan();
 
         state.currentTrainingDate = null;
         state.sessionLog = [];

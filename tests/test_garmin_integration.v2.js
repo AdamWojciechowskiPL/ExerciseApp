@@ -165,7 +165,7 @@ test('plik FIT przechodzi kontrolę oficjalnego dekodera Garmin i zawiera tylko 
     assert.deepEqual(fields.filter((name) => /position|heartRate|calories|distance/i.test(name)), []);
 });
 
-test('serie w pliku FIT: powtórzenia, czas i godzina tylko tam, gdzie aplikacja je zapisała', async () => {
+test('serie w pliku FIT: powtórzenia, czas i ćwiczenie z zapisu treningu', async () => {
     const { Decoder, Stream } = await import('@garmin/fitsdk');
     const startedAt = new Date('2026-12-30T17:00:00.000Z');
     const sets = completedSets([
@@ -184,14 +184,37 @@ test('serie w pliku FIT: powtórzenia, czas i godzina tylko tam, gdzie aplikacja
     const [plank, bridge, unknown] = messages.setMesgs;
     assert.equal(messages.setMesgs.length, 3);
     assert.deepEqual([plank.category[0], plank.duration, plank.repetitions], ['plank', 30, undefined]);
-    assert.equal(plank.startTime.toISOString(), '2026-12-30T17:04:30.000Z');
-    assert.equal(plank.timestamp.toISOString(), '2026-12-30T17:05:00.000Z');
     assert.deepEqual([bridge.category[0], bridge.repetitions, bridge.duration], ['hipRaise', 12, 45]);
-    assert.equal(bridge.startTime, undefined, 'bez godziny serii nie zgadujemy początku');
     assert.equal(unknown.category[0], 'unknown');
     assert.equal(plank.categorySubtype?.[0], undefined, 'sama kategoria bez wskazania ćwiczenia');
     assert.equal(bridge.categorySubtype[0], 49);
-    assert.equal(unknown.duration, undefined);
+});
+
+const decodedSets = async (entries) => {
+    const { Decoder, Stream } = await import('@garmin/fitsdk');
+    const startedAt = new Date('2026-12-30T17:00:00.000Z');
+    const sets = completedSets(entries).map((set) => toFitSet(set));
+    const file = buildFitActivity({ name: 'x', startedAt, elapsedSeconds: 600, timerSeconds: 600, sets });
+    return new Decoder(Stream.fromByteArray(file)).read().messages.setMesgs;
+};
+const clock = (set) => [set.startTime, set.timestamp].map((time) => time.toISOString().slice(11, 19));
+
+test('zapisane godziny serii trafiają do pliku bez zmian', async () => {
+    const sets = await decodedSets([
+        { name: 'A', status: 'completed', duration: 30, endedAt: '2026-12-30T17:05:00.000Z' },
+        { name: 'B', status: 'completed', duration: 45, endedAt: '2026-12-30T17:08:00.000Z' }
+    ]);
+    assert.deepEqual(sets.map(clock), [['17:04:30', '17:05:00'], ['17:07:15', '17:08:00']]);
+});
+
+test('brak godziny choć jednej serii: każda dostaje szacowany, kolejny przedział w czasie treningu', async () => {
+    const sets = await decodedSets([
+        { name: 'A', status: 'completed', duration: 100, endedAt: '2026-12-30T17:05:00.000Z' },
+        { name: 'B', status: 'completed', duration: 200 },
+        { name: 'C', status: 'completed' }
+    ]);
+    assert.deepEqual(sets.map(clock), [['17:01:30', '17:03:10'], ['17:04:40', '17:08:00'], ['17:09:30', '17:10:00']]);
+    assert.deepEqual(sets.map((set) => set.duration), [100, 200, 30]);
 });
 
 const uploadedSets = async (uploads) => {

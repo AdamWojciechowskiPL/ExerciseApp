@@ -21,6 +21,7 @@ Kod: `netlify/functions/generate-plan/session-structure.js` (układ sesji) i `en
 | Od najtrudniejszego do najlżejszego, lubiane na koniec, kondycja zawsze ostatnia | – | badanie [4]; miejsce lubianego: ostrożność |
 | „Lubię” / „nie lubię” | x1,15 za jedno, maks. x1,5 / x0,6 za jedno, min. x0,2 | ostrożność |
 | Brakujący czas sesji: najpierw serie, potem kolejne ćwiczenie | maks. 4 serie (faza siły 5, mobilizacja i ćwiczenia na stronę 3) | ostrożność |
+| Sesja za długa: najpierw serie (do 2, przy ćwiczeniach na stronę do 2 na każdą), potem powtórzenia lub czas, na końcu ostatnie serie i ćwiczenia | – | ostrożność |
 | Trening mocny/lekki liczony po treningach w fazie, nie po dniach od wygenerowania planu | – | naprawa błędu |
 | Dzień lekki i mocny różnią się doborem ćwiczeń, nie tylko liczbą serii; bez mocnych dni przy silnym lub nasilonym bólu, w rehabilitacji i regeneracji | 78% / 122% zwykłego obciążenia | ostrożność; opis: `obciazenie-treningu.md` |
 

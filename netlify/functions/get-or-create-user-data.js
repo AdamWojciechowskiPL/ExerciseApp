@@ -1,6 +1,7 @@
 // netlify/functions/get-or-create-user-data.js
 const { pool, getUserIdFromEvent } = require('./_auth-helper.js');
 const { applyEntropy } = require('./_stats-helper.js');
+const { getAvailability } = require('./_garmin-client.js');
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'GET') return { statusCode: 405, body: 'Method Not Allowed' };
@@ -89,7 +90,8 @@ exports.handler = async (event) => {
         recentSessions: recentSessions,
         userPreferences: preferencesMap,
         blacklist: blacklist,
-        overrides: overrides
+        overrides: overrides,
+        garmin: { status: getAvailability(userId) }
       };
 
       return {

@@ -10,6 +10,7 @@ import { mapDifficultySelectionToRating, buildExerciseDifficultyRatingsPayload }
 import { buildExerciseRatingsPayload } from '../../shared/summary-feedback-payload.mjs';
 import { buildPainFeedback, generatePainScaleHTML, readPainScale, refreshPlan } from '../painCheck.js';
 import { shouldRefreshPlanForPain } from '../../clinicalContext.js';
+import { getSendPreference, isGarminEnabled, sendAfterTraining, setSendPreference } from '../garminSync.js';
 
 let sessionAffinityDeltas = {};
 let sessionDifficultyRatings = {};
@@ -140,6 +141,12 @@ export const renderSummaryScreen = () => {
         contentHtml = '<p class="empty-state">Brak wykonanych ćwiczeń do oceny.</p>';
     }
 
+    const garminHtml = isGarminEnabled() ? `
+            <label class="garmin-checkbox" for="garmin-sync-checkbox">
+                <input type="checkbox" id="garmin-sync-checkbox" ${getSendPreference() ? 'checked' : ''}>
+                <span>Wyślij trening do Garmin Connect</span>
+            </label>` : '';
+
     summaryScreen.innerHTML = `
         <h2 id="summary-title" style="margin-bottom:0.5rem">${trainingTitle}</h2>
         <p style="opacity:0.6; font-size:0.9rem; margin-top:0;">Podsumowanie sesji</p>
@@ -157,6 +164,7 @@ export const renderSummaryScreen = () => {
                 <label for="general-notes">Notatki:</label>
                 <textarea id="general-notes" rows="2" placeholder="Jak poszło?"></textarea>
             </div>
+            ${garminHtml}
             <button type="submit" class="action-btn" style="margin-top:1.5rem;">Zapisz i Zakończ</button>
         </form>
     `;
@@ -164,6 +172,8 @@ export const renderSummaryScreen = () => {
     // --- EVENT LISTENERS ---
 
     const formContainer = summaryScreen.querySelector('#summary-form');
+
+    formContainer.querySelector('#garmin-sync-checkbox')?.addEventListener('change', (e) => setSendPreference(e.target.checked));
 
     formContainer.addEventListener('click', (e) => {
         const deviationBtn = e.target.closest('.deviation-btn');
@@ -301,9 +311,12 @@ export async function handleSummarySubmit(e) {
         netDurationSeconds: durationSeconds
     };
 
+    const shouldSendToGarmin = !!document.getElementById('garmin-sync-checkbox')?.checked;
+
     try {
         const response = await dataStore.saveSession(sessionPayload);
         clearSessionBackup();
+        if (shouldSendToGarmin && response?.sessionId) sendAfterTraining(response.sessionId, sessionPayload.startedAt);
 
         await dataStore.loadRecentHistory(7);
         if (state.todaysDynamicPlan?.type === 'protocol') state.todaysDynamicPlan = null;

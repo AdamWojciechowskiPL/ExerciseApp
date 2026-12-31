@@ -65,6 +65,7 @@ export const settingsStore = {
                 console.log('⏱️ Adaptive Pacing: Loaded stats for', Object.keys(data.exercisePace).length, 'exercises.');
             }
 
+            if (data.garmin) state.garmin = data.garmin;
             state.userPreferences = data.userPreferences || {};
             state.blacklist = data.blacklist || [];
             state.overrides = data.overrides || {};

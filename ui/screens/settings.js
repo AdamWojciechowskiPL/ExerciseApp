@@ -16,6 +16,24 @@ export const renderSettingsScreen = () => {
     const startDate = state.settings.appStartDate || new Date().toISOString().split('T')[0];
     const ttsEnabled = state.settings.ttsEnabled ?? true;
     const hasDynamicData = !!state.settings.dynamicPlanData;
+    const garminStatus = state.garmin?.status;
+    // Integracja należy do właściciela aplikacji, więc na innych kontach sekcji nie ma.
+    const garminHtml = garminStatus === 'forbidden' ? '' : `
+            <div class="settings-card">
+                <div class="card-header-icon"><svg width="24" height="24"><use href="#icon-link"/></svg></div>
+                <h3>Garmin Connect</h3>
+                <div class="integration-row">
+                    <span>Konfiguracja serwera</span>
+                    <span class="status-badge ${garminStatus === 'ready' ? 'completed' : ''}">${garminStatus === 'ready' ? 'Gotowa' : 'Brak konfiguracji'}</span>
+                </div>
+                <div class="toggle-row" style="margin-top:12px;">
+                    <div class="toggle-label"><strong>Wysyłanie treningów</strong><p>Po treningu i z historii. Przekazywane są: nazwa, data, czas, typ aktywności oraz wykonane ćwiczenia i serie.</p></div>
+                    <label class="switch">
+                        <input type="checkbox" id="setting-garmin" aria-label="Wysyłanie treningów do Garmin Connect" ${state.settings.garminEnabled ? 'checked' : ''} ${garminStatus === 'ready' ? '' : 'disabled'}>
+                        <span class="slider round"></span>
+                    </label>
+                </div>
+            </div>`;
 
     const secondsPerRep = state.settings.secondsPerRep || 6;
     const restTimeFactor = state.settings.restTimeFactor || 1.0;
@@ -115,6 +133,8 @@ export const renderSettingsScreen = () => {
                 </div>
             </div>
 
+            ${garminHtml}
+
             <button type="submit" class="action-btn" style="margin-top: 2rem; margin-bottom: 3rem;">Zapisz Zmiany</button>
         </form>
 
@@ -175,6 +195,8 @@ export const renderSettingsScreen = () => {
             state.settings.ttsEnabled = screen.querySelector('#setting-tts').checked;
             state.tts.isSoundOn = state.settings.ttsEnabled;
             state.settings.prepAnimation = screen.querySelector('#setting-prep-animation').checked;
+            const garminToggle = screen.querySelector('#setting-garmin');
+            if (garminToggle) state.settings.garminEnabled = garminToggle.checked;
 
             state.settings.secondsPerRep = newSecondsPerRep;
             state.settings.restTimeFactor = newRestFactor;

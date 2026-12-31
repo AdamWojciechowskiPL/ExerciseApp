@@ -2117,3 +2117,65 @@ input[type="range"] {
     background: transparent;
     color: #fff;
 }
+
+/* --- GARMIN CONNECT --- */
+.garmin-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 1rem;
+}
+
+.garmin-checkbox input {
+    width: 20px;
+    height: 20px;
+}
+
+.garmin-sync {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-right: 8px;
+    font-size: 0.75rem;
+}
+
+#garmin-toast {
+    position: fixed;
+    right: 12px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    left: 12px;
+    z-index: 1100;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 10px 12px;
+    background: #1f2937;
+    border-radius: var(--radius-md);
+    box-shadow: 0 4px 14px rgb(0 0 0 / 25%);
+    color: #fff;
+    font-size: 0.85rem;
+}
+
+#garmin-toast .garmin-status {
+    flex: 1;
+}
+
+#garmin-toast .garmin-send-btn {
+    flex-shrink: 0;
+    background: transparent;
+    border-color: #fff;
+    color: #fff;
+}
+
+.garmin-toast-close {
+    margin-left: auto;
+    background: none;
+    border: none;
+    color: inherit;
+    font-size: 1.2rem;
+    cursor: pointer;
+}

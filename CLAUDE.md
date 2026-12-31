@@ -23,6 +23,7 @@ Prywatna PWA treningowo-rehabilitacyjna (pacjent = właściciel). Vanilla JS (ES
 | Zapis sesji | `netlify/functions/save-session.js`, `save-session/` |
 | Reguły kliniczne | `netlify/functions/_*.js`, `shared/clinical-core/`, `clinicalEngine.js`, `safetyGate.js` |
 | Telewizor (Google Cast) | `cast.js`, `receiver/` |
+| Garmin Connect | `netlify/functions/garmin-upload.js`, `_garmin-client.js`, `_fit-activity.js`, `ui/garminSync.js`, `shared/garmin-sync.mjs` |
 | Testy | `tests/test_*.js` (uruchamia `tests/run.js`) |
 
 ## Sprawdzenie zmian
@@ -36,3 +37,4 @@ Prywatna PWA treningowo-rehabilitacyjna (pacjent = właściciel). Vanilla JS (ES
 - Produkcja: `https://virtuphysio.netlify.app`. Stara nazwa `excercise-app.netlify.app` w `auth.js` i `netlify.toml` to tylko identyfikator API w Auth0, nie zmieniać.
 - Adres odbiornika TV jest zapisany w Google Cast Developer Console, nie w repo.
 - Integracja ze Stravą została usunięta celowo (API wymaga płatnego konta). Tabela `user_integrations` zostaje dla usuwania danych konta.
+- Garmin: jedno konto właściciela. Nie wysyłaj testowych aktywności na produkcję i nie dodawaj healthchecków w tle (Railway Serverless musi zasypiać).

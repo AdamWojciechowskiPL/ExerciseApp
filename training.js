@@ -54,6 +54,7 @@ function logCurrentStep(status) {
         tempo_or_iso: exercise.tempo_or_iso,
         status,
         duration: netDuration > 0 ? netDuration : 0,
+        endedAt: new Date().toISOString(),
         rating: null,
         rir: null,
         tech: null,

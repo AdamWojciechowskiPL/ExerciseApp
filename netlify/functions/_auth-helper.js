@@ -69,8 +69,8 @@ const verifyToken = (token) => new Promise((resolve, reject) => {
   });
 });
 
-const getUserIdFromEvent = async (event) => {
-  const isDevelopment = process.env.CONTEXT === 'dev';
+const getUserIdFromEvent = async (event, { allowDevHeader = true } = {}) => {
+  const isDevelopment = process.env.CONTEXT === 'dev' && allowDevHeader;
 
   if (isDevelopment && event.headers['x-dev-user-id']) {
     return event.headers['x-dev-user-id'];

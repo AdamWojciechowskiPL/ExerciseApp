@@ -48,12 +48,6 @@ function startKeepAlive() {
     }
 }
 
-function stopKeepAlive() {
-    if (keepAliveVideo && !keepAliveVideo.paused) {
-        keepAliveVideo.pause();
-    }
-}
-
 // --- HACK 3: INPUT SIMULATION ---
 function simulateActivity() {
     try {
@@ -205,8 +199,7 @@ function startInternalKeepAlive() {
 const UI = {
     screens: {
         idle: document.getElementById('idle-screen'),
-        training: document.getElementById('training-screen'),
-        video: document.getElementById('video-screen')
+        training: document.getElementById('training-screen')
     },
     idle: {
         defaultLogo: document.getElementById('default-logo-container'),
@@ -227,9 +220,6 @@ const UI = {
         exerciseDetails: document.getElementById('exercise-details'),
         nextExercise: document.getElementById('next-exercise'),
         nextSetup: document.getElementById('next-setup')
-    },
-    video: {
-        iframe: document.getElementById('youtube-player')
     }
 };
 
@@ -261,22 +251,8 @@ context.addCustomMessageListener(CUSTOM_NAMESPACE, (event) => {
             break;
 
         case 'SHOW_IDLE':
-            stopVideo();
             showScreen('idle');
             context.setApplicationState("Gotowy");
-            break;
-
-        case 'PLAY_VIDEO':
-            stopKeepAlive();
-            playVideo(message.payload.youtubeId);
-            showScreen('video');
-            context.setApplicationState("Odtwarzanie wideo");
-            break;
-
-        case 'STOP_VIDEO':
-            stopVideo();
-            startKeepAlive();
-            showScreen('training');
             break;
     }
 });
@@ -342,16 +318,6 @@ function updateNextSetup(items) {
     UI.training.nextSetup.innerHTML = items
         .map((item) => `<svg><use href="../icons/sprite.svg#${item.icon}"/></svg>`)
         .join('');
-}
-
-function playVideo(youtubeId) {
-    if (youtubeId) {
-        UI.video.iframe.src = `https://www.youtube.com/embed/${youtubeId}?autoplay=1&controls=0&modestbranding=1`;
-    }
-}
-
-function stopVideo() {
-    UI.video.iframe.src = '';
 }
 
 // --- INITIALIZATION ---

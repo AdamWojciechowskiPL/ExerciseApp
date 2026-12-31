@@ -2,7 +2,6 @@ import { formatEquipmentList } from './equipmentLabels.js';
 import { state } from '../state.js';
 import { extractYoutubeId, calculateClinicalProfile, getSessionFocus, getISODate } from '../utils.js';
 import { describePlanLoad, describeSessionLoad } from '../training/trainingLoad.js';
-import { BADGES_CONFIG } from '../gamification.js';
 import { renderGarminControl } from './garminSync.js';
 
 // --- HELPERY (WEWNĘTRZNE) ---
@@ -39,32 +38,6 @@ const getLevelLabel = (lvl) => {
     if (lvl == 3) return 'Lvl 3';
     if (lvl >= 4) return 'Pro';
     return `Lvl ${lvl}`;
-};
-
-const formatFeedback = (session) => {
-    if (session.feedback) {
-        const { type, value } = session.feedback;
-        if (type === 'tension') {
-            if (value === 1) return { label: 'Nuda', icon: '🥱', class: 'neutral', bg: '#f3f4f6' };
-            if (value === 0) return { label: 'Idealnie', icon: '🎯', class: 'success', bg: '#ecfdf5' };
-            if (value === -1) return { label: 'Ciężko', icon: '🥵', class: 'warning', bg: '#fffbeb' };
-        }
-        else if (type === 'symptom') {
-            if (value === 1) return { label: 'Ulga', icon: '🍃', class: 'success', bg: '#ecfdf5' };
-            if (value === 0) return { label: 'Stabilnie', icon: '⚖️', class: 'neutral', bg: '#f3f4f6' };
-            if (value === -1) return { label: 'Gorzej', icon: '⚡', class: 'danger', bg: '#fef2f2' };
-        }
-        else if (type === 'pain_monitoring') {
-            const during = Number(session.feedback?.during?.max_nprs || 0);
-            if (during >= 7) return { label: `Ból wysoki: ${during}/10`, icon: '🚨', class: 'danger', bg: '#fef2f2' };
-            if (during >= 4) return { label: `Ból umiarkowany: ${during}/10`, icon: '⚠️', class: 'warning', bg: '#fffbeb' };
-            return { label: `Ból niski: ${during}/10`, icon: '✅', class: 'success', bg: '#ecfdf5' };
-        }
-    }
-    if (session.pain_during !== undefined && session.pain_during !== null) {
-        return { label: `Ból: ${session.pain_during}`, icon: '🤕', class: 'neutral', bg: '#f3f4f6' };
-    }
-    return { label: '-', icon: '❓', class: '', bg: '#fff' };
 };
 
 function getCurrentWeekDays() {
@@ -245,7 +218,7 @@ export function generateSkeletonDashboardHTML() {
     </div>`;
 }
 
-export function generateCalendarPageHTML(dayData, estimatedMinutes, dateObj, wizardData = null) {
+export function generateCalendarPageHTML(dayData, estimatedMinutes, dateObj) {
     const dayName = dateObj.toLocaleDateString('pl-PL', { weekday: 'long' });
     const dayNumber = dateObj.getDate();
     const monthYear = dateObj.toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' });
@@ -620,7 +593,6 @@ function getSelectionBadge(reason) {
 }
 
 export function generatePreTrainingCardHTML(ex, index) {
-    const uniqueId = `ex-${index}`;
     const exerciseId = ex.id || ex.exerciseId;
     const lvl = ex.difficultyLevel || 1;
     const categoryName = formatCategoryName(ex.categoryId);

@@ -182,7 +182,7 @@ exports.handler = async (event) => {
     return {
       statusCode: 200,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ exercises, training_plans: {} }),
+      body: JSON.stringify({ exercises }),
     };
 
   } catch (error) {

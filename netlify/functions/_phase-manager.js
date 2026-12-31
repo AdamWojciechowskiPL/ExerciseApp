@@ -6,7 +6,7 @@ const {
     pickTargetSessions,
     getPhaseConfig,
     PHASE_IDS
-} = require('./phase-catalog');
+} = require('./_phase-catalog');
 const { normalizeDiagnosisArray } = require('./_pain-taxonomy.js');
 
 // Kryteria przejścia między fazami; wartości do zatwierdzenia przez fizjoterapeutę.

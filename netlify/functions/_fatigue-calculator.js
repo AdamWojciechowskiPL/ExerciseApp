@@ -13,7 +13,6 @@
  */
 
 // Stałe fizjologiczne i konfiguracyjne
-const FATIGUE_HALF_LIFE_HOURS = 24;
 const MAX_BUCKET_CAPACITY = 120;
 const HISTORY_WINDOW_DAYS = 56; // 8 tygodni do kalibracji
 const MIN_SESSIONS_FOR_CALIBRATION = 10;

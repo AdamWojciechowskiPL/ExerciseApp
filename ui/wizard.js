@@ -1,7 +1,6 @@
 // ExerciseApp/ui/wizard.js
 import { state } from '../state.js';
 import dataStore from '../dataStore.js';
-import { navigateTo, showLoader, hideLoader } from './core.js';
 import { renderMainScreen } from './screens/dashboard.js';
 import { APPROVED_DIAGNOSES, HOBBY_OPTIONS, MEDICAL_DIAGNOSIS_OPTIONS, RESTRICTION_OPTIONS } from './wizardCanonical.js';
 import { formatEquipmentList, getEquipmentLabel, getUniqueEquipment, normalizeEquipment } from './equipmentLabels.js';

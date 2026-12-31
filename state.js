@@ -20,10 +20,6 @@ const defaultSettings = {
     phase_manager: null
 };
 
-const defaultSessionParams = {
-    timeFactor: 1.0
-};
-
 export const state = {
     isAppInitialized: false,
     isPaused: false,
@@ -31,7 +27,6 @@ export const state = {
     userPreferences: {}, // { score, difficulty, updatedAt }
     userStats: { totalSessions: 0, streak: 0, resilience: null },
     exercisePace: {},
-    masteryStats: null,
     animationCache: new Map(),
 
     // NOWOŚĆ: Przechowywanie mapy nadpisań (Ewolucji/Dewolucji)
@@ -76,8 +71,6 @@ export const state = {
     },
 
     audioContext: null,
-
-    sessionParams: { ...defaultSessionParams },
 
     completionSound: () => {
         if (!state.audioContext) {
@@ -131,21 +124,12 @@ Object.seal(state);
 Object.seal(state.settings);
 Object.seal(state.timer);
 Object.seal(state.stopwatch);
-Object.seal(state.sessionParams);
 Object.seal(state.tts);
 
 export const mergeSettings = (incoming = {}) => {
     Object.keys(defaultSettings).forEach((key) => {
         if (Object.hasOwn(incoming, key) && incoming[key] !== undefined) {
             state.settings[key] = incoming[key];
-        }
-    });
-};
-
-export const mergeSessionParams = (incoming = {}) => {
-    Object.keys(defaultSessionParams).forEach((key) => {
-        if (Object.hasOwn(incoming, key) && incoming[key] !== undefined) {
-            state.sessionParams[key] = incoming[key];
         }
     });
 };

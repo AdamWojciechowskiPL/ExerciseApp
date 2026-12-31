@@ -2,7 +2,6 @@
 import { state } from '../../state.js';
 import { containers } from '../../dom.js';
 import { navigateTo, showLoader, hideLoader } from '../core.js';
-import { getAffinityBadge } from '../templates.js';
 import { renderTunerModal, renderPreviewModal } from '../modals.js';
 import dataStore from '../../dataStore.js';
 import { extractYoutubeId } from '../../utils.js';
@@ -25,11 +24,7 @@ const REJECTION_CONFIG = {
     'too_hard_calculated': { label: 'ZA TRUDNE (LVL)', icon: '🔥', cssClass: 'reject-med' }
 };
 
-const CAT_ICONS = {
-    'core': '🧱', 'glute': '🍑', 'hip': '⚙️', 'spine': '🐍', 'thoracic': '🔙',
-    'nerve': '⚡', 'knee': '🦵', 'calves': '👠', 'breathing': '🌬️', 'conditioning': '❤️'
-};
-const getCatIcon = (id) => CAT_ICONS[Object.keys(CAT_ICONS).find(k => (id || '').includes(k))] || '🏋️';
+
 
 // --- DEFINICJE FILTRÓW ---
 const SPECIAL_FILTERS = [

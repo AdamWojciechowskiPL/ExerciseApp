@@ -1,5 +1,5 @@
 // ExerciseApp/ui/screens/dashboard.js
-import { state, mergeSessionParams } from '../../state.js';
+import { state } from '../../state.js';
 import { containers } from '../../dom.js';
 import { getHydratedDay, getISODate, calculateSmartDuration, savePlanToStorage } from '../../utils.js';
 import { getIsCasting, sendUserStats } from '../../cast.js';
@@ -464,7 +464,7 @@ export const renderMainScreen = async (isLoading = false) => {
 
         const missionWrapper = document.createElement('div');
         missionWrapper.className = 'mission-card-wrapper';
-        missionWrapper.innerHTML = generateCalendarPageHTML(finalPlan, estimatedMinutes, today, wizardData);
+        missionWrapper.innerHTML = generateCalendarPageHTML(finalPlan, estimatedMinutes, today);
 
         const cardContainer = missionWrapper.querySelector('.calendar-sheet');
         if (cardContainer) {
@@ -479,7 +479,6 @@ export const renderMainScreen = async (isLoading = false) => {
             state.todaysDynamicPlan = finalPlan;
             state.currentTrainingDayId = finalPlan.dayNumber;
             state.currentTrainingDate = getISODate(new Date());
-            mergeSessionParams({ timeFactor: 1.0 });
             startModifiedTraining();
         });
 

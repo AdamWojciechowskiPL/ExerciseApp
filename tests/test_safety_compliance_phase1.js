@@ -9,8 +9,6 @@ const {
     analyzePainResponse
 } = require('../netlify/functions/generate-plan.js');
 
-const { resolveActivePhase } = require('../netlify/functions/_phase-manager.js');
-
 console.log("Running Phase 1 Safety Compliance Tests V2...");
 
 let passed = 0;

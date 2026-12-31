@@ -93,18 +93,25 @@ test('the SOS mode no longer exists', async () => {
     assert.notEqual(protocol.mode, 'sos');
 });
 
-test('manual swap offers a safe exercise or keeps the original', async () => {
+test('manual swap offers only safe exercises from the same category', async () => {
     const { workoutMixer } = await load('workoutMixer.js');
     const { checkExerciseAvailability } = await load('clinicalEngine.js');
     const { getUserClinicalContext } = await load('clinicalContext.js');
     const state = await signIn({ trigger_movements: ['bending_backward'], physical_restrictions: ['no_kneeling'] });
-    for (const [id, data] of Object.entries(state.exerciseLibrary)) {
-        const original = { id, exerciseId: id, reps_or_time: '10', sets: '3', ...data };
-        const variant = workoutMixer.getAlternative(original, id);
-        if (variant === original) continue;
-        const ex = { id: variant.id, ...state.exerciseLibrary[variant.id] };
-        assert.ok(checkExerciseAvailability(ex, getUserClinicalContext()).allowed, `${id} -> ${variant.id}`);
+    const library = Object.entries(state.exerciseLibrary);
+    const isAllowed = (id) => checkExerciseAvailability({ id, ...state.exerciseLibrary[id] }, getUserClinicalContext()).allowed;
+    assert.ok(library.some(([id]) => !isAllowed(id)), 'ograniczenia muszą coś wykluczać, inaczej test nic nie sprawdza');
+
+    let offered = 0;
+    for (const [id, data] of library) {
+        for (const alternative of workoutMixer.listAlternatives(data.categoryId, id)) {
+            assert.ok(isAllowed(alternative.id), `${id} -> ${alternative.id}`);
+            assert.equal(alternative.categoryId, data.categoryId);
+            assert.notEqual(alternative.id, id);
+            offered++;
+        }
     }
+    assert.ok(offered > 0);
 });
 
 test('pain feedback carries only the pain reported after training', async () => {

@@ -1,16 +1,14 @@
-import { state, mergeSessionParams } from '../../state.js';
+import { state } from '../../state.js';
 import { screens, initializeFocusElements, focus } from '../../dom.js';
 import { getActiveTrainingPlan, getHydratedDay, getISODate, parseSetCount, calculateSmartDuration, calculateClinicalProfile, getSessionFocus, savePlanToStorage } from '../../utils.js';
 import { describePlanLoad, getTopLoadExercises } from '../../training/trainingLoad.js';
-import { navigateTo, showLoader, hideLoader } from '../core.js';
-import { generatePreTrainingCardHTML, getAffinityBadge } from '../templates.js';
+import { navigateTo } from '../core.js';
+import { generatePreTrainingCardHTML } from '../templates.js';
 import { renderSwapModal, renderPreviewModal } from '../modals.js';
 import { formatEquipmentList } from '../equipmentLabels.js';
 import { startModifiedTraining } from '../../training.js';
-import { getIsCasting, sendShowIdle } from '../../cast.js';
 import dataStore from '../../dataStore.js';
 import { workoutMixer } from '../../workoutMixer.js';
-import { getUserPayload } from '../../auth.js';
 import { scaleProtocol } from '../../protocolGenerator.js';
 import { redirectIfTrainingOnHold } from '../painCheck.js';
 
@@ -145,7 +143,6 @@ export const renderProtocolStart = async (protocol) => {
     startBtn.addEventListener('click', () => {
         const timeFactor = parseFloat(slider.value) || 1.0;
         state.todaysDynamicPlan = scaleProtocol(protocol, timeFactor);
-        mergeSessionParams({ timeFactor });
         startModifiedTraining();
     });
 
@@ -426,7 +423,6 @@ export const renderPreTrainingScreen = async (dayId, useDynamicPlan = false) => 
         }
 
         state.todaysDynamicPlan = dayPlan;
-        mergeSessionParams({ timeFactor: 1.0 });
 
         startModifiedTraining();
     });

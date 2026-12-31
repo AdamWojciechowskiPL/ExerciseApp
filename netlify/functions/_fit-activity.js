@@ -10,6 +10,7 @@ const MANUFACTURER_DEVELOPMENT = 255;
 const SPORT_TRAINING = 10;
 const SUB_SPORT_STRENGTH = 20;
 const SET_TYPE_ACTIVE = 1;
+const DEFAULT_SET_SECONDS = 30;
 
 const TYPES = {
     enum: { id: 0x00, size: 1, write: (buf, v) => buf.writeUInt8(v) },
@@ -60,21 +61,40 @@ function message(globalNumber, fields) {
 
 const toFitTime = (date) => Math.floor(date.getTime() / 1000) - FIT_EPOCH_OFFSET_S;
 
-// Wiadomość „set”. Pola bez danych pomijamy: bez godziny serii nie wymyślamy jej początku.
-function setMessage(set, index, activityStart, activityEnd) {
-    const ended = set.endedAt ? toFitTime(set.endedAt) : null;
-    const isTimed = ended !== null && ended >= activityStart && ended <= activityEnd;
+// Początek i koniec każdej serii. Garmin Connect odrzuca trening, w którym serie nie mają
+// własnych godzin (sprawdzone ręcznym importem). Gdy aplikacja zapisała wszystkie, zostają;
+// gdy choć jednej brakuje, serie są rozkładane po kolei na czas treningu (szacunek).
+function setTimes(sets, activityStart, activityEnd) {
+    const lengths = sets.map((set) => Math.round(set.durationSeconds || DEFAULT_SET_SECONDS));
+    const ends = sets.map((set) => (set.endedAt ? toFitTime(set.endedAt) : null));
+    const isRecorded = ends.every((end) => end !== null && end >= activityStart && end <= activityEnd);
+    if (isRecorded) {
+        return ends.map((end, i) => ({ begin: Math.max(activityStart, end - lengths[i]), end }));
+    }
+
+    const span = activityEnd - activityStart;
+    const total = lengths.reduce((sum, length) => sum + length, 0);
+    const scale = Math.min(1, span / total);
+    const gap = Math.max(0, span - total) / sets.length;
+    let cursor = activityStart;
+    return lengths.map((length) => {
+        const begin = cursor + gap;
+        cursor = begin + length * scale;
+        return { begin: Math.round(begin), end: Math.round(cursor) };
+    });
+}
+
+// Wiadomość „set”.
+function setMessage(set, index, { begin, end }) {
     return message(225, [
-        field(254, 'uint32', isTimed ? ended : activityEnd),
+        field(254, 'uint32', end),
         field(5, 'uint8', SET_TYPE_ACTIVE),
         field(7, 'uint16', set.category),
         ...(set.exercise !== null ? [field(8, 'uint16', set.exercise)] : []),
         field(10, 'uint16', index),
-        ...(set.durationSeconds ? [field(0, 'uint32', Math.round(set.durationSeconds * 1000))] : []),
+        field(0, 'uint32', Math.round((set.durationSeconds || end - begin) * 1000)),
         ...(set.repetitions !== null ? [field(3, 'uint16', set.repetitions)] : []),
-        ...(isTimed && set.durationSeconds
-            ? [field(6, 'uint32', Math.max(activityStart, ended - Math.round(set.durationSeconds)))]
-            : [])
+        field(6, 'uint32', begin)
     ]);
 }
 
@@ -89,6 +109,7 @@ function buildFitActivity({ name, startedAt, elapsedSeconds, timerSeconds, utcOf
     const elapsedMs = Math.round(elapsedSeconds * 1000);
     const timerMs = Math.round(timerSeconds * 1000);
 
+    const times = setTimes(sets, start, end);
     const timestamp = (value) => field(253, 'uint32', value);
     const timerEvent = (at, eventType) => message(21, [timestamp(at), field(0, 'enum', 0), field(1, 'enum', eventType)]);
     const summary = (eventId) => [
@@ -107,7 +128,7 @@ function buildFitActivity({ name, startedAt, elapsedSeconds, timerSeconds, utcOf
         timerEvent(start, 0),
         // record zawiera wyłącznie czas: część importerów odrzuca plik bez tych wiadomości
         message(20, [timestamp(start)]),
-        ...sets.map((set, index) => setMessage(set, index, start, end)),
+        ...sets.map((set, index) => setMessage(set, index, times[index])),
         message(20, [timestamp(end)]),
         timerEvent(end, 4),
         // lap

@@ -72,4 +72,4 @@ function buildDescription(sets) {
     return `${cut.slice(0, cut.lastIndexOf('\n'))}\n…`;
 }
 
-module.exports = { completedSets, toFitSet, buildDescription, exerciseCategory };
+module.exports = { completedSets, toFitSet, buildDescription };

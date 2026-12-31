@@ -162,4 +162,3 @@ exports.handler = async (event) => {
 };
 
 module.exports.activityName = activityName;
-module.exports.currentState = currentState;

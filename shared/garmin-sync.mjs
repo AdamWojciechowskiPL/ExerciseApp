@@ -1,7 +1,7 @@
 // Stan wysyłki treningu do Garmin po stronie przeglądarki. O duplikatach rozstrzyga serwer;
 // tutaj tylko blokada wielokrotnych kliknięć i zgoda na ponowienie niejednoznacznej wysyłki.
 
-export const GARMIN_MESSAGES = {
+const GARMIN_MESSAGES = {
     sent: 'Wysłano do Garmin Connect.',
     sent_without_details: 'Wysłano do Garmin Connect, ale bez opisu z ćwiczeniami.',
     duplicate: 'Ten trening jest już w Garmin Connect.',

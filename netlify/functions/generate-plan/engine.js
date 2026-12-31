@@ -17,7 +17,7 @@ const { normalizeCanonicalArray } = require('../_wizard-canonical.js');
 const structure = require('./session-structure.js');
 const dayIntensity = require('./day-intensity.js');
 
-const { PHASE_IDS } = require('../phase-catalog.js');
+const { PHASE_IDS } = require('../_phase-catalog.js');
 
 // ============================================================================
 // 1. CONSTANTS & CONFIG
@@ -1096,7 +1096,7 @@ function estimateExerciseDurationSeconds(exEntry, userData, paceMap, effectiveRe
     return totalWorkTime + totalTransition + totalRest;
 }
 
-function estimateSessionDurationSeconds(session, userData, paceMap, phaseContext) {
+function estimateSessionDurationSeconds(session, userData, paceMap) {
     const userRestFactor = toNumber(userData?.restTimeFactor, 1.0);
     let total = 5;
     const sections = ['warmup', 'main', 'cooldown'];
@@ -1118,7 +1118,7 @@ function updateExValue(ex, newVal, isTime) {
     if (ex.is_unilateral && !ex.reps_or_time.includes('/str')) { ex.reps_or_time += "/str."; }
 }
 
-function shrinkSessionToTarget(session, userData, paceMap, targetMin, phaseContext) {
+function shrinkSessionToTarget(session, userData, paceMap, targetMin) {
     const targetSec = targetMin * 60;
     const toleranceSec = 60;
     const userRestFactor = toNumber(userData?.restTimeFactor, 1.0);
@@ -1126,7 +1126,7 @@ function shrinkSessionToTarget(session, userData, paceMap, targetMin, phaseConte
     const sections = ['main', 'warmup', 'cooldown'];
 
     while (safetyLoop < 15) {
-        const currentDur = estimateSessionDurationSeconds(session, userData, paceMap, phaseContext);
+        const currentDur = estimateSessionDurationSeconds(session, userData, paceMap);
         if (currentDur <= targetSec + toleranceSec) return;
 
         let setsReduced = false;
@@ -1190,7 +1190,7 @@ function expandSessionToTarget(session, candidates, userData, ctx, categoryWeigh
     };
 
     while (guard < 30) {
-        const estimated = estimateSessionDurationSeconds(session, userData, paceMap, phaseContext);
+        const estimated = estimateSessionDurationSeconds(session, userData, paceMap);
         if (estimated >= targetSec * 0.95) break;
         guard++;
 
@@ -1339,7 +1339,7 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
         }
 
         expandSessionToTarget(session, pool, userData, ctx, categoryWeights, sState, pZones, paceMap, fatigueProfile, fatigueState, targetMin, rpeData.volumeModifier, phaseContext, historyMap, wave);
-        shrinkSessionToTarget(session, userData, paceMap, targetMin, phaseContext);
+        shrinkSessionToTarget(session, userData, paceMap, targetMin);
         session.main = structure.orderMain(session.main, preferencesMap);
         return { session, usage: sState, load: dayIntensity.sessionLoad(session, { preferencesMap, paceMap, userData }) };
     };
@@ -1385,7 +1385,7 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
             session.type = 'workout';
             ['warmup', 'main', 'cooldown'].forEach((sec) => session[sec].forEach((ex) => lastPlannedDay.set(ex.id, structure.toDayNumber(dateString))));
             sessionIndex++;
-            const finalDur = Math.round(estimateSessionDurationSeconds(session, userData, paceMap, phaseContext) / 60);
+            const finalDur = Math.round(estimateSessionDurationSeconds(session, userData, paceMap) / 60);
             session.estimatedDurationMin = finalDur;
 
             plan.days.push(session);

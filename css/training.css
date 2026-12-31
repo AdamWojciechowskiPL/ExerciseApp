@@ -840,12 +840,6 @@
 }
 
 /* --- PRE-TRAINING SCREEN --- */
-.pre-training-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 1rem;
-}
 
 .pre-training-actions {
     display: flex;

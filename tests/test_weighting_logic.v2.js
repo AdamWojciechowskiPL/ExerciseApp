@@ -309,7 +309,7 @@ test('Every category used in the weights and phase rules exists in the exercise 
   assert.ok(boosted.length > 20);
   for (const key of boosted) assert.ok(categories.has(key), `unknown category in weights: ${key}`);
 
-  const { PHASE_IDS, getPhaseConfig } = requireApp('phase-catalog.js');
+  const { PHASE_IDS, getPhaseConfig } = requireApp('_phase-catalog.js');
   for (const phaseId of Object.values(PHASE_IDS)) {
     for (const keyword of getPhaseConfig(phaseId).bias.categoryKeywords || []) {
       assert.ok([...categories].some((cat) => cat.includes(keyword)), `${phaseId}: keyword without category: ${keyword}`);

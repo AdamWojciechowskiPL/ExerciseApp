@@ -1,4 +1,4 @@
-import { state, mergeSessionParams } from '../state.js';
+import { state } from '../state.js';
 import { focus, screens } from '../dom.js';
 import { saveSessionBackup } from '../sessionRecovery.js';
 
@@ -30,8 +30,7 @@ export function triggerSessionBackup() {
         stopwatchSeconds: state.stopwatch.seconds,
         timerTimeLeft: state.timer.timeLeft,
         timerInitialDuration: state.timer.initialDuration,
-        sessionDetailPromptCount: state.sessionDetailPromptCount,
-        sessionParams: state.sessionParams
+        sessionDetailPromptCount: state.sessionDetailPromptCount
     });
 }
 
@@ -102,7 +101,6 @@ export function hydrateStateFromBackup(backup, timeGapMs) {
     state.todaysDynamicPlan = backup.todaysDynamicPlan;
     state.flatExercises = backup.flatExercises;
     state.sessionLog = backup.sessionLog || [];
-    mergeSessionParams({ timeFactor: 1.0, ...backup.sessionParams });
     state.sessionDetailPromptCount = backup.sessionDetailPromptCount || 0;
 
     state.stopwatch.seconds = backup.stopwatchSeconds || 0;

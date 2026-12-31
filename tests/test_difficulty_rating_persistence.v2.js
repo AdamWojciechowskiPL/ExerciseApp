@@ -112,7 +112,6 @@ test('save-session forwards exerciseDifficultyRatings to preferences update and 
     inferMissingSessionData: (log) => log,
     updatePreferences: async (...args) => { capturedUpdateArgs = args; },
     analyzeAndAdjustPlan: async () => null,
-    applyImmediatePlanAdjustmentsInMemory: async () => false,
   });
 
   const savePath = resolveAppModule('save-session.js');
@@ -173,7 +172,6 @@ test('save-session rejects invalid affinity contract payload', async (t) => {
     inferMissingSessionData: (log) => log,
     updatePreferences: async () => {},
     analyzeAndAdjustPlan: async () => null,
-    applyImmediatePlanAdjustmentsInMemory: async () => false,
   });
 
   const savePath = resolveAppModule('save-session.js');
@@ -231,7 +229,6 @@ test('save-session rejects invalid difficulty contract payload', async (t) => {
     inferMissingSessionData: (log) => log,
     updatePreferences: async () => {},
     analyzeAndAdjustPlan: async () => null,
-    applyImmediatePlanAdjustmentsInMemory: async () => false,
   });
 
   const savePath = resolveAppModule('save-session.js');
@@ -299,7 +296,6 @@ test('save-session keeps backward compatibility when exerciseDifficultyRatings i
     inferMissingSessionData: (log) => log,
     updatePreferences: async (...args) => { capturedUpdateArgs = args; },
     analyzeAndAdjustPlan: async () => null,
-    applyImmediatePlanAdjustmentsInMemory: async () => false,
   });
 
   const savePath = resolveAppModule('save-session.js');

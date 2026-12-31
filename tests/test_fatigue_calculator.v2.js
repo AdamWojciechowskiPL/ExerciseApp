@@ -14,18 +14,6 @@ const { requireApp } = require('./_test_helpers.v2');
 // Wczytujemy moduł z nową logiką AMPS
 const fatigue = requireApp('netlify/functions/_fatigue-calculator.js');
 
-// Helper do tworzenia mocka wiersza bazy danych
-const mkRow = (dateStr, loadAU) => ({
-  completed_at: new Date(dateStr),
-  session_data: {
-    // Symulujemy, że calculateSessionLoadAU zwróciło już wartość,
-    // w teście integracyjnym musielibyśmy mockować całą strukturę logów.
-    // Tutaj testujemy głównie logikę kalkulacji profilu.
-    netDurationSeconds: 1800, // 30 min
-    feedback: { value: 0 } // Neutral
-  }
-});
-
 // --- TESTY JEDNOSTKOWE NOWEJ LOGIKI RPE (AMPS) ---
 // Dostęp do funkcji wewnętrznych nie jest możliwy bez eksportu,
 // więc testujemy poprzez publiczne API lub symulację sesji.

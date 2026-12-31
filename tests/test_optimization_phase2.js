@@ -1,10 +1,5 @@
 const assert = require('assert');
 
-// Mock helpers
-function mockFunction(returnValue) {
-    return () => returnValue;
-}
-
 console.log("Running Phase 2 Optimization Tests...");
 
 let passed = 0;

@@ -1,4 +1,4 @@
-// ExerciseApp/netlify/functions/phase-catalog.js
+// ExerciseApp/netlify/functions/_phase-catalog.js
 'use strict';
 
 /**

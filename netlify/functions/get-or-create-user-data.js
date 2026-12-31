@@ -85,7 +85,6 @@ exports.handler = async (event) => {
 
       const dataToReturn = {
         settings: userSettings,
-        stats: null,
         exercisePace: exercisePace,
         recentSessions: recentSessions,
         userPreferences: preferencesMap,

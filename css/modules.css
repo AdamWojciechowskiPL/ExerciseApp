@@ -47,7 +47,6 @@
     flex-shrink: 0;
 }
 
-
 /* Grupa Kciuków (Affinity) */
 .btn-group-affinity {
     display: flex;
@@ -128,7 +127,6 @@
     justify-content: flex-end;
 }
 
-
 /* History Meta Row (Cel/Time/Set) */
 .history-meta-row {
     display: flex;
@@ -137,7 +135,6 @@
     margin-top: 4px;
     flex-wrap: wrap;
 }
-
 
 .ratings-list {
     display: flex;
@@ -233,14 +230,6 @@
 }
 
 /* Set context badge */
-.set-context-badge {
-    font-size: 0.65rem;
-    color: #94a3b8;
-    background: #f8fafc;
-    padding: 2px 6px;
-    border-radius: 4px;
-    border: 1px solid #e2e8f0;
-}
 
 /* --- SET BREAKDOWN STYLES --- */
 .set-breakdown-container {
@@ -450,51 +439,6 @@
 }
 
 /* Compact feedback container styling */
-.feedback-container.compact {
-    display: flex;
-    gap: 8px;
-    justify-content: center;
-    flex-wrap: wrap;
-}
-
-.feedback-container.compact .feedback-option {
-    flex: 1;
-    min-width: 90px;
-    max-width: 140px;
-    padding: 12px 8px;
-    background: #f8fafc;
-    border: 2px solid #e2e8f0;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    transition: all 0.2s;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-}
-
-.feedback-container.compact .feedback-option:hover {
-    border-color: var(--primary-color);
-    background: #fff;
-}
-
-.feedback-container.compact .feedback-option.selected {
-    border-color: var(--primary-color);
-    background: linear-gradient(135deg, rgba(10, 147, 150, 0.05) 0%, rgba(10, 147, 150, 0.1) 100%);
-    box-shadow: 0 2px 8px rgba(10, 147, 150, 0.15);
-}
-
-.feedback-container.compact .fb-icon {
-    font-size: 1.5rem;
-    line-height: 1;
-}
-
-.feedback-container.compact .fb-text h4 {
-    margin: 0;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: var(--text-color);
-}
 
 /* --- EKRAN POWITALNY --- */
 #welcome-screen {
@@ -616,7 +560,6 @@
     font-weight: bold;
 }
 
-
 .session-notes {
     margin: 1.5rem;
     padding: 1rem;
@@ -629,7 +572,6 @@
 .history-exercise-list {
     width: 100%;
 }
-
 
 /* --- WIZARD / KREATOR --- */
 #wizard-screen {
@@ -1502,7 +1444,6 @@
     margin-right: 4px;
 }
 
-
 .tag-equip {
     background: #f8fafc;
     color: #334155;
@@ -1526,7 +1467,8 @@
     align-items: center;
 }
 
-.left-actions {
+.left-actions,
+.right-actions {
     display: flex;
     gap: 8px;
 }

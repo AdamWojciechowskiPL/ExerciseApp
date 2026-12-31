@@ -110,7 +110,7 @@ Zaawansowany silnik reguł współdzielony między Frontend i Backend:
 ### 1. Phase Manager Core (`_phase-manager.js`)
 Mózg operacji. Zarządza stanem (JSON), decyduje o aktywnej fazie (czy Override?), obsługuje detraining (powrót po przerwie >21 dni) i resetuje cykl przy zmianie celu głównego.
 
-### 2. Phase Catalog (`phase-catalog.js`)
+### 2. Phase Catalog (`_phase-catalog.js`)
 Statyczna konfiguracja reguł biznesowych:
 *   Definicje faz (Control, Mobility, Capacity, Strength, Metabolic).
 *   Mapowanie Cel -> Sekwencja Faz.
@@ -199,9 +199,8 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 │   │   ├── sessionBackup.js    # Backup i resume sesji
 │   │   └── uiBridge.js         # Adapter komunikacji trening ↔ UI
 │   ├── clinicalEngine.js       # Adapter FE do shared/clinical-core
-│   ├── assistantEngine.js      # Adaptacja obciążeń i logika podsumowań
 │   ├── protocolGenerator.js    # Generator Bio-Protocol Hub (booster/flow/calm...)
-│   ├── workoutMixer.js         # Zamiany ćwiczeń i dewolucja/progresja
+│   ├── workoutMixer.js         # Ręczna wymiana ćwiczeń
 │   ├── timer.js                # Timer, pacing audio i liczniki
 │   ├── tts.js                  # Text-to-Speech
 │   ├── cast.js                 # Google Cast sender
@@ -443,7 +442,7 @@ Garmin nie dokumentuje importu wgranych plików, więc wygląd serii trzeba spra
 
 ### Wymagania
 *   Node.js v18+
-*   Konto Netlify (i zainstalowane `netlify-cli`).
+*   Konto Netlify.
 *   Baza PostgreSQL (np. Neon).
 *   Konto Auth0.
 
@@ -458,7 +457,6 @@ Garmin nie dokumentuje importu wgranych plików, więc wygląd serii trzeba spra
     NETLIFY_DATABASE_URL=postgres://...
     AUTH0_ISSUER_BASE_URL=...
     AUTH0_AUDIENCE=...
-    ENCRYPTION_SECRET_KEY=...
     URL=http://localhost:8888
     # opcjonalnie, patrz „Integracja z Garmin Connect”
     GARMIN_UPLOADER_URL=https://...
@@ -468,7 +466,7 @@ Garmin nie dokumentuje importu wgranych plików, więc wygląd serii trzeba spra
 
 4.  Uruchom lokalnie:
     ```bash
-    netlify dev
+    npx netlify-cli dev
     ```
 
 Aplikacja dostępna pod: `http://localhost:8888`

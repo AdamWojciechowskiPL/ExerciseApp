@@ -27,7 +27,7 @@ const MOCK_EXERCISES = [
 // 3. Patch pool.connect to return our Mock Client
 authHelper.pool.connect = async () => {
     return {
-        query: async (sql, params) => {
+        query: async (sql) => {
             const sqlLower = sql.toLowerCase();
             
             // A. Exercises (Essential for generation)

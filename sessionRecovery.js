@@ -45,10 +45,7 @@ export function saveSessionBackup(data) {
         timerInitialDuration: data.timerInitialDuration || 0,
 
         // AMPS Phase 2: Save prompt count
-        sessionDetailPromptCount: data.sessionDetailPromptCount || 0,
-
-        // Session params
-        sessionParams: data.sessionParams || { timeFactor: 1.0 }
+        sessionDetailPromptCount: data.sessionDetailPromptCount || 0
     };
 
     try {

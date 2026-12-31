@@ -10,7 +10,7 @@ const {
     applySuggestedUpdate,
     applyGoalChangePolicy
 } = require('./_phase-manager.js');
-const { getPhaseConfig, pickTargetSessions } = require('./phase-catalog.js');
+const { getPhaseConfig, pickTargetSessions } = require('./_phase-catalog.js');
 
 const {
     safeJsonParse,

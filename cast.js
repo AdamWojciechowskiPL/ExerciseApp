@@ -2,7 +2,6 @@
 
 import { state } from './state.js';
 import { getGamificationState } from './gamification.js';
-import { extractYoutubeId } from './utils.js'; // ZMIANA: Import parsera
 
 /**
  * ID Aplikacji zarejestrowanej w Google Cast SDK Developer Console.
@@ -149,20 +148,6 @@ export const sendUserStats = (stats) => {
 
 export const sendTrainingStateUpdate = (payload) => {
     sendMessage({ type: 'UPDATE_STATE', payload });
-};
-
-// ZMIANA (Zadanie 9): Obsługa parsowania URL
-export const sendPlayVideo = (urlOrId) => {
-    const youtubeId = extractYoutubeId(urlOrId);
-    if (youtubeId) {
-        sendMessage({ type: 'PLAY_VIDEO', payload: { youtubeId } });
-    } else {
-        console.warn('[Cast Sender] Invalid YouTube URL or ID:', urlOrId);
-    }
-};
-
-export const sendStopVideo = () => {
-    sendMessage({ type: 'STOP_VIDEO' });
 };
 
 export const sendShowIdle = () => {

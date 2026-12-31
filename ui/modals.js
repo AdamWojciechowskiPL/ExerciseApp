@@ -2,8 +2,7 @@
 import { state } from '../state.js';
 import dataStore from '../dataStore.js';
 import { processSVG } from '../utils.js';
-import { checkExerciseAvailability } from '../clinicalEngine.js';
-import { getUserClinicalContext } from '../clinicalContext.js';
+import { workoutMixer } from '../workoutMixer.js';
 import { formatEquipmentList } from './equipmentLabels.js';
 
 const FINISH_LABEL = 'Zakończ i zapisz';
@@ -63,15 +62,7 @@ export function renderSwapModal(currentExercise, onConfirm) {
     if (!categoryId && libraryExercise) categoryId = libraryExercise.categoryId;
     if (!categoryId) { alert("Błąd danych: brak kategorii."); return; }
 
-    const clinicalCtx = getUserClinicalContext();
-
-    const alternatives = Object.entries(state.exerciseLibrary)
-        .map(([id, data]) => ({ id, ...data }))
-        .filter(ex => {
-            if (ex.categoryId !== categoryId) return false;
-            if (String(ex.id) === String(currentId)) return false;
-            return checkExerciseAvailability(ex, clinicalCtx).allowed;
-        });
+    const alternatives = workoutMixer.listAlternatives(categoryId, currentId);
 
     if (alternatives.length === 0) {
         alert(`Brak bezpiecznych alternatyw dla kategorii "${categoryId}".`);

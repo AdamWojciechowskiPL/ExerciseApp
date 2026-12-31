@@ -76,8 +76,6 @@ test('Relief movement alone is only a soft hint until two worsenings confirm it'
 });
 
 test('US-11: empty spine_motion_profile is treated as unknown, not as neutral', () => {
-  const ctx = clinical.buildUserContext({}); // Neutral context
-  
   const ex = { 
     id: 'test_us11',
     spineMotionProfile: null,

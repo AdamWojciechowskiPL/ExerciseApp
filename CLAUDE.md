@@ -29,7 +29,8 @@ Prywatna PWA treningowo-rehabilitacyjna (pacjent = właściciel). Vanilla JS (ES
 ## Sprawdzenie zmian
 
 - `npm ci --ignore-scripts`, potem `npm run test:ci` (testy, lint, smoke). Loguj do pliku jak wyżej.
-- ESLint ma reguły tylko dla `shared/` i `tests/smoke/`. W pozostałym kodzie nie wykryje nieistniejących nazw, więc po usuwaniu kodu sprawdź odwołania `grep`-em.
+- ESLint sprawdza `no-unused-vars` i `no-undef` w całym repo. Nie wykryje nieużywanych eksportów, klas CSS ani złej liczby argumentów, więc po usuwaniu kodu sprawdź odwołania `grep`-em.
+- Klasy CSS i klucze `dom.js` bywają składane dynamicznie (np. `shield-score ${status}`, `screens[nazwa]`), więc brak trafienia w `grep` nie dowodzi, że są martwe.
 
 ## Pułapki
 

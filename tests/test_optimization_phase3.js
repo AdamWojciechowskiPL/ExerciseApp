@@ -1,11 +1,6 @@
 
 const assert = require('assert');
 
-// Mock helpers
-function mockFunction(returnValue) {
-    return () => returnValue;
-}
-
 console.log("Running Phase 3 Optimization Tests...");
 
 let passed = 0;
@@ -25,11 +20,11 @@ function runTest(name, testFn) {
 // Imports
 const { calculateTiming } = require('../netlify/functions/_pacing-engine.js');
 const { buildDynamicCategoryWeights } = require('../netlify/functions/generate-plan.js');
-// Note: We might need to access PHASE_CONFIG from phase-catalog to check keywords, 
+// Note: We might need to access PHASE_CONFIG from _phase-catalog to check keywords, 
 // but it's internal. We can check if generate-plan uses the new keywords if we mock/spy on it, 
 // OR we can just check if calculateTiming works and weights update works.
 // For phase-catalog, we can import it directly.
-const { getPhaseConfig, PHASE_IDS } = require('../netlify/functions/phase-catalog.js');
+const { getPhaseConfig, PHASE_IDS } = require('../netlify/functions/_phase-catalog.js');
 
 // --- US-09: Experience-adjusted Unilateral Transition ---
 runTest('US-09: Beginner Unilateral -> 15s Transition', () => {

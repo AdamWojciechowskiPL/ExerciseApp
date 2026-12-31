@@ -298,21 +298,6 @@ async function analyzeAndAdjustPlan(client, userId, sessionLog, { painStatus = '
 }
 
 /**
- * AMPS: PLAN ADJUSTMENT (IN-MEMORY)
- * Placeholder: natychmiastowe Injection/Ejection bieżącego JSON planu są wyłączone.
- * Adaptacja Affinity działa przez updatePreferences() + kolejne generacje planu.
- */
-async function applyImmediatePlanAdjustmentsInMemory(client, ratings, sessionLog, settings) {
-    const likes = ratings.filter(r => r.action === 'like');
-    const dislikes = ratings.filter(r => r.action === 'dislike');
-
-    if (likes.length === 0 && dislikes.length === 0) return false;
-
-    // Placeholder logic - Affinity affects future generation via updatePreferences
-    return false;
-}
-
-/**
  * AMPS: MICRO-LOADING
  * Dokłada serię tylko po jawnej ocenie „łatwe” i zielonym statusie bólu. Brak oceny niczego nie zmienia.
  */
@@ -331,6 +316,5 @@ module.exports = {
     inferMissingSessionData,
     updatePreferences,
     analyzeAndAdjustPlan,
-    applyImmediatePlanAdjustmentsInMemory,
     applyMicroLoading
 };

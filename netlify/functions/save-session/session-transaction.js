@@ -72,7 +72,6 @@ async function executeSaveSessionTransaction(client, userId, payload) {
             client,
             userId,
             session_data.sessionLog,
-            settings,
             exerciseRatings,
             exerciseDifficultyRatings,
             progressContext

@@ -36,7 +36,7 @@ function buildActivity(row, utcOffsetMinutes) {
     const sets = completedSets(sessionData.sessionLog);
     return {
         name: activityName(sessionData.trainingTitle),
-        sets: sets.map(toFitSet),
+        sets,
         description: buildDescription(sets),
         startedAt,
         elapsedSeconds,
@@ -94,6 +94,27 @@ async function claimSession(userId, sessionId, { confirmResend, utcOffsetMinutes
     }
 }
 
+// Bez mapowania (np. przed uruchomieniem SQL) trening i tak wychodzi, tylko z seriami „nieznanymi”.
+async function loadExerciseMapping(sets) {
+    const ids = [...new Set(sets.map((set) => set.exerciseId).filter(Boolean))];
+    if (ids.length === 0) return new Map();
+    try {
+        const client = await pool.connect();
+        try {
+            const res = await client.query(
+                'SELECT id, garmin_category, garmin_exercise FROM exercises WHERE id = ANY($1) AND garmin_category IS NOT NULL',
+                [ids]
+            );
+            return new Map(res.rows.map((row) => [row.id, { category: row.garmin_category, exercise: row.garmin_exercise }]));
+        } finally {
+            client.release();
+        }
+    } catch (error) {
+        console.error('[garmin] Cannot read exercise mapping:', error.message);
+        return new Map();
+    }
+}
+
 async function saveOutcome(userId, sessionId, state) {
     try {
         const client = await pool.connect();
@@ -135,11 +156,15 @@ exports.handler = async (event) => {
         });
         if (claim.response) return claim.response;
 
+        const mapping = await loadExerciseMapping(claim.activity.sets);
         let outcome;
         try {
             outcome = await sendActivity({
                 config: getConfig(),
-                file: buildFitActivity(claim.activity),
+                file: buildFitActivity({
+                    ...claim.activity,
+                    sets: claim.activity.sets.map((set) => toFitSet(set, mapping.get(set.exerciseId)))
+                }),
                 fileName: `exerciseapp-${sessionId}.fit`,
                 details: {
                     name: claim.activity.name,

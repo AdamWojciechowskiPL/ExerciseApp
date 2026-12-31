@@ -23,7 +23,7 @@ const realAuth = require(authPath);
 let currentUser = OWNER;
 let db;
 
-function fakeDb(rows) {
+function fakeDb(rows, exercises = []) {
     const sessions = new Map(rows.map((row) => [row.session_id, row]));
     let queue = Promise.resolve();
     const log = [];
@@ -42,6 +42,10 @@ function fakeDb(rows) {
                         const previous = queue;
                         queue = new Promise((resolve) => { unlock = resolve; });
                         await previous;
+                    }
+                    if (sql.includes('FROM exercises')) {
+                        if (exercises instanceof Error) throw exercises;
+                        return { rows: exercises.filter((row) => params[0].includes(row.id)) };
                     }
                     if (sql.trim().startsWith('SELECT')) {
                         const row = sessions.get(params[0]);
@@ -87,7 +91,7 @@ const session = (overrides = {}, data = {}) => ({
         trainingTitle: 'Trening środa (lżejszy)',
         netDurationSeconds: 2100,
         notes: 'bolał krzyż',
-        sessionLog: [{ name: 'Dead Bug', status: 'completed', reps_or_time: '10', rating: 'hard' }],
+        sessionLog: [{ exerciseId: 'deadBug', name: 'Dead Bug', status: 'completed', reps_or_time: '10', rating: 'hard' }],
         ...data
     },
     ...overrides
@@ -111,8 +115,8 @@ function mockFetch({ health = [], upload = [OK] } = {}) {
     return { fetchImpl, calls, uploads: () => calls.filter((call) => call.url.endsWith('/upload')) };
 }
 
-function setup(t, { rows = [session()], user = OWNER, fetchPlan, env = {} } = {}) {
-    db = fakeDb(rows);
+function setup(t, { rows = [session()], user = OWNER, fetchPlan, env = {}, exercises } = {}) {
+    db = fakeDb(rows, exercises);
     currentUser = user;
     const mock = mockFetch(fetchPlan);
     const originalFetch = global.fetch;
@@ -167,10 +171,10 @@ test('serie w pliku FIT: powtórzenia, czas i godzina tylko tam, gdzie aplikacja
     const sets = completedSets([
         { name: 'Side plank (Lewa)', status: 'completed', reps_or_time: '30 s', duration: 30, endedAt: '2026-12-30T17:05:00.000Z' },
         { name: 'Bodyweight Glute Bridge', status: 'completed', reps_or_time: '12', duration: 45 },
-        { name: 'Cat-cow (full)', status: 'completed', reps_or_time: '8' },
+        { name: 'Nieznane ćwiczenie', status: 'completed', reps_or_time: '8' },
         { name: 'Pominięte', status: 'skipped', reps_or_time: '5' },
         { name: 'Przerwa', status: 'completed', isRest: true }
-    ]).map(toFitSet);
+    ]).map((set, i) => toFitSet(set, [{ category: 19, exercise: null }, { category: 10, exercise: 49 }][i]));
     const file = buildFitActivity({ name: 'x', startedAt, elapsedSeconds: 2400, timerSeconds: 2100, sets });
 
     const decoder = new Decoder(Stream.fromByteArray(file));
@@ -185,7 +189,50 @@ test('serie w pliku FIT: powtórzenia, czas i godzina tylko tam, gdzie aplikacja
     assert.deepEqual([bridge.category[0], bridge.repetitions, bridge.duration], ['hipRaise', 12, 45]);
     assert.equal(bridge.startTime, undefined, 'bez godziny serii nie zgadujemy początku');
     assert.equal(unknown.category[0], 'unknown');
+    assert.equal(plank.categorySubtype?.[0], undefined, 'sama kategoria bez wskazania ćwiczenia');
+    assert.equal(bridge.categorySubtype[0], 49);
     assert.equal(unknown.duration, undefined);
+});
+
+const uploadedSets = async (uploads) => {
+    const { Decoder, Stream } = await import('@garmin/fitsdk');
+    const bytes = Buffer.from(await uploads()[0].options.body.get('file').arrayBuffer());
+    return new Decoder(Stream.fromByteArray(bytes)).read().messages.setMesgs;
+};
+
+test('kategoria i ćwiczenie serii pochodzą z tabeli exercises, po identyfikatorze', async (t) => {
+    const { uploads } = setup(t, { exercises: [{ id: 'deadBug', garmin_category: 11, garmin_exercise: 1 }] });
+    await call();
+    const [set] = await uploadedSets(uploads);
+    assert.deepEqual([set.category[0], set.categorySubtype[0]], ['hipStability', 1]);
+});
+
+test('brak kolumn mapowania w bazie nie blokuje wysyłki', async (t) => {
+    const { uploads } = setup(t, { exercises: new Error('column "garmin_category" does not exist') });
+    assert.equal((await call()).data.garmin.status, 'sent');
+    assert.equal((await uploadedSets(uploads))[0].category[0], 'unknown');
+});
+
+test('mapowanie: CSV i SQL są zgodne, a każdy kod istnieje w profilu Garmin', async () => {
+    const { Profile } = await import('@garmin/fitsdk');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const read = (name) => fs.readFileSync(path.join(__dirname, '..', 'db', name), 'utf8');
+    const csv = read('garmin-mapowanie-cwiczen.csv');
+    const sql = read('2026-12-garmin-mapowanie.sql');
+    assert.equal(csv.charCodeAt(0), 0xfeff);
+
+    const rows = csv.slice(1).trim().split('\r\n').slice(1).map((line) => line.split(';'));
+    const inSql = new Map([...sql.matchAll(/\('([^']+)', (\d+|NULL), (\d+|NULL)\)/g)].map((m) => [m[1], [m[2], m[3]]]));
+    assert.equal(inSql.size, rows.length);
+    for (const row of rows) {
+        const [id, category, exercise] = [row[0], row.at(-2), row.at(-1)];
+        assert.deepEqual(inSql.get(id), [category || 'NULL', exercise || 'NULL'], id);
+        if (!category) continue;
+        const name = Profile.types.exerciseCategory[category];
+        assert.ok(name, `${id}: kategoria ${category}`);
+        if (exercise) assert.ok(Profile.types[`${name}ExerciseName`][exercise], `${id}: ${name} ${exercise}`);
+    }
 });
 
 test('opis aktywności: pełne nazwy i serie, bez ocen, w limicie długości', () => {

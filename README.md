@@ -431,7 +431,7 @@ Na Railway: Serverless włączony, jedna replika, wolumen na tokeny, bez monitor
 
 ### Co trafia do Garmin
 
-* **Plik FIT** (sport „training”, podtyp „strength training”): nazwa, początek, czas całkowity i netto oraz wykonane serie (powtórzenia, czas, godzina). Kategorię ćwiczenia z katalogu Garmin dostają tylko jednoznaczne nazwy (plank, przysiad, wykrok itp.), pozostałe są „nieznane”. Godziny serii zapisują się od wersji 5.8.0.
+* **Plik FIT** (sport „training”, podtyp „strength training”): nazwa, początek, czas całkowity i netto oraz wykonane serie (powtórzenia, czas, godzina). Odpowiednik z katalogu Garmina bierze się z kolumn `exercises.garmin_category` i `garmin_exercise` (lista: `db/garmin-mapowanie-cwiczen.csv`, skrypt: `db/2026-12-garmin-mapowanie.sql`); bez wpisu seria jest „nieznana”. Nowe ćwiczenie wymaga uzupełnienia obu kolumn. Godziny serii zapisują się od wersji 5.8.0.
 * **Opis aktywności:** pełne nazwy ćwiczeń z seriami. Mikroserwis ustawia go razem z nazwą po przyjęciu pliku; starsza wersja mikroserwisu pomija oba pola, a aplikacja pokazuje „Wysłano (…) bez opisu”.
 * Nazwy protokołów (zawierają części ciała) są zastępowane przez „Trening ExerciseApp”. Nie ma GPS, tętna, kalorii, ocen, bólu ani notatek. Nazwy ćwiczeń mogą jednak wskazywać na dolegliwości.
 

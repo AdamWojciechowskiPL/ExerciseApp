@@ -68,6 +68,7 @@ function setMessage(set, index, activityStart, activityEnd) {
         field(254, 'uint32', isTimed ? ended : activityEnd),
         field(5, 'uint8', SET_TYPE_ACTIVE),
         field(7, 'uint16', set.category),
+        ...(set.exercise !== null ? [field(8, 'uint16', set.exercise)] : []),
         field(10, 'uint16', index),
         ...(set.durationSeconds ? [field(0, 'uint32', Math.round(set.durationSeconds * 1000))] : []),
         ...(set.repetitions !== null ? [field(3, 'uint16', set.repetitions)] : []),
@@ -79,7 +80,7 @@ function setMessage(set, index, activityStart, activityEnd) {
 
 /**
  * @param {{ name: string, startedAt: Date, elapsedSeconds: number, timerSeconds: number, utcOffsetMinutes?: number,
- *   sets?: { category: number, repetitions: number|null, durationSeconds: number|null, endedAt: Date|null }[] }} activity
+ *   sets?: { category: number, exercise: number|null, repetitions: number|null, durationSeconds: number|null, endedAt: Date|null }[] }} activity
  * @returns {Buffer}
  */
 function buildFitActivity({ name, startedAt, elapsedSeconds, timerSeconds, utcOffsetMinutes = 0, sets = [] }) {

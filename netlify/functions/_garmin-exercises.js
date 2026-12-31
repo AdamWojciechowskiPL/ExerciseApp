@@ -7,24 +7,6 @@ const MAX_DESCRIPTION_LENGTH = 2000;
 const CATEGORY_UNKNOWN = 65534;
 const SIDE_SUFFIX = /\s*\((Lewa|Prawa)\)/i;
 
-// Kategorie z profilu FIT. Tylko nazwy jednoznaczne; reszta zostaje „nieznana”, bo zgadywanie dawałoby błędne wpisy.
-const CATEGORY_PATTERNS = [
-    [/\b(wood ?chop|cable chop)\b/i, 4],
-    [/\bcarry\b/i, 3],
-    [/\b(plank|side bridge)\b/i, 19],
-    [/\bcurl-up\b/i, 6],
-    [/\bleg raise\b/i, 16],
-    [/\b(hip thrust|glute bridge|back bridge)\b/i, 10],
-    [/\bdeadlift\b/i, 8],
-    [/\b(clamshell|hip abduction|band walk)\b/i, 11],
-    [/\blunge\b/i, 17],
-    [/\b(squat|wall sit)\b/i, 28],
-    [/\bpush-up\b/i, 22],
-    [/\brow\b/i, 23]
-];
-
-const exerciseCategory = (name) => CATEGORY_PATTERNS.find(([pattern]) => pattern.test(name))?.[1] ?? CATEGORY_UNKNOWN;
-
 function completedSets(sessionLog) {
     return (Array.isArray(sessionLog) ? sessionLog : [])
         .filter((entry) => entry && entry.status === 'completed' && !entry.isRest && entry.name)
@@ -34,6 +16,7 @@ function completedSets(sessionLog) {
             const amount = String(entry.reps_or_time ?? '').trim();
             const endedAt = new Date(entry.endedAt || NaN);
             return {
+                exerciseId: entry.exerciseId || entry.id || null,
                 name: rawName.replace(SIDE_SUFFIX, '').trim(),
                 side: side ? side[0].toUpperCase() : '',
                 amount,
@@ -45,8 +28,11 @@ function completedSets(sessionLog) {
         });
 }
 
-const toFitSet = (set) => ({
-    category: exerciseCategory(set.name),
+// Odpowiedniki z katalogu Garmina są w tabeli exercises (db/garmin-mapowanie-cwiczen.csv).
+// Brak wpisu daje serię „nieznaną”; nie zgadujemy po nazwie.
+const toFitSet = (set, mapping) => ({
+    category: mapping?.category ?? CATEGORY_UNKNOWN,
+    exercise: mapping?.exercise ?? null,
     repetitions: set.repetitions,
     durationSeconds: set.durationSeconds,
     endedAt: set.endedAt

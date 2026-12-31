@@ -1,0 +1,236 @@
+﻿id;nazwa_w_aplikacji;garmin_kategoria;garmin_cwiczenie;dopasowanie;uwaga;kod_kategorii;kod_cwiczenia
+ProneHipExtensionExternalRotation;Prone Hip Extension in External Rotation;Hip Stability;;tylko kategoria;;11;
+StandingSoleusStretch;Standing Wall Soleus Stretch (Bent Knee);Warm Up;Stretch Calf;przybliżone;Garmin nie rozróżnia mięśnia płaszczkowatego;31;37
+abWheelRollout;Ab Wheel Rollout (Kneeling);Core;Kneeling Ab Wheel;dokładne;;5;18
+activeAnkleCircles;Active Ankle Circles;Warm Up;Ankle Circles;dokładne;;31;2
+advancedRadicularPainMobilization;Seated Slump Nerve Slider (Advanced);;;brak;;;
+autogenicRelaxationHeavinessWarmth;Autogenic Relaxation (Heaviness & Warmth);;;brak;;;
+backBridgeHipExternalRotation;Back Bridge with Hip External Rotation;Hip Raise;Clam Bridge;przybliżone;;10;6
+bandHipHingeStanding;Standing Banded Hip Hinge;Deadlift;;tylko kategoria;;8;
+bandTerminalKneeExtension;Banded Terminal Knee Extension (TKE);Banded Exercises;Leg Extension;dokładne;grupa do sprawdzenia w Garmin Connect;37;29
+barbellHipThrust;Barbell Hip Thrust;Hip Raise;Barbell Hip Thrust With Bench;dokładne;;10;1
+barbellRomanianDeadlift;Barbell Romanian Deadlift;Deadlift;Romanian Deadlift;dokładne;;8;23
+bearPlankQuadrupedHover;Bear Plank (Knees Hover);Plank;;tylko kategoria;;19;
+birdDog;Bird Dog;Core;Arm And Leg Extension On Knees;dokładne;to jest Bird Dog pod nazwą opisową;5;48
+bodyweightGluteBridge;Bodyweight Glute Bridge (Bilateral Bridge);Hip Raise;Glute Bridge;dokładne;;10;56
+bodyweightReverseLunge;Reverse Lunge;Lunge;Reverse Lunge;dokładne;;17;95
+boxBreathing;Box Breathing (4-4-4-4);;;brak;;;
+boxSquatNeutralSpine;Box Squat (Neutral Spine);Squat;;tylko kategoria;;28;
+calfStretchOnStep;Calf stretch on step;Warm Up;Stretch Calf;dokładne;;31;37
+cervicalRetractionChinTuck;Neck Retraction / Cervical Retraction (Chin Tuck);;;brak;;;
+clamshell;Side-Lying Clamshell;Hip Raise;Clams;dokładne;;10;44
+clamshellBanded;Banded Clamshell;Hip Raise;Clams;przybliżone;bez oznaczenia gumy;10;44
+deadBugBasic;Dead Bug (Basic);Hip Stability;Dead Bug;dokładne;;11;1
+deepCervicalFlexorEnduranceTest;Deep Neck Flexor Hold (Supine);;;brak;;;
+diaphragmaticBreathing;Diaphragmatic Breathing;Move;Belly Breathing;dokładne;grupa do sprawdzenia w Garmin Connect;35;4
+farmersCarry;Farmer's Carry;Carry;Farmers Walk;dokładne;;3;1
+femoralNerveSliderSupine;Femoral Nerve Slider (Supine);;;brak;;;
+foamRollingTSpine;Foam rolling T-spine (avoid lumbar);Warm Up;Back Roll Foam Roller;dokładne;;31;78
+forearmPlankKneesDown;Forearm Plank (Knees Down);Plank;Kneeling Plank;dokładne;;19;22
+forwardLungeErectTrunk;Forward Lunge (Erect Trunk);Lunge;Lunge;dokładne;;17;32
+forwardStepDownEccentric;Eccentric Anterior Step-Down;Squat;;tylko kategoria;zejście ze stopnia nie jest wejściem (step-up);28;
+forwardStepUp;Step-Up (Forward Step-Up);Squat;Step Up;dokładne;;28;66
+frontFootElevatedSplitSquat;Front Foot Elevated Split Squat;Squat;Split Squat;przybliżone;;28;110
+frontPlankHipExtension;Front Plank with Hip Extension;Plank;Plank With Leg Lift;dokładne;;19;133
+frontPlateIsometricHoldStanding;Standing Front Plate Hold;;;brak;;;
+frontRackCarry;Front Rack Carry;Carry;;tylko kategoria;;3;
+gluteBridgeIsometric;Glute bridge (isometric hold);Hip Raise;Glute Bridge;dokładne;;10;56
+guidedImageryBodyRelaxation;Guided Imagery Body Relaxation;;;brak;;;
+halfKneelingCableChop;Half-Kneeling Cable Chop;Chop;Half Kneeling Rotational Chop;dokładne;;4;8
+halfKneelingFemoralNerveSlider;Half-Kneeling Femoral Nerve Slider;;;brak;;;
+halfKneelingKettlebellHalo;Half-Kneeling Kettlebell Halo;Shoulder Stability;;tylko kategoria;;25;
+hamstringStretchWithBandLying;Lying hamstring stretch with strap;Warm Up;Stretch Hamstring;dokładne;;31;44
+hangingLegRaise;Hanging Leg Raise;Leg Raise;Hanging Leg Raise;dokładne;;16;1
+highPlankKneesDown;High Plank (Knees Down);Plank;Kneeling Plank;przybliżone;;19;22
+hipFlexorStretchHalfKneeling;Hip flexor stretch (half-kneeling);Warm Up;Stretch Lunging Hip Flexor;dokładne;;31;49
+hipHingeDowel;Hip Hinge with Dowel;Deadlift;;tylko kategoria;;8;
+inlineLunge;In-Line Lunge;Lunge;Lunge;przybliżone;;17;32
+isometricCervicalExtension;Isometric Cervical Extension;;;brak;;;
+isometricCervicalFlexion;Isometric Cervical Flexion;;;brak;;;
+isometricCervicalLateralFlexion;Isometric Cervical Lateral Flexion;;;brak;;;
+isometricCervicalRotation;Isometric Cervical Rotation;;;brak;;;
+kettlebellOffsetFrontRackCarry;Kettlebell Offset Front-Rack Carry;Carry;;tylko kategoria;;3;
+kneePushUpPlus;Knee Push-Up Plus;Push Up;Push Up Plus;przybliżone;;22;43
+lateralBandWalk;Lateral Band Walk;Hip Stability;Lateral Walks With Band At Ankles;dokładne;;11;11
+lateralLunge;Lateral Lunge;Lunge;Lateral Lunge;dokładne;;17;97
+lateralStepDownControlledRom;Lateral Step-Down (Controlled ROM);Squat;;tylko kategoria;zejście ze stopnia;28;
+lateralStepDownFromBox;Lateral Step-Down From Box;Squat;;tylko kategoria;zejście ze stopnia;28;
+lateralStepUp;Lateral Step-Up;Squat;Step Up;przybliżone;;28;66
+lowStepUpAlternating;Low Step-Up (Alternating);Squat;Step Up;dokładne;;28;66
+lowStepUpKneeDrive;Low Step-Up With Knee Drive;Squat;Step Up;przybliżone;;28;66
+lumbarLockedQuadrupedThoracicRotation;Lumbar-locked Quadruped Thoracic Rotation;Warm Up;Thoracic Rotation;dokładne;;31;24
+lumbarRotationQuadruped;Quadruped Thoracic Rotation;Warm Up;Thoracic Rotation;dokładne;;31;24
+lyingLegRaise;Lying Leg Raise (Controlled);Leg Raise;Lying Straight Leg Raise;dokładne;;16;8
+mcgillCurlUp;McGill curl-up;Crunch;Mcgill Curl Up;dokładne;;6;36
+mindfulBodyScanRelaxation;Mindful Body Scan Relaxation;;;brak;;;
+multiDirectionalLungeMatrix;Multi-Directional Lunge Matrix;Lunge;Lunge Matrix;dokładne;;17;1
+openBookTSpine;Open book (T-spine);Warm Up;Thoracic Rotation;przybliżone;;31;24
+overheadWalkingLunge;Overhead Walking Lunge;Lunge;Overhead Lunge;dokładne;;17;0
+pallofPressHalfKneeling;Pallof press (half-kneeling);Core;Pallof Press;dokładne;;5;99
+pallofPressStanding;Pallof press (standing);Core;Pallof Press;dokładne;;5;99
+partialSquatToChair;Partial Squat to Chair;Squat;;tylko kategoria;;28;
+petersonStepUp;Peterson Step-Up;Squat;Step Up;przybliżone;;28;66
+piriformisStretch;Supine Figure-4 Piriformis Stretch;Warm Up;Stretch Lying Piriformis;dokładne;;31;53
+plankBentKneeHipExtension;Plank with Bent-Knee Hip Extension;Plank;Plank With Leg Lift;przybliżone;;19;133
+plankForearm;Forearm Plank;Plank;Plank;dokładne;;19;43
+plankHigh;High Plank;Plank;Straight Arm Plank;dokładne;;19;92
+progressiveMuscleRelaxation;Progressive Muscle Relaxation (PMR);;;brak;;;
+proneFemoralNerveSliderForeheadOnHands;Prone Femoral Nerve Slider (Forehead on Hands);;;brak;;;
+proneHamstringCurlBand;Prone Banded Hamstring Curl;Leg Curl;Leg Curl;przybliżone;;15;0
+proneHipExtensionFloor;Prone Hip Extension (Body on Floor);Hip Stability;;tylko kategoria;;11;
+proneHorizontalAbductionExternalRotation;Prone Horizontal Abduction with External Rotation;Shoulder Stability;Floor TRaise;dokładne;;25;8
+proneLowerTrapeziusYRaise;Prone Overhead Arm Raise (Lower Trapezius Line);Shoulder Stability;Floor YRaise;dokładne;;25;10
+proneScapularRetraction;Prone Scapular Retraction;Shrug;Scapular Retraction;dokładne;;26;11
+protectedActiveAnkleDorsiflexion;Protected Active Ankle Dorsiflexion;;;brak;;;
+protectedActiveAnkleInversion;Protected Active Ankle Inversion;;;brak;;;
+protectedActiveAnklePlantarflexion;Protected Active Ankle Plantarflexion;;;brak;;;
+pushUpPlus;Push-Up Plus;Push Up;Push Up Plus;dokładne;;22;43
+quadSetTowelRoll;Quad Set with Towel Roll Under Knee;;;brak;;;
+quadrupedAlternateArmLift;Quadruped Alternate Arm Lift;Core;;tylko kategoria;;5;
+quadrupedHipExtensionOnElbowsKneeExtending;Quadruped Hip Extension on Elbows – Knee Extending;Hip Stability;Quadruped Hip Extension;dokładne;;11;17
+quadrupedRockBack;Quadruped rock back;Warm Up;Quadruped Rocking;dokładne;;31;0
+quadrupedRotationStraightArmReach;Quadruped Rotation with Straight Arm Reach;Warm Up;Thoracic Rotation;przybliżone;;31;24
+quadrupedSingleLegExtension;Quadruped Single-Leg Extension;Hip Stability;Quadruped With Leg Lift;dokładne;;11;19
+quadrupedThoracicRotationHandBehindHead;Quadruped Thoracic Rotation (Hand Behind Head);Warm Up;Thoracic Rotation;dokładne;;31;24
+quadrupedThreadTheNeedleRotation;Quadruped Thread the Needle Rotation;Warm Up;Thoracic Rotation;przybliżone;;31;24
+recliningSingleLegCalfStretch;Supine calf stretch (bent knee);Warm Up;Stretch Calf;przybliżone;;31;37
+reverseHyperextensionBench;Reverse Hyperextension (Bench);Hip Raise;Reverse Hip Raise;przybliżone;;10;28
+rotationWallPushStanding;Rotation Wall Push;;;brak;;;
+scapularClockWallBand;Scapular Clock (Wall Band);Shoulder Stability;;tylko kategoria;;25;
+sciaticNerveSliderSupine;Sciatic nerve slider (supine);;;brak;;;
+seatedAntiRotationRow;Seated Anti-Rotation Band Row;Row;;tylko kategoria;;23;
+seatedArmSprint;Seated Arm Sprint;Cardio;;tylko kategoria;;2;
+seatedBackOpeningBreathing;Seated Back-Opening Breathing;;;brak;;;
+seatedBandRowSprints;Seated Band Row Sprints;Row;;tylko kategoria;;23;
+seatedBodyScanBreathing;Seated Body Scan Breathing;;;brak;;;
+seatedBoxingPunches;Seated Boxing Punches;Cardio;Punch;dokładne;;2;42
+seatedCatCowBreathingStretch;Seated Cat-Cow Breathing Stretch;Pose;Seated Cat Cow;dokładne;grupa do sprawdzenia w Garmin Connect;36;115
+seatedCoherentBreathing55;Seated Coherent Breathing (5-5 Rhythm);;;brak;;;
+seatedFrontRackHold;Seated Front Rack Hold;;;brak;;;
+seatedLongArcQuadBandRestricted;Banded Long Arc Quad (Limited Range);Banded Exercises;Leg Extension;dokładne;grupa do sprawdzenia w Garmin Connect;37;29
+seatedOverheadReachPull;Seated Overhead Reach And Pull-Down;;;brak;;;
+seatedPallofPress;Seated Pallof Press;Core;Pallof Press;dokładne;;5;99
+seatedScapularDepression;Seated Scapular Depression;Shoulder Stability;;tylko kategoria;;25;
+seatedSciaticNerveSliderHeadToToe;Seated Sciatic Nerve Slider;;;brak;;;
+seatedShoulderShrugBreathing;Seated Shoulder Shrug with Breathing;Shrug;;tylko kategoria;;26;
+seatedSlumpNerveGlide;Seated Slump Nerve Glide;;;brak;;;
+seatedStraightLegRaiseHold;Straight Leg Raise (Long Sitting) - Hold 6–10 s;Leg Raise;;tylko kategoria;;16;
+seatedSuitcaseHold;Seated Suitcase Hold;;;brak;;;
+serratusPunchSupine;Supine Serratus Punch;Shoulder Stability;;tylko kategoria;;25;
+serratusWallSlideStanding;Serratus Wall Slide (Standing);Lateral Raise;Wall Slide;przybliżone;;14;30
+shortArcQuadBolster;Short Arc Quad (Over Bolster);;;brak;;;
+sideBridgeTopLegHipExtension;Side Bridge with Top-Leg Hip Extension;Plank;Side Plank With Leg Lift;przybliżone;;19;80
+sideBridgeUpperHipExtension;Side Bridge with Uppermost Hip Extension;Plank;Side Plank With Leg Lift;przybliżone;;19;80
+sideLyingFemoralNerveSlider;Side-Lying Femoral Nerve Slider;;;brak;;;
+sideLyingHipAbduction;Side-lying hip abduction;Hip Stability;Side Lying Leg Raise;dokładne;;11;21
+sideLyingHipAbductionCoreControl;Side-Lying Hip Abduction with Core Control;Hip Stability;Side Lying Leg Raise;dokładne;;11;21
+sideLyingTransverseAbdominisBracing;Side-Lying Transverse Abdominis Bracing;Core;;tylko kategoria;;5;
+sidePlankKnees;Side plank (on knees);Plank;Side Plank;przybliżone;;19;66
+sidePlankProgression;Side plank;Plank;Side Plank;dokładne;;19;66
+sidelyingMultifidusActivationBreathing;Side-Lying Multifidus Activation with Breathing;Core;;tylko kategoria;;5;
+singleArmOverheadCarry;Single-Arm Overhead Carry;Carry;Kettlebell Overhead Carry;dokładne;;3;9
+singleArmSplitStanceCableChestPress;Single-Arm Split-Stance Cable Chest Press;Bench Press;Single Arm Cable Chest Press;dokładne;;0;20
+singleLegBalanceFirmSurfaceEyesClosed;Single-Leg Balance — Firm Surface, Eyes Closed;;;brak;;;
+singleLegBalanceFirmSurfaceEyesOpen;Single-Leg Balance — Firm Surface, Eyes Open;;;brak;;;
+singleLegDeadlift;Single-Leg Deadlift;Deadlift;;tylko kategoria;;8;
+singleLegGluteBridge;Single-Leg Glute Bridge;Hip Raise;Single Leg Glute Bridge;dokładne;;10;58
+singleLegHopToStabilization;Hop-to-Stabilization — Single-Leg Hop and Hold;Plyo;;tylko kategoria;;20;
+singleLegRomanianDeadliftContralateral;Single-Leg Romanian Deadlift With Contralateral Load;Deadlift;Single Leg Romanian Deadlift With Dumbbell;dokładne;;8;14
+singleLegSitToStand;Single-Leg Sit-to-Stand;Squat;Single Leg Box Squat;przybliżone;;28;114
+singleLegSquat;Single-Leg Squat (Bodyweight);Squat;One Legged Squat;dokładne;;28;42
+singleLegSquatToChair;Single-Leg Squat to Chair;Squat;Single Leg Box Squat;dokładne;;28;114
+skaterSquatRearFootHover;Skater Squat With Rear-Foot Hover;Squat;Single Leg Skater Squat;dokładne;;28;112
+spanishSquatIsometric;Spanish Squat (Isometric Hold);Squat;;tylko kategoria;;28;
+sphinxPoseGentleRotation;Sphinx Pose with Gentle Rotation;Pose;Sphinx;przybliżone;grupa do sprawdzenia w Garmin Connect;36;61
+splitSquatBodyweight;Split Squat (Bodyweight);Squat;Split Squat;dokładne;;28;110
+splitSquatIsometricHold;Split Squat (Isometric Hold);Squat;Split Squat;dokładne;;28;110
+standingAntiExtensionHoldWithWall;Standing Anti-Extension Hold with Wall;Core;;tylko kategoria;;5;
+standingBackRotationStretch;Standing Back Rotation Stretch;Warm Up;Thoracic Rotation;przybliżone;;31;24
+standingBackwardStepTap;Backward Step Tap;Cardio;;tylko kategoria;;2;
+standingBandStraightArmPulldown;Standing Band Straight-Arm Pulldown;Pull Up;Straight Arm Pulldown;dokładne;;21;20
+standingBowAndArrowThoracicRotation;Standing Bow-and-Arrow Thoracic Rotation;Warm Up;Thoracic Rotation;przybliżone;;31;24
+standingDeskLeanBreathing;Standing Desk Lean Breathing;;;brak;;;
+standingFencerStanceSciaticSlider;Standing Fencer Stance Sciatic Slider;;;brak;;;
+standingForwardStepTap;Forward Step Tap;Cardio;;tylko kategoria;;2;
+standingGlutealSqueeze;Standing Gluteal Squeeze;;;brak;;;
+standingGlutealSqueezeIsometric;Standing Gluteal Squeeze (Isometric);;;brak;;;
+standingHamstringNerveFlossHeelOnStep;Standing Hamstring Nerve Floss (Heel on Step);;;brak;;;
+standingHandsBehindHeadBreathing;Standing Hands-Behind-Head Breathing;;;brak;;;
+standingHeelOnStepSciaticNerveSlider;Standing Heel-on-Step Sciatic Nerve Slider;;;brak;;;
+standingHeelToeRockSciaticGlide;Standing Heel-Toe Rocking Sciatic Glide;;;brak;;;
+standingHipAbductionChairSupport;Standing Hip Abduction with Chair Support;Hip Stability;Standing Hip Abduction;dokładne;;11;28
+standingHipAbductionSupported;Standing Hip Abduction with Support;Hip Stability;Standing Hip Abduction;dokładne;;11;28
+standingHipAirplane;Standing Hip Airplane;;;brak;;;
+standingHipExtensionResistanceBand;Standing Hip Extension with Resistance Band;Hip Stability;Standing Rear Leg Raise;przybliżone;;11;30
+standingHipHikeOnStep;Standing Hip Hike on Step;;;brak;;;
+standingHipRotationsSupported;Supported Standing Hip Rotations;;;brak;;;
+standingLandmineAntiRotation;Standing Landmine Anti-Rotation;Core;;tylko kategoria;;5;
+standingLateralSideStretchBreathing;Standing Lateral Side-Stretch Breathing;Warm Up;Stretch Side;dokładne;;31;64
+standingLegSwingNerveFloss;Standing Leg Swing Nerve Floss;;;brak;;;
+standingLegSwingSciaticFloss;Standing Leg Swing Sciatic Nerve Floss;;;brak;;;
+standingLowImpactSkaterStep;Low-Impact Skater Step;Cardio;;tylko kategoria;;2;
+standingLowImpactStepJack;Low-Impact Step Jack;Cardio;;tylko kategoria;;2;
+standingLumbarRotationLegBehind;Standing Lumbar Rotation with Leg Behind;;;brak;;;
+standingMarchArmDrive;March In Place With Arm Drive;Warm Up;Marching In Place;dokładne;;31;88
+standingMarchInPlace;March In Place;Warm Up;Marching In Place;dokładne;;31;88
+standingMiniBandHipAbductionKickback;Standing Mini-Band Hip Abduction and Kickback;Hip Stability;Standing Hip Abduction;przybliżone;;11;28
+standingMiniSlumpSciaticGlide;Standing Mini Slump Sciatic Glide;;;brak;;;
+standingOverheadReachBreathing;Standing Overhead Reach Breathing;;;brak;;;
+standingPelvicClockRotation;Standing Pelvic Clock (Rotational);Core;Pelvic Clocks;dokładne;;5;59
+standingPelvicTiltsWall;Standing Pelvic Tilts against Wall;;;brak;;;
+standingShadowBoxingNoTwist;Standing Shadow Boxing (No Twist);Cardio;Punch;przybliżone;;2;42
+standingSingleArmAntiRotationChestPress;Standing Single-Arm Anti-Rotation Chest Press;Bench Press;Single Arm Cable Chest Press;przybliżone;;0;20
+standingSingleArmAntiRotationRow;Standing Single-Arm Anti-Rotation Row;Row;Single Arm Cable Row;przybliżone;;23;20
+standingStepTouch;Step Touch;Cardio;;tylko kategoria;;2;
+standingStepTouchOverheadReach;Step Touch With Overhead Reach;Cardio;;tylko kategoria;;2;
+standingThoracicRotationArmsAcrossChest;Standing Thoracic Rotation (Arms Across Chest);Warm Up;Thoracic Rotation;dokładne;;31;24
+standingThoracicRotationBreathing;Standing Thoracic Rotation Breathing;Warm Up;Thoracic Rotation;przybliżone;;31;24
+standingToeTapsToStep;Toe Taps To Low Step;Cardio;;tylko kategoria;;2;
+standingUnilateralAntiRotationWallPush;Standing Unilateral Anti-Rotation Wall Push;Core;;tylko kategoria;;5;
+standingWallAngels;Standing Wall Angels;Lateral Raise;Wall Slide;przybliżone;;14;30
+standingWallClamshell;Standing Wall Clamshell;Hip Stability;;tylko kategoria;;11;
+standingWallGastrocnemiusStretch;Standing gastrocnemius stretch (wall);Warm Up;Stretch Calf;dokładne;;31;37
+standingWallSidePlank;Standing Wall Side Plank;Plank;Side Plank;przybliżone;;19;66
+standingWallThoracicExtension;Standing Wall Thoracic Extension;;;brak;;;
+starExcursionBalanceReachAnterior;Star Excursion Balance Reach — Anterior;;;brak;;;
+starExcursionBalanceReachPosterolateral;Star Excursion Balance Reach — Posterolateral;;;brak;;;
+starExcursionBalanceReachPosteromedial;Star Excursion Balance Reach — Posteromedial;;;brak;;;
+starExcursionReachAnteromedial;Star Excursion Balance Reach — Anteromedial;;;brak;;;
+straightLegRaiseSupine;Supine Straight Leg Raise (SLR);Leg Raise;Lying Straight Leg Raise;dokładne;;16;8
+suitcaseCarry;Suitcase Carry;Carry;;tylko kategoria;niesiony jeden ciężar, to nie zwykły spacer farmera;3;
+supineAbdominalBracing;Supine Abdominal Bracing;Core;;tylko kategoria;;5;
+supineAbdominalDrawingInManeuverHooklying;Supine Abdominal Drawing-In Maneuver (Hook-Lying);Core;;tylko kategoria;;5;
+supineAlternatingKneeToChest;Hip Flexion / Knee-to-Chest (Alternating);Warm Up;Stretch Lying Knee To Chest;dokładne;;31;52
+supineAnklePumpsLegsElevated;Supine Ankle Pumps (Legs Elevated);;;brak;;;
+supineBentKneeFallout;Supine Bent Knee Fallout;Core;;tylko kategoria;;5;
+supineHeelSlides;Supine Heel Slides;Core;;tylko kategoria;;5;
+supineMarchingCore;Supine Marching;Core;;tylko kategoria;;5;
+supinePelvicTiltAroundNeutral;Supine Pelvic Tilt Around Neutral;Core;;tylko kategoria;;5;
+supinePelvicTilts;Supine Pelvic Tilts;Core;;tylko kategoria;;5;
+supineResistedHipExtension;Supine Resisted Hip Extension;Hip Stability;;tylko kategoria;;11;
+supineSingleKneeFalloutCoreActivation;Supine Single Knee Fall-Out with Core Activation;Core;;tylko kategoria;;5;
+supportedStandingHipExtension;Supported Standing Hip Extension;Hip Stability;Standing Rear Leg Raise;dokładne;;11;30
+supportedStandingHipFlexion;Supported Standing Hip Flexion;;;brak;;;
+supportedStandingPelvicRotationTable;Supported Standing Pelvic Rotation at Table;;;brak;;;
+tallKneelingOverheadPress;Tall-Kneeling Overhead Press;Shoulder Press;Overhead Dumbbell Press;dokładne;;24;15
+tallKneelingSingleArmLandminePress;Tall-Kneeling Single-Arm Landmine Press;Shoulder Press;Kneeling Landmine Press;dokładne;;24;32
+talocruralApGlideMobilization;Talocrural Joint Mobilization (Anterior-to-Posterior Glide) for Dorsiflexion;;;brak;;;
+wallPushUpPlusStanding;Wall Push-Up Plus (Plus Phase);Push Up;Push Up Plus;przybliżone;;22;43
+wallSitIsometric;Wall Sit (Isometric Hold);Squat;Body Weight Wall Squat;przybliżone;;28;20
+wallSlideSquat;Wall Slide Squat;Squat;Body Weight Wall Squat;dokładne;;28;20
+weightBearingDorsiflexionLunge;Weight-Bearing Dorsiflexion Lunge;Warm Up;Ankle Lunges;dokładne;;31;77
+weightBearingMWMTalocruralDorsiflexion;Weight-Bearing MWM for Talocrural Dorsiflexion;;;brak;;;
+wholeBodyTensionAndRelease;Whole-Body Tension & Release (Squeeze and Let Go);;;brak;;;
+wobbleBoardSingleLegBalance;Single-Leg Balance — Wobble Board;;;brak;;;
+woodChop;Woodchop;Chop;Cable Woodchop;dokładne;;4;2
+yBalanceReach;Y-Balance Reach (3 Directions);;;brak;;;
+yogaCatCow;Cat-cow (full);Warm Up;Stretch Cat Cow;dokładne;;31;38
+yogaChildsPoseBalasana;Child's Pose;Warm Up;Stretch Childs Pose;dokładne;;31;39
+yogaDownwardDog;Downward-Facing Dog;Pose;Downward Facing Dog;dokładne;grupa do sprawdzenia w Garmin Connect;36;21
+yogaHappyBaby;Happy Baby Pose;;;brak;;;
+yogaSavasana;Corpse Pose;Pose;Corpse;dokładne;grupa do sprawdzenia w Garmin Connect;36;12
+yogaSupineSpinalTwist;Supine Spinal Twist;Warm Up;Stretch Lying Spinal Twist;dokładne;;31;54
+yogaToeSquat;Toe Squat;;;brak;siad na palcach, nie przysiad;;
+yogaTreePose;Tree Pose (Vrksasana);Pose;Tree;dokładne;grupa do sprawdzenia w Garmin Connect;36;78
+yogaTriangle;Triangle Pose;Pose;Triangle;dokładne;grupa do sprawdzenia w Garmin Connect;36;79
+yogaWarriorI;Warrior I;Pose;Warrior One;dokładne;grupa do sprawdzenia w Garmin Connect;36;82

@@ -66,6 +66,7 @@ function classifyResponse(status, body, { expectsDetails = false } = {}) {
 
     const detail = typeof body?.detail === 'string' ? body.detail : '';
     if (status === 401) return result('error', 'api_key');
+    if (status === 422 && /^Garmin nie potwierdził/.test(detail)) return result('error', 'unconfirmed');
     if ([400, 404, 405, 413, 422].includes(status)) return result('error', 'rejected');
     if (status !== 500) return result('unknown', 'unknown');
 

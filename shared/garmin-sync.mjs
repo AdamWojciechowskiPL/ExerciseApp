@@ -9,6 +9,7 @@ const GARMIN_MESSAGES = {
     unavailable: 'Serwis Garmin nie odpowiada. Trening nie został wysłany.',
     api_key: 'Serwis Garmin odrzucił klucz API. Sprawdź konfigurację Netlify.',
     rejected: 'Garmin odrzucił plik.',
+    unconfirmed: 'Garmin nie potwierdził importu.',
     service_config: 'Błąd konfiguracji serwisu Garmin na Railway.',
     garmin_auth: 'Sesja Garmin wygasła. Wygeneruj nowy token i ustaw go na Railway.',
     consent: 'Wyraź w Garmin Connect zgodę na przesyłanie danych.',

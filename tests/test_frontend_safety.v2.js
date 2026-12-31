@@ -93,18 +93,23 @@ test('the SOS mode no longer exists', async () => {
     assert.notEqual(protocol.mode, 'sos');
 });
 
-test('manual swap offers a safe exercise or keeps the original', async () => {
-    const { workoutMixer } = await load('workoutMixer.js');
+test('manual swap lists every allowed exercise of the same category and nothing else', async () => {
+    const { getSwapAlternatives } = await load('workoutMixer.js');
     const { checkExerciseAvailability } = await load('clinicalEngine.js');
     const { getUserClinicalContext } = await load('clinicalContext.js');
     const state = await signIn({ trigger_movements: ['bending_backward'], physical_restrictions: ['no_kneeling'] });
-    for (const [id, data] of Object.entries(state.exerciseLibrary)) {
-        const original = { id, exerciseId: id, reps_or_time: '10', sets: '3', ...data };
-        const variant = workoutMixer.getAlternative(original, id);
-        if (variant === original) continue;
-        const ex = { id: variant.id, ...state.exerciseLibrary[variant.id] };
-        assert.ok(checkExerciseAvailability(ex, getUserClinicalContext()).allowed, `${id} -> ${variant.id}`);
+    const library = Object.entries(state.exerciseLibrary).map(([id, data]) => ({ id, ...data }));
+    let offered = 0;
+    let blocked = 0;
+    for (const { id, categoryId } of library) {
+        const sameCategory = library.filter((ex) => ex.categoryId === categoryId && ex.id !== id);
+        const allowed = sameCategory.filter((ex) => checkExerciseAvailability(ex, getUserClinicalContext()).allowed);
+        assert.deepEqual(getSwapAlternatives(id, categoryId).map((ex) => ex.id), allowed.map((ex) => ex.id), id);
+        offered += allowed.length;
+        blocked += sameCategory.length - allowed.length;
     }
+    // Bez odrzuconych albo bez dopuszczonych ćwiczeń test nie sprawdzałby filtra.
+    assert.ok(offered > 0 && blocked > 0, `offered ${offered}, blocked ${blocked}`);
 });
 
 test('pain feedback carries only the pain reported after training', async () => {

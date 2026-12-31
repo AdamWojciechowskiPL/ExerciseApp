@@ -5,17 +5,17 @@ import { getUserClinicalContext } from './clinicalContext.js';
 
 // workoutMixer.js v3.3 (Cleaned up Devolution Logic)
 
+// Alternatywy do ręcznej wymiany: ta sama kategoria, bez bieżącego ćwiczenia, tylko dozwolone dla użytkownika.
+export function getSwapAlternatives(currentId, categoryId) {
+    const clinicalCtx = getUserClinicalContext();
+    return Object.entries(state.exerciseLibrary)
+        .map(([id, data]) => ({ id, ...data }))
+        .filter(ex => ex.categoryId === categoryId
+            && String(ex.id) !== String(currentId)
+            && checkExerciseAvailability(ex, clinicalCtx).allowed);
+}
+
 export const workoutMixer = {
-
-    // Helper do ręcznej wymiany ćwiczeń (używany w Training Screen -> Swap Modal)
-    getAlternative: (originalExercise, currentId) => {
-        const criteria = { categoryId: originalExercise.categoryId, targetLevel: originalExercise.difficultyLevel || 1 };
-        const usedIds = new Set([currentId]);
-        const variant = findBestVariant(originalExercise, criteria, usedIds, true, false, getUserClinicalContext());
-        return variant ? mergeExerciseData(originalExercise, variant) : originalExercise;
-    },
-
-    // USUNIĘTO: getEasierVariant (nieużywane)
 
     adaptVolume: (oldEx, newDef) => adaptVolumeInternal(oldEx, newDef),
 
@@ -26,33 +26,6 @@ export const workoutMixer = {
 };
 
 // --- HELPERY WEWNĘTRZNE ---
-
-function findBestVariant(originalEx, criteria, usedIds, forceShuffle = false, mustSwap = false, clinicalCtx = null) {
-    if (!criteria.categoryId) return null;
-    let candidates = Object.entries(state.exerciseLibrary)
-        .map(([id, data]) => ({ id: id, ...data }))
-        .filter(ex => {
-            if (ex.categoryId !== criteria.categoryId) return false;
-            // Przy ręcznym swapie pozwalamy na +/- 1 poziom trudności
-            const lvl = ex.difficultyLevel || 1;
-            if (Math.abs(lvl - criteria.targetLevel) > 1) return false;
-
-            if (usedIds.has(ex.id)) return false;
-
-            return checkExerciseAvailability(ex, clinicalCtx).allowed;
-        });
-
-    if (candidates.length === 0) return null;
-
-    // Proste sortowanie po preferencjach
-    candidates.sort((a, b) => {
-        const prefA = (state.userPreferences[a.id]?.score || 0);
-        const prefB = (state.userPreferences[b.id]?.score || 0);
-        return prefB - prefA;
-    });
-
-    return candidates[0];
-}
 
 function adaptVolumeInternal(originalEx, newEx) {
     const SECONDS_PER_REP = state.settings.secondsPerRep || 6;
@@ -89,34 +62,6 @@ function adaptVolumeInternal(originalEx, newEx) {
         }
     }
     return newVal;
-}
-
-function mergeExerciseData(original, variant) {
-    let merged = {
-        ...original,
-        id: variant.id,
-        exerciseId: variant.id,
-        name: variant.name,
-        description: variant.description,
-        equipment: variant.equipment,
-        youtube_url: variant.youtube_url,
-        animationSvg: variant.animationSvg,
-        hasAnimation: variant.hasAnimation,
-        reps_or_time: adaptVolumeInternal(original, variant),
-        sets: original.sets,
-        tempo_or_iso: variant.defaultTempo || "Kontrolowane",
-        isDynamicSwap: (original.exerciseId !== variant.id),
-        isSwapped: (original.exerciseId !== variant.id),
-        originalName: (original.exerciseId !== variant.id) ? original.name : null
-    };
-    if (variant.isUnilateral && !merged.reps_or_time.includes("/str")) {
-        if (merged.reps_or_time.includes("s")) merged.reps_or_time = merged.reps_or_time.replace("s", "s/str.");
-        else merged.reps_or_time = `${merged.reps_or_time}/str.`;
-
-        // Reset serii do 1 jeśli w oryginale była tylko 1, a nowe jest na stronę (unikamy 1 seria Lewa, brak Prawej)
-        if (original.sets === "1") merged.sets = "1";
-    }
-    return merged;
 }
 
 function parseSeconds(val) { const v = val.toLowerCase(); return v.includes('min') ? parseFloat(v) * 60 : (parseInt(v) || 45); }

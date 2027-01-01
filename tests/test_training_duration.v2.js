@@ -22,9 +22,23 @@ const makeElement = () => ({
 const storage = new Map();
 globalThis.window = globalThis;
 globalThis.requestAnimationFrame = () => 0;
+globalThis.navigator ??= {}; // brak w Node 20
 globalThis.localStorage = { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key) };
 globalThis.document = { getElementById: makeElement, querySelector: () => null, querySelectorAll: () => [], createElement: makeElement, addEventListener() {}, body: makeElement() };
 const load = (file) => import(pathToFileURL(path.resolve(__dirname, '..', file)).href);
+
+// Własny zegar: w Node 20 atrapa z node:test nie zatrzymuje interwału skasowanego w jego własnym wywołaniu.
+const intervals = new Map();
+let lastInterval = 0;
+const fakeClock = {
+    setInterval: (callback) => { intervals.set(++lastInterval, callback); return lastInterval; },
+    clearInterval: (id) => intervals.delete(id)
+};
+function passSeconds(seconds) {
+    for (let i = 0; i < seconds; i++) {
+        for (const [id, callback] of [...intervals]) if (intervals.has(id)) callback();
+    }
+}
 
 const REST_SECONDS = 45;
 const rest = (id) => ({ uniqueId: id, name: 'Przerwa', isRest: true, isWork: false, duration: REST_SECONDS });
@@ -34,6 +48,10 @@ const plank = (currentSet) => ({
 });
 
 test('the time of a set comes from its own stopwatch, never from the rest before it', async (t) => {
+    const original = { setInterval: globalThis.setInterval, clearInterval: globalThis.clearInterval };
+    Object.assign(globalThis, fakeClock);
+    t.after(() => Object.assign(globalThis, original));
+
     const { state } = await load('state.js');
     const { focus } = await load('dom.js');
     const { startExercise, moveToNextExercise } = await load('training.js');
@@ -49,14 +67,13 @@ test('the time of a set comes from its own stopwatch, never from the rest before
         state.flatExercises = [rest('r1'), plank(1), rest('r2'), plank(2), rest('r3'), { ...plank(1), uniqueId: 'next' }];
         await startExercise(0);
         for (const seconds of secondsPerSet) {
-            t.mock.timers.tick(REST_SECONDS * 1000);
+            passSeconds(REST_SECONDS);
             assert.equal(state.flatExercises[state.currentExerciseIndex].isWork, true, 'przerwa skończyła się sama');
-            t.mock.timers.tick(seconds * 1000);
+            passSeconds(seconds);
             moveToNextExercise();
         }
         return state.sessionLog;
     };
-    t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
     const isSuccess = (log) => core.isSuccessfulUnder(core.describePerformance(log), { set: 45, total: 90 });
 
     const immediate = await train([0, 0]);

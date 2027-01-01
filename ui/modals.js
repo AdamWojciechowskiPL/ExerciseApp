@@ -378,7 +378,7 @@ export function renderTunerModal(exerciseId, onUpdate) {
                     <label>Jedna seria<input type="number" id="limit-set" inputmode="numeric" min="${MINIMUM_DOSE[unit]}" value="${current?.set ?? ''}" placeholder="bez limitu"></label>
                     <label>Wszystkie serie razem<input type="number" id="limit-total" inputmode="numeric" min="${MINIMUM_DOSE[unit]}" value="${current?.total ?? ''}" placeholder="bez limitu"></label>
                 </div>
-                <p class="limit-hint">${exercise.isUnilateral ? 'Liczone na jedną stronę. ' : ''}Puste pola oznaczają brak limitu. Tworzy go ocena „Trudne”, podnosi „Łatwe”.</p>
+                <p class="limit-hint">${exercise.isUnilateral ? 'Liczone na jedną stronę. ' : ''}Puste pola oznaczają brak limitu. Tworzy go ocena „Za trudne”, podnosi „Za łatwe”.</p>
                 ${floor ? `<label class="limit-floor"><input type="checkbox" id="limit-floor-remove"> Usuń dolny limit: ${describeDose(floor, unit)}${floor.phase ? ` (faza: ${PHASE_LABELS[floor.phase] || floor.phase})` : ''}</label>` : ''}
                 <p id="limit-error" class="form-error" role="alert"></p>
             </div>
@@ -430,57 +430,6 @@ export function renderTunerModal(exerciseId, onUpdate) {
             errorBox.textContent = 'Nie udało się zapisać. Sprawdź połączenie i spróbuj ponownie.';
             saveBtn.disabled = false;
         }
-    });
-}
-
-// --- S.A.F.E: DETAIL ASSESSMENT MODAL (ZAKTUALIZOWANY - BEZ WALKI) ---
-export function renderDetailAssessmentModal(exerciseName, onConfirm) {
-    const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay';
-
-    overlay.innerHTML = `
-        <div class="swap-modal" style="text-align: center;">
-            <div class="amps-modal-header">
-                <h3 class="amps-modal-title">${exerciseName}</h3>
-                <p class="amps-modal-subtitle">Jak poszła ta seria?</p>
-            </div>
-
-            <!-- USUNIĘTO: Czerwony przycisk 'WALKA' -->
-            <div class="safe-buttons-grid" style="margin-top: 20px; grid-template-columns: 1fr 1fr;">
-                <button class="safe-btn easy" data-type="easy">
-                    <span class="icon">🟢</span>
-                    Lekko
-                </button>
-                <button class="safe-btn solid" data-type="solid">
-                    <span class="icon">🔵</span>
-                    Kontrola
-                </button>
-            </div>
-
-            <button id="cancel-detail" class="nav-btn modal-full-btn">Anuluj</button>
-        </div>
-    `;
-
-    document.body.appendChild(overlay);
-    attachBackdropClose(overlay);
-
-    overlay.querySelector('#cancel-detail').addEventListener('click', () => overlay.remove());
-
-    const buttons = overlay.querySelectorAll('.safe-btn');
-    buttons.forEach(btn => {
-        btn.addEventListener('click', () => {
-            const type = btn.dataset.type;
-            let newTech, newRir;
-
-            if (type === 'easy') {
-                newTech = 10; newRir = 4;
-            } else if (type === 'solid') {
-                newTech = 9; newRir = 2;
-            }
-
-            if (onConfirm) onConfirm(newTech, newRir);
-            overlay.remove();
-        });
     });
 }
 

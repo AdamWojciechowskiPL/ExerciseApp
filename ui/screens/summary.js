@@ -10,6 +10,7 @@ import { mapDifficultySelectionToRating, buildExerciseDifficultyRatingsPayload }
 import { buildExerciseRatingsPayload } from '../../shared/summary-feedback-payload.mjs';
 import { buildPainFeedback, generatePainScaleHTML, readPainScale, refreshPlan } from '../painCheck.js';
 import { shouldRefreshPlanForPain } from '../../clinicalContext.js';
+import { difficultyOf, getChoice, plainExerciseName, renderDoseHTML, renderRatingHTML, setChoice } from '../exerciseReport.js';
 import { getSendPreference, isGarminEnabled, sendAfterTraining, setSendPreference } from '../garminSync.js';
 
 let sessionAffinityDeltas = {};
@@ -19,6 +20,30 @@ const SCORE_LIKE = 15;
 const SCORE_DISLIKE = -30;
 const MAX_ACCEPTED_PAIN = 5; // jak PAIN_CONFIG.maxPainDuring.green na serwerze
 
+
+const LOG_BY_DIFFICULTY = {
+    easy: { tech: 10, rir: 4, rating: 'good', difficultyDeviation: 'easy' },
+    ok: { tech: null, rir: null, rating: null, difficultyDeviation: null },
+    hard: { tech: 6, rir: 0, rating: 'hard', difficultyDeviation: 'hard' }
+};
+
+/** Ocena dotyczy całego ćwiczenia, więc trafia do wszystkich jego serii. */
+function rateDifficulty(card, value) {
+    const { id } = card.dataset;
+    state.sessionLog
+        .filter((log) => (log.exerciseId === id || log.id === id) && log.status === 'completed')
+        .forEach((log) => Object.assign(log, LOG_BY_DIFFICULTY[value], { inferred: false }));
+    sessionDifficultyRatings[id] = mapDifficultySelectionToRating(value);
+    setChoice(card, 'difficulty', value);
+}
+
+function chooseFrequency(card, value) {
+    const { id } = card.dataset;
+    sessionAffinityDeltas[id] = { like: SCORE_LIKE, dislike: SCORE_DISLIKE }[value] || 0;
+    if (value === 'never') exercisesToBlock.add(id);
+    else exercisesToBlock.delete(id);
+    setChoice(card, 'frequency', value);
+}
 
 export const renderSummaryScreen = () => {
     if (getIsCasting()) sendShowIdle();
@@ -60,97 +85,18 @@ export const renderSummaryScreen = () => {
         return completedSets.length > 0 ? { ...ex, sets: completedSets } : { ...ex, isSkipped: true };
     });
 
-    const renderLogs = (exercises) => {
-        return exercises.map(ex => {
-            const id = ex.exerciseId || ex.id;
-            const pref = state.userPreferences[id] || { score: 0 };
-            const baseScore = pref.score || 0;
-            let displayName = ex.name.replace(/\s*\((Lewa|Prawa)\)/gi, '').trim();
-
-            let scoreColor = '#666';
-            let scorePrefix = '';
-            if (baseScore >= 75) { scoreColor = 'var(--gold-color)'; scorePrefix = '👑 '; }
-            else if (baseScore > 0) { scoreColor = 'var(--success-color)'; scorePrefix = '+'; }
-            else if (baseScore < 0) { scoreColor = 'var(--danger-color)'; }
-
-            const deviationButtonsHtml = `
-            <div class="difficulty-deviation-group">
-                <button type="button" class="deviation-btn easy" data-type="easy" title="Za łatwe (RIR 4+)">⬆️ Łatwe</button>
-                <button type="button" class="deviation-btn hard" data-type="hard" title="Za trudne (RIR 0-1)">⬇️ Trudne</button>
-            </div>`;
-
-            const blockButtonHtml = '<button type="button" class="block-exercise-btn" aria-pressed="false">🚫 Nie pokazuj więcej</button>';
-
-            if (ex.isSkipped) {
-                return `
+    const renderLogs = (exercises) => exercises.map((ex) => {
+        const id = ex.exerciseId || ex.id;
+        const difficulty = ex.isSkipped ? undefined : difficultyOf(ex.sets[0]);
+        // Po powrocie do formularza ocena jest już w serii, więc musi też trafić do zapisu.
+        if (difficulty && difficulty !== 'ok') sessionDifficultyRatings[id] = mapDifficultySelectionToRating(difficulty);
+        return `
             <div class="rating-card" data-id="${id}">
-                <div class="rating-card-main">
-                    <div class="rating-info">
-                        <div class="rating-name">${displayName}</div>
-                        <div class="rating-score-row">Pominięte</div>
-                    </div>
-                    <div class="summary-actions-container">${blockButtonHtml}</div>
-                </div>
+                <div class="rating-name">${plainExerciseName(ex.name)}</div>
+                ${ex.isSkipped ? '<p class="exercise-skipped">Pominięte</p>' : renderDoseHTML(ex.sets)}
+                ${renderRatingHTML({ difficulty, neverMessage: 'Po zapisaniu ćwiczenie zniknie z planu. Przywrócisz je w Atlasie.' })}
             </div>`;
-            }
-
-            // --- GENEROWANIE TABELI SERII ---
-            const setsHtml = ex.sets.map((setLog, index) => {
-                const duration = setLog.duration || 0;
-                let timeStr = '-';
-                if (duration > 0) {
-                    const m = Math.floor(duration / 60);
-                    const s = duration % 60;
-                    timeStr = m > 0 ? `${m}m ${s}s` : `${s}s`;
-                }
-                const isUnilateral = setLog.name.includes('(Lewa)') || setLog.name.includes('(Prawa)');
-                const setLabel = isUnilateral 
-                    ? (setLog.name.includes('Lewa') ? 'L' : 'P')
-                    : (index + 1);
-
-                return `
-                    <div class="set-row">
-                        <div class="set-cell num">${setLabel}</div>
-                        <div class="set-cell target">${setLog.reps_or_time}</div>
-                        <div class="set-cell time">${timeStr}</div>
-                    </div>
-                `;
-            }).join('');
-
-            return `
-            <div class="rating-card" data-id="${id}" data-unique-id="${ex.uniqueId}" data-base-score="${baseScore}">
-                <div class="rating-card-main">
-                    <div class="rating-info">
-                        <div class="rating-name">${displayName}</div>
-                        <div class="rating-score-row">
-                            <span class="rating-score-display" style="font-weight:700; color:${scoreColor}; transition:color 0.2s;">
-                                <span class="current-score-val">${scorePrefix}${baseScore}</span>
-                            </span>
-                            <span style="font-size:0.7rem; color:#94a3b8; margin-left:6px;">
-                                ${ex.sets.length} ${ex.sets.length === 1 ? 'seria' : (ex.sets.length < 5 ? 'serie' : 'serii')}
-                            </span>
-                        </div>
-                    </div>
-
-                    <div class="summary-actions-container">
-                        ${deviationButtonsHtml}
-
-                        <div class="btn-group-affinity">
-                            <button type="button" class="rate-btn affinity-btn" data-action="like" title="Lubię to (+15 Affinity)">👍</button>
-                            <button type="button" class="rate-btn affinity-btn" data-action="dislike" title="Nie lubię (-30 Affinity)">👎</button>
-                        </div>
-                    </div>
-                </div>
-                
-                <!-- NOWA SEKCJA STATYSTYK -->
-                <div class="set-breakdown-container">
-                    ${setsHtml}
-                    ${blockButtonHtml}
-                </div>
-            </div>
-            `;
-        }).join('');
-    };
+    }).join('');
 
     let contentHtml = '';
     if (hasData) {
@@ -178,8 +124,8 @@ export const renderSummaryScreen = () => {
             <div class="form-group" style="margin-top:1.5rem;">
                 <label style="display:block; margin-bottom:5px; font-weight:700;">Raport Ćwiczeń</label>
                 <p style="font-size:0.8rem; color:#666; margin-bottom:10px;">
-                    „Trudne” ogranicza dawkę w kolejnych treningach, „Łatwe” pozwala ją utrzymać albo zwiększyć. Kciuki decydują, jak często ćwiczenie wraca.
-                    „Nie pokazuj więcej” usuwa je z planu; cofniesz to w Atlasie.
+                    „Za trudne” zmniejsza dawkę w kolejnych treningach, „Za łatwe” pozwala ją utrzymać lub zwiększyć.
+                    „Nigdy” usuwa ćwiczenie z planu; cofniesz to w Atlasie.
                 </p>
                 ${contentHtml}
             </div>
@@ -199,94 +145,12 @@ export const renderSummaryScreen = () => {
     formContainer.querySelector('#garmin-sync-checkbox')?.addEventListener('change', (e) => setSendPreference(e.target.checked));
 
     formContainer.addEventListener('click', (e) => {
-        const blockBtn = e.target.closest('.block-exercise-btn');
-        if (blockBtn) {
-            const isBlocked = blockBtn.classList.toggle('active');
-            blockBtn.setAttribute('aria-pressed', String(isBlocked));
-            const { id } = blockBtn.closest('.rating-card').dataset;
-            if (isBlocked) exercisesToBlock.add(id);
-            else exercisesToBlock.delete(id);
-            return;
-        }
-
-        const deviationBtn = e.target.closest('.deviation-btn');
-        if (deviationBtn) {
-            e.preventDefault();
-            e.stopPropagation();
-
-            const container = deviationBtn.closest('.difficulty-deviation-group');
-            const card = deviationBtn.closest('.rating-card');
-            // Zmieniamy pobieranie ID: interesuje nas exerciseId dla wszystkich serii
-            const exerciseId = card.dataset.id;
-            const type = deviationBtn.dataset.type;
-            const isActive = deviationBtn.classList.contains('active');
-
-            // Znajdź WSZYSTKIE logi dla tego ćwiczenia w sesji
-            const logEntries = state.sessionLog.filter(l => (l.exerciseId === exerciseId || l.id === exerciseId) && l.status === 'completed');
-            if (logEntries.length === 0) return;
-
-            if (isActive) {
-                // Cofnięta ocena = brak oceny
-                logEntries.forEach(logEntry => {
-                    logEntry.tech = null;
-                    logEntry.rir = null;
-                    logEntry.rating = null;
-                    logEntry.inferred = false;
-                    logEntry.difficultyDeviation = null;
-                });
-                sessionDifficultyRatings[exerciseId] = mapDifficultySelectionToRating(null);
-                container.querySelectorAll('.deviation-btn').forEach(btn => btn.classList.remove('active'));
-            } else {
-                // Ustaw odchylenie dla wszystkich serii
-                let newTech, newRir, newRating;
-                if (type === 'easy') { newTech = 10; newRir = 4; newRating = 'good'; }
-                else if (type === 'hard') { newTech = 6; newRir = 0; newRating = 'hard'; }
-
-                logEntries.forEach(logEntry => {
-                    logEntry.tech = newTech;
-                    logEntry.rir = newRir;
-                    logEntry.rating = newRating;
-                    logEntry.inferred = false;
-                    logEntry.difficultyDeviation = type;
-                });
-
-                sessionDifficultyRatings[exerciseId] = mapDifficultySelectionToRating(type);
-
-                container.querySelectorAll('.deviation-btn').forEach(btn => btn.classList.remove('active'));
-                deviationBtn.classList.add('active');
-            }
-        }
-    });
-
-    formContainer.querySelectorAll('.rating-card').forEach(card => {
-        const id = card.dataset.id;
-        const baseScore = parseInt(card.dataset.baseScore, 10);
-        const scoreDisplay = card.querySelector('.current-score-val');
-        const scoreContainer = card.querySelector('.rating-score-display');
-
-        const updateVisuals = () => {
-            const delta = sessionAffinityDeltas[id] || 0;
-            const newScore = Math.max(-100, Math.min(100, baseScore + delta));
-            let color = '#666'; let prefix = '';
-            if (newScore >= 75) { color = 'var(--gold-color)'; prefix = '👑 '; }
-            else if (newScore > 0) { color = 'var(--success-color)'; prefix = '+'; }
-            else if (newScore < 0) { color = 'var(--danger-color)'; }
-            scoreDisplay.textContent = `${prefix}${newScore}`;
-            scoreContainer.style.color = color;
-            card.querySelectorAll('.affinity-btn').forEach(btn => btn.classList.remove('active'));
-            if (delta === SCORE_LIKE) card.querySelector('[data-action="like"]').classList.add('active');
-            if (delta === SCORE_DISLIKE) card.querySelector('[data-action="dislike"]').classList.add('active');
-        };
-
-        card.querySelectorAll('.affinity-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const action = btn.dataset.action;
-                const currentDelta = sessionAffinityDeltas[id] || 0;
-                if (action === 'like') sessionAffinityDeltas[id] = (currentDelta === SCORE_LIKE) ? 0 : SCORE_LIKE;
-                else if (action === 'dislike') sessionAffinityDeltas[id] = (currentDelta === SCORE_DISLIKE) ? 0 : SCORE_DISLIKE;
-                updateVisuals();
-            });
-        });
+        const button = e.target.closest('.rating-choice');
+        if (!button) return;
+        const card = button.closest('.rating-card');
+        const { kind, value } = button.dataset;
+        if (kind === 'difficulty') rateDifficulty(card, value);
+        else chooseFrequency(card, getChoice(card, 'frequency') === value ? null : value);
     });
 
     formContainer.removeEventListener('submit', handleSummarySubmit);

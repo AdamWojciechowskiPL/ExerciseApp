@@ -14,9 +14,8 @@ import {
     generateSkeletonDashboardHTML
 } from '../templates.js';
 import { renderPreTrainingScreen, renderProtocolStart } from './training.js';
-import { renderDayDetailsScreen } from './history.js';
 import { generateBioProtocol } from '../../protocolGenerator.js';
-import { renderMoveDayModal, renderDetailAssessmentModal } from '../modals.js';
+import { renderMoveDayModal } from '../modals.js';
 import dataStore from '../../dataStore.js';
 import { initWizard } from '../wizard.js';
 import { handleHistoryInteractions } from '../historyInteractions.js';
@@ -392,24 +391,7 @@ export const renderMainScreen = async (isLoading = false) => {
         containers.days.appendChild(missionWrapper);
         clearPlanFromStorage();
 
-        // 1. Nawigacja do szczegółów
-        const detailsBtn = missionWrapper.querySelector('.view-details-btn');
-        if (detailsBtn) detailsBtn.addEventListener('click', () => renderDayDetailsScreen(todayISO, () => { navigateTo('main'); renderMainScreen(); }));
-
-
-
-        // 2. Event Listener dla Karty (Delegacja Zdarzeń)
-        missionWrapper.addEventListener('click', async (e) => {
-            const handledBySharedHistoryLayer = await handleHistoryInteractions(e, {
-                root: missionWrapper,
-                fallbackSessionId: completedSession.sessionId,
-                openDetailAssessmentModal: renderDetailAssessmentModal
-            });
-
-            if (handledBySharedHistoryLayer) {
-                return;
-            }
-        });
+        missionWrapper.addEventListener('click', (e) => handleHistoryInteractions(e, { root: missionWrapper }));
 
     } else if (todayPlanEntry.type === 'rest') {
         const cardWrapper = document.createElement('div');

@@ -24,12 +24,12 @@ export const renderHelpScreen = () => {
 
                 <div class="logic-block">
                     <h4>🛡️ Pytania o ból</h4>
-                    <p>Pytamy o ból w skali 0–10 po treningu. Gdy ból rośnie, plan staje się lżejszy. Jeśli szkodzi Ci konkretne ćwiczenie, wybierz „Nie pokazuj więcej” w podsumowaniu albo w Atlasie. Przy bólu 8/10 i większym nie zaczynaj treningu.</p>
+                    <p>Pytamy o ból w skali 0–10 po treningu. Gdy ból rośnie, plan staje się lżejszy. Jeśli szkodzi Ci konkretne ćwiczenie, wybierz „Nigdy” w podsumowaniu albo „Nie pokazuj więcej” w Atlasie. Przy bólu 8/10 i większym nie zaczynaj treningu.</p>
                 </div>
 
                 <div class="logic-block">
                     <h4>📏 Limity dawki</h4>
-                    <p>„Trudne” ustawia górny limit: kolejne treningi nie przekroczą dawki, z którą był kłopot. „Łatwe” ustawia dolny i w razie potrzeby podnosi górny. Po dwóch udanych treningach przy limicie pytamy, czy go podnieść. Limity widać i można je zmienić w Atlasie.</p>
+                    <p>„Za trudne” ustawia górny limit: kolejne treningi nie przekroczą dawki, z którą był kłopot. „Za łatwe” ustawia dolny i w razie potrzeby podnosi górny. Po dwóch udanych treningach przy limicie pytamy, czy go podnieść. Limity widać i można je zmienić w Atlasie.</p>
                     <p>Czas serii mierzymy do naciśnięcia przycisku, więc po przerwaniu ćwiczenia naciśnij go od razu.</p>
                 </div>
 

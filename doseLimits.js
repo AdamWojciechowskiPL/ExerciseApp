@@ -9,6 +9,7 @@ const UNITS = ['sec', 'reps'];
 const UNIT_LABELS = { sec: 's', reps: 'powt.' };
 
 export const MINIMUM_DOSE = core.MINIMUM;
+export const { parseDose } = core;
 export const hasDoseLimits = (exerciseId) => core.hasLimits(state.exerciseLimits[exerciseId]);
 
 /** Serwer po każdej zmianie ocen odsyła limity i, jeśli go poprawił, plan. Kopia planu w telefonie musi być ta sama. */

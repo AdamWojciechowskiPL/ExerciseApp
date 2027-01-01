@@ -89,12 +89,12 @@ Sufit, który przestaje cokolwiek ograniczać (sięga maksimum z bazy i 5 serii)
 
 ### 3.7. Częstość ćwiczenia
 
-Ocena trudności przestaje wpływać na dobór do planu, w obie strony. Dawki pilnują limity. Ocena zostaje tylko we wzorze obciążenia treningu. O częstości decydują 👍, 👎 i czarna lista.
+Ocena trudności przestaje wpływać na dobór do planu, w obie strony. Dawki pilnują limity. Ocena zostaje tylko we wzorze obciążenia treningu. O częstości decydują „Częściej”, „Rzadziej” i czarna lista.
 
 ### 3.8. Ból: koniec znacznika „Bolało”
 
 - Znacznik przy ćwiczeniu znika z podsumowania i z historii, a razem z nim 7 dni przerwy, lżejszy powrót i automatyczna zamiana na łatwiejszy wariant.
-- W jego miejscu w podsumowaniu, także przy ćwiczeniu pominiętym, pojawia się 🚫 „Nie pokazuj więcej” (czarna lista). Ten sam przycisk trafia do katalogu. Ćwiczenie znika wtedy również z obecnego planu, a w jego miejsce wchodzi dozwolony zamiennik, jeśli istnieje.
+- W jego miejscu w podsumowaniu, także przy ćwiczeniu pominiętym, pojawia się czerwony przycisk „Nigdy” (czarna lista). W katalogu odpowiada mu „Nie pokazuj więcej”. Ćwiczenie znika wtedy również z obecnego planu, a w jego miejsce wchodzi dozwolony zamiennik, jeśli istnieje.
 - Stare znaczniki zostają w zapisanych treningach, ale niczego już nie zmieniają.
 - **Zostaje** pytanie o ból 0–10 po treningu i cała jego dotychczasowa reakcja: lżejszy plan, blokady, objawy alarmowe.
 - **Skutek:** ćwiczenie, które bolało, może wrócić już w następnym treningu, jeśli nie trafi na czarną listę. „Za trudne” zmniejszy tylko jego dawkę.

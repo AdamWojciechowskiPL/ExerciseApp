@@ -4,6 +4,7 @@ import { state } from '../state.js';
 import dataStore from '../dataStore.js';
 import { redirectIfBlocked } from '../safetyGate.js';
 import { PENDING_PLAN_REFRESH_KEY } from '../clinicalContext.js';
+import { clearPlanFromStorage } from '../utils.js';
 import { showLoader, hideLoader } from './core.js';
 
 const PAIN_VALUES = Array.from({ length: 11 }, (_, value) => value);
@@ -47,7 +48,6 @@ export async function refreshPlan() {
     localStorage.setItem(PENDING_PLAN_REFRESH_KEY, '1');
     try {
         await dataStore.generateDynamicPlan(state.settings.wizardData);
-        const { clearPlanFromStorage } = await import('./screens/dashboard.js');
         clearPlanFromStorage();
     } catch (error) {
         console.error('[PainCheck] Plan nie został odświeżony:', error);

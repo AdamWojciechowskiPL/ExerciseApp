@@ -10,6 +10,11 @@ const formatTime = (totalSeconds) => {
     return `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
 };
 
+const showTime = (formattedTime) => {
+    focus.timerDisplay.textContent = formattedTime;
+    focus.timerDisplay.classList.toggle('long-time', formattedTime.length > 4);
+};
+
 // --- TIMER (Odliczanie W DÓŁ - TYLKO DLA PRZERW) ---
 
 export const updateTimerDisplay = () => {
@@ -24,7 +29,7 @@ export const updateTimerDisplay = () => {
     const formattedTime = formatTime(timeToDisplay);
 
     if (focus.timerDisplay) {
-        focus.timerDisplay.textContent = formattedTime;
+        showTime(formattedTime);
         // W trybie przerwy (Timer) nie używamy klasy target-reached
         focus.timerDisplay.classList.remove('target-reached');
         // Opcjonalnie można dodać klasę .rest-mode dla koloru niebieskiego
@@ -89,7 +94,7 @@ export const updateStopwatchDisplay = (targetTime = null) => {
     if (focus.timerDisplay) {
         focus.timerDisplay.classList.remove('rest-mode');
         focus.timerDisplay.classList.remove('rep-based-text');
-        focus.timerDisplay.textContent = formattedTime;
+        showTime(formattedTime);
 
         // Wizualna wskazówka, że cel został osiągnięty (OVERRUN)
         if (targetTime && state.stopwatch.seconds >= targetTime) {

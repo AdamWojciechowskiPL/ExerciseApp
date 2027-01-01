@@ -1,6 +1,7 @@
 // ExerciseApp/ui/screens/help.js
 import { screens } from '../../dom.js';
 import { navigateTo } from '../core.js';
+import { WORK_KINDS } from '../../training/exerciseProfile.js';
 
 export const renderHelpScreen = () => {
     const screen = screens.help;
@@ -23,7 +24,13 @@ export const renderHelpScreen = () => {
 
                 <div class="logic-block">
                     <h4>🛡️ Pytania o ból</h4>
-                    <p>Pytamy o ból w skali 0–10 po treningu. Gdy ból rośnie, plan staje się lżejszy. Konkretne ćwiczenie możesz oznaczyć jako „Bolało” w podsumowaniu albo w historii: nie wróci przez 7 dni. Przy bólu 8/10 i większym nie zaczynaj treningu.</p>
+                    <p>Pytamy o ból w skali 0–10 po treningu. Gdy ból rośnie, plan staje się lżejszy. Jeśli szkodzi Ci konkretne ćwiczenie, wybierz „Nigdy” w podsumowaniu albo „Nie pokazuj więcej” w Atlasie. Przy bólu 8/10 i większym nie zaczynaj treningu.</p>
+                </div>
+
+                <div class="logic-block">
+                    <h4>📏 Limity dawki</h4>
+                    <p>„Za trudne” ustawia górny limit: kolejne treningi nie przekroczą dawki, z którą był kłopot. „Za łatwe” ustawia dolny i w razie potrzeby podnosi górny. Po dwóch udanych treningach przy limicie pytamy, czy go podnieść. Limity widać i można je zmienić w Atlasie.</p>
+                    <p>Czas serii mierzymy do naciśnięcia przycisku, więc po przerwaniu ćwiczenia naciśnij go od razu.</p>
                 </div>
 
                 <div class="logic-block">
@@ -77,6 +84,12 @@ export const renderHelpScreen = () => {
                     </div>
 
                 </div>
+            </div>
+
+            <div class="help-card">
+                <h3>Pasek postępu w treningu</h3>
+                <p>Kolor to rodzaj pracy, a grubość to faza: cienki pasek to rozgrzewka i schłodzenie, gruby to część główna. Wypełnione odcinki są już wykonane. Sylwetka wskazuje trenowany obszar ciała.</p>
+                ${WORK_KINDS.map(({ id, label }) => `<div class="progress-legend-item"><span class="progress-legend-swatch kind-${id}"></span> <strong>${label}</strong></div>`).join('')}
             </div>
 
             <div class="help-card">

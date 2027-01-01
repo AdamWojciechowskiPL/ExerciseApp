@@ -3,6 +3,7 @@ import { state } from '../state.js';
 import { extractYoutubeId, calculateClinicalProfile, getSessionFocus, getISODate } from '../utils.js';
 import { describePlanLoad, describeSessionLoad } from '../training/trainingLoad.js';
 import { renderGarminControl } from './garminSync.js';
+import { difficultyOf, plainExerciseName, renderDifficultyTag, renderDoseHTML, renderRatingHTML } from './exerciseReport.js';
 
 // --- HELPERY (WEWNĘTRZNE) ---
 
@@ -374,129 +375,32 @@ export function generateRestCalendarPageHTML(dateObj) {
     </div>`;
 }
 
-// --- NOWA WERSJA FUNKCJI RENDERUJĄCEJ POJEDYNCZY WIERSZ ĆWICZENIA (GRUPOWANIE) ---
-function renderGroupedExerciseRow(exerciseGroup, sessionRatings, sessionId = null) {
-    const { id, exerciseId, name, sets } = exerciseGroup;
-    const isPainful = sets.some((set) => set.painful);
+function renderExerciseReport({ id, exerciseId, name, sets }, sessionRatings, sessionId) {
     const realId = exerciseId || id;
-    const pref = state.userPreferences[realId] || { score: 0, difficulty: 0 };
-    const score = pref.score || 0;
-    const displayName = name.replace(/\s*\((Lewa|Prawa)\)/gi, '').trim();
-
-    let scoreText = score > 0 ? `+${score}` : `${score}`;
-    let scoreColor = '#6b7280';
-    if (score > 0) scoreColor = '#10b981';
-    if (score < 0) scoreColor = '#ef4444';
-
-    const scoreContent = score !== 0 ? `[${scoreText}]` : '';
-
-    // Pobieramy status z pierwszej serii (zakładamy, że user ocenia ćwiczenie globalnie)
-    const representativeSet = sets[0];
-    const difficultyDeviation = representativeSet.difficultyDeviation;
-    const rir = representativeSet.rir;
-    const rating = representativeSet.rating;
-
-    let difficultyIndicator = '';
-    let difficultyClass = '';
-
-    if (difficultyDeviation === 'easy' || (rir !== undefined && rir >= 4)) {
-        difficultyIndicator = '⬆️ Łatwe';
-        difficultyClass = 'easy';
-    } else if (difficultyDeviation === 'hard' || rating === 'hard' || (rir !== undefined && rir <= 0)) {
-        difficultyIndicator = '⬇️ Trudne';
-        difficultyClass = 'hard';
-    }
-
-    const difficultyBadgeStyle = difficultyClass === 'easy'
-        ? 'background:#ecfdf5; color:#166534; border:1px solid #10b981;'
-        : difficultyClass === 'hard'
-            ? 'background:#fef2f2; color:#991b1b; border:1px solid #ef4444;'
-            : 'background:#f8fafc; color:#64748b; border:1px solid #e2e8f0;';
-
-    const difficultyBadge = difficultyIndicator
-        ? `<span class="difficulty-indicator" style="${difficultyBadgeStyle} padding:2px 8px; border-radius:4px; font-size:0.7rem; font-weight:600; cursor:pointer;" data-id="${realId}" data-current="${difficultyClass}" title="Kliknij aby zmienić">${difficultyIndicator}</span>`
-        : '';
-
-    const sessionAction = sessionRatings[realId];
-    const isLikeActive = sessionAction === 'like' ? 'active' : '';
-    const isDislikeActive = sessionAction === 'dislike' ? 'active' : '';
-
-    const isEasyActive = difficultyClass === 'easy' ? 'active' : '';
-    const isHardActive = difficultyClass === 'hard' ? 'active' : '';
-
-    let romInfo = '';
-    if (representativeSet.romConstraint) {
-        const label = representativeSet.romConstraint.instruction || `${representativeSet.romConstraint.limitDegrees}°`;
-        romInfo = `<span class="history-rom-badge">📏 ${label}</span>`;
-    }
-
-    // --- TABELA SERII ---
-    const setsHtml = sets.map((set, idx) => {
-        const duration = set.duration || 0;
-        let timeStr = '-';
-        if (duration > 0) {
-            const m = Math.floor(duration / 60);
-            const s = duration % 60;
-            timeStr = m > 0 ? `${m}m ${s}s` : `${s}s`;
-        }
-        const isUnilateral = set.name.includes('(Lewa)') || set.name.includes('(Prawa)');
-        const setLabel = isUnilateral
-            ? (set.name.includes('Lewa') ? 'L' : 'P')
-            : (idx + 1);
-
-        return `
-            <div class="set-chip">
-                <span class="set-chip-label">${setLabel}</span>
-                <span class="set-chip-target">${set.reps_or_time}</span>
-                <span class="set-chip-time">${timeStr}</span>
-            </div>
-        `;
-    }).join('');
-
+    const difficulty = difficultyOf(sets[0]);
+    const frequency = (state.blacklist || []).includes(realId) ? 'never' : sessionRatings[realId];
     return `
-    <div class="rating-card history-mode" data-id="${realId}" data-session-id="${sessionId || ''}">
-        <div class="rating-card-main">
-            <div class="rating-info">
-                <div class="rating-heading">
-                    <span class="rating-name" title="${displayName}">${displayName}</span>
-                    ${romInfo}
-                    ${difficultyBadge}
-                </div>
-                <div class="history-meta-row">
-                    <span class="history-set-count">
-                        ${sets.length} ${sets.length === 1 ? 'seria' : (sets.length < 5 ? 'serie' : 'serii')}
-                    </span>
-                    <span class="dynamic-score-val" style="color:${scoreColor};">${scoreContent}</span>
-                </div>
-            </div>
-            <div class="rating-actions-group">
-                <div class="difficulty-deviation-group history-mode" aria-label="Ocena trudności">
-                    <button class="deviation-btn-hist easy ${isEasyActive}" data-id="${realId}" data-type="easy" title="Oznacz jako łatwe">⬆️</button>
-                    <button class="deviation-btn-hist hard ${isHardActive}" data-id="${realId}" data-type="hard" title="Oznacz jako trudne">⬇️</button>
-                </div>
-                <div class="btn-group-affinity" aria-label="Ocena ćwiczenia">
-                    <button class="rate-btn-hist affinity-btn ${isLikeActive}" data-id="${realId}" data-action="like">👍</button>
-                    <button class="rate-btn-hist affinity-btn ${isDislikeActive}" data-id="${realId}" data-action="dislike">👎</button>
-                </div>
-            </div>
-        </div>
-        <div class="set-breakdown-container">
-            ${setsHtml}
-            <button type="button" class="pain-flag-btn ${isPainful ? 'active' : ''}" aria-pressed="${isPainful}">🤕 Bolało</button>
-        </div>
-    </div>`;
+    <details class="rating-card exercise-report" data-id="${realId}" data-session-id="${sessionId || ''}">
+        <summary>
+            <span class="exercise-report-heading">
+                <span class="rating-name">${plainExerciseName(name)}</span>
+                ${renderDifficultyTag(difficulty)}
+            </span>
+            ${renderDoseHTML(sets)}
+        </summary>
+        ${renderRatingHTML({ difficulty, frequency, neverMessage: 'Ćwiczenie nie wróci do planu. Przywrócisz je w Atlasie.' })}
+    </details>`;
 }
 
-export function generateSessionCardHTML(session) {
-    const planId = session.planId || 'l5s1-foundation';
-    const isDynamic = planId.startsWith('dynamic-') || planId.startsWith('rolling-');
-    const isProtocol = (session.trainingTitle || '').includes('Bio-Protokół') || (session.trainingTitle || '').includes('Szyja');
+const LOAD_DESCRIPTIONS = {
+    'Większe': '<strong class="is-higher">większe niż zwykle</strong>',
+    'Mniejsze': '<strong>mniejsze niż zwykle</strong>',
+    'Typowe': '<strong>jak zwykle</strong>'
+};
+
+/** canDelete: usuwanie obsługuje tylko ekran Historii. */
+export function generateSessionCardHTML(session, { canDelete = false } = {}) {
     const title = session.trainingTitle || 'Trening';
-
-    let statusBadge = '';
-    if (isProtocol) statusBadge = `<span class="meta-badge" style="background:#e0f2fe; color:#0369a1; border-color:#bae6fd;">🧬 BIO</span>`;
-    else if (isDynamic) statusBadge = `<span class="meta-badge" style="background:#f0fdf4; color:#15803d; border-color:#bbf7d0;">🧬 VIRTUAL</span>`;
-
     const completedDate = new Date(session.completedAt || new Date());
     const dateStr = completedDate.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -505,9 +409,8 @@ export function generateSessionCardHTML(session) {
     else if (session.startedAt && session.completedAt) {
         durationNetto = Math.round((new Date(session.completedAt) - new Date(session.startedAt)) / 1000);
     }
-    const mins = Math.floor(durationNetto / 60);
-
-    const load = describeSessionLoad(session);
+    const minutes = Math.max(1, Math.round(durationNetto / 60));
+    const load = LOAD_DESCRIPTIONS[describeSessionLoad(session).label];
 
     const sessionRatings = {};
     if (session.exerciseRatings && Array.isArray(session.exerciseRatings)) {
@@ -515,7 +418,7 @@ export function generateSessionCardHTML(session) {
     }
 
     // --- LOGIKA GRUPOWANIA ---
-    const completedLogs = (session.sessionLog || []).filter(l => !l.isRest && (l.status === 'completed' || l.painful));
+    const completedLogs = (session.sessionLog || []).filter(l => !l.isRest && l.status === 'completed');
     const groupedExercises = completedLogs.reduce((acc, log) => {
         const id = log.exerciseId || log.id;
         if (!acc[id]) {
@@ -527,56 +430,30 @@ export function generateSessionCardHTML(session) {
     const groupedArray = Object.values(groupedExercises);
 
     const exercisesHtml = groupedArray
-        .map(item => renderGroupedExerciseRow(item, sessionRatings, session.sessionId))
+        .map(item => renderExerciseReport(item, sessionRatings, session.sessionId))
         .join('');
 
-    const notesHtml = session.notes ? `
-        <div class="session-notes" style="background:#fefce8; border:1px solid #fde047; padding:8px; border-radius:6px; margin-top:0.8rem; font-size:0.85rem; color:#854d0e; line-height:1.3;">
-            📝 ${session.notes}
-        </div>
-    ` : '';
+    const notesHtml = session.notes ? `<p class="session-notes">📝 ${session.notes}</p>` : '';
+    const deleteHtml = canDelete ? `
+                <button class="delete-session-btn" data-session-id="${session.sessionId}">
+                    <svg width="14" height="14"><use href="#icon-trash"/></svg> Usuń trening
+                </button>` : '';
+    const footerHtml = `${renderGarminControl(session)}${deleteHtml}`;
 
     return `
     <div class="calendar-sheet completed-mode history-session-sheet">
         <div class="workout-context-card history-session-card">
             <div class="history-session-header">
-                <div class="history-session-topline">
-                    <div class="history-session-title-wrap">
-                        <div class="history-session-icon">🏆</div>
-                        <div>
-                            <h3 class="history-session-title">${title}</h3>
-                            <div class="history-session-date">${dateStr}</div>
-                        </div>
-                    </div>
-                    ${statusBadge}
-                </div>
-
-                <div class="history-session-kpis">
-                    <div class="history-kpi-card">
-                        <div class="history-kpi-icon">⏱️</div>
-                        <div class="history-kpi-value">${mins}m</div>
-                        <div class="history-kpi-label">Czas Netto</div>
-                    </div>
-                    <div class="history-kpi-card">
-                        <div class="history-kpi-icon">📊</div>
-                        <div class="history-load-track">
-                            <div class="history-load-fill" style="width:${load.barWidth}%; background:${load.color};"></div>
-                        </div>
-                        <div class="history-kpi-value">${load.label || `${load.points} pkt`}</div>
-                        <div class="history-kpi-label">Obciążenie</div>
-                    </div>
-                </div>
+                <h3 class="history-session-title">${title}</h3>
+                <p class="history-session-date">${dateStr}</p>
+                <p class="history-session-facts"><strong>${minutes} min</strong> treningu${load ? `, obciążenie ${load}` : ''}</p>
                 ${notesHtml}
+                ${exercisesHtml ? '<p class="history-session-hint">Dotknij ćwiczenia, aby zmienić ocenę.</p>' : ''}
             </div>
             <div class="history-exercise-list">
                 ${exercisesHtml}
             </div>
-            <div class="history-session-footer">
-                ${renderGarminControl(session)}
-                <button class="delete-session-btn" data-session-id="${session.sessionId}">
-                    <svg width="14" height="14"><use href="#icon-trash"/></svg> Usuń
-                </button>
-            </div>
+            ${footerHtml.trim() ? `<div class="history-session-footer">${footerHtml}</div>` : ''}
         </div>
     </div>`;
 }

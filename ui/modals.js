@@ -4,6 +4,7 @@ import dataStore from '../dataStore.js';
 import { processSVG } from '../utils.js';
 import { workoutMixer } from '../workoutMixer.js';
 import { formatEquipmentList } from './equipmentLabels.js';
+import { MINIMUM_DOSE, describeDose, limitUnitOf, listDoseLimits } from '../doseLimits.js';
 
 const FINISH_LABEL = 'Zakończ i zapisz';
 
@@ -153,43 +154,77 @@ export function renderPreviewModal(svgContent, title) {
     overlay.querySelector('#close-preview').addEventListener('click', () => overlay.remove());
 }
 
-export function renderEvolutionModal(adaptation, onCheck) {
-    const overlay = document.createElement('div'); overlay.className = 'modal-overlay';
-    const isEvo = adaptation.type === 'evolution';
-
-    const config = isEvo
-        ? { title: "Trudniejszy wariant", desc: "To ćwiczenie było łatwe w dwóch kolejnych treningach, bez wzrostu bólu. W następnym planie dostaniesz trudniejszą wersję.", icon: "🏆", color: "var(--gold-color)", btnText: "OK" }
-        : { title: "Lżejszy wariant", desc: "To ćwiczenie było za trudne albo sprawiło ból. W następnym planie dostaniesz lżejszą wersję.", icon: "🛡️", color: "var(--secondary-color)", btnText: "OK" };
-    if (adaptation.painful) {
-        config.desc = adaptation.type === 'devolution'
-            ? 'To ćwiczenie znowu bolało. Od następnego planu zastąpi je łatwiejszy wariant.'
-            : 'To ćwiczenie bolało, więc przez 7 dni nie będzie go w planie. Potem wróci w lżejszej wersji.';
-    }
-
-    overlay.innerHTML = `
-        <div class="evolution-modal" style="--glow-color: ${config.color}">
-            <div class="evo-icon-wrapper"><span style="font-size: 3rem;">${config.icon}</span></div>
-            <h2 class="evo-title">${config.title}</h2>
-            <p class="evo-desc">${config.desc}</p>
-            <div class="change-box">
-                <div class="ex-name" style="opacity: 0.7; text-decoration: line-through;">${adaptation.original}</div>
-                <div class="change-arrow">⬇</div>
-                <div class="ex-name" style="color: ${config.color}">${adaptation.newName || "Nowy Wariant"}</div>
+/** Okno z wyborem; zamyka się tylko przyciskiem. Zwraca value wybranego przycisku. */
+function openChoiceModal({ icon, title, color, bodyHtml, buttons }) {
+    return new Promise((resolve) => {
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML = `
+        <div class="evolution-modal" role="dialog" aria-modal="true" aria-labelledby="choice-title" style="--glow-color: ${color}">
+            <div class="evo-icon-wrapper"><span style="font-size: 3rem;">${icon}</span></div>
+            <h2 class="evo-title" id="choice-title">${title}</h2>
+            ${bodyHtml}
+            <div class="choice-buttons">
+                ${buttons.map((button, index) => `<button type="button" class="${button.isPrimary ? 'action-btn' : 'nav-btn'}" data-index="${index}">${button.label}</button>`).join('')}
             </div>
-            <button id="close-evo" class="action-btn" style="background: ${config.color}; color: #000; border: none;">${config.btnText}</button>
-        </div>
-    `;
+        </div>`;
+        document.body.appendChild(overlay);
+        overlay.querySelector('.choice-buttons').addEventListener('click', (event) => {
+            const button = event.target.closest('button');
+            if (!button) return;
+            overlay.remove();
+            resolve(buttons[button.dataset.index].value);
+        });
+    });
+}
 
-    document.body.appendChild(overlay);
-    attachBackdropClose(overlay);
+const variantChangeHtml = ({ name, replacementName }) => `
+            <div class="change-box">
+                <div class="ex-name">${name}</div>
+                <div class="change-arrow">⬇</div>
+                <div class="ex-name">${replacementName}</div>
+            </div>`;
 
-    if (state.completionSound && isEvo) state.finalCompletionSound();
+const PROPOSALS = {
+    devolution: (proposal) => ({
+        icon: '🛡️', title: 'Łatwiejszy wariant?', color: 'var(--secondary-color)',
+        bodyHtml: `<p class="evo-desc">To ćwiczenie znów było za trudne, choć dawka była już zmniejszona. Zamienić je na łatwiejsze?</p>${variantChangeHtml(proposal)}`,
+        yes: 'Zamień na łatwiejszy', no: 'Zostaję, ale z mniejszą dawką'
+    }),
+    evolution: (proposal) => ({
+        icon: '🏆', title: 'Trudniejszy wariant?', color: 'var(--gold-color)',
+        bodyHtml: `<p class="evo-desc">To ćwiczenie było za łatwe w dwóch kolejnych treningach. Zamienić je na trudniejsze?</p>${variantChangeHtml(proposal)}`,
+        yes: 'Zamień na trudniejszy', no: 'Zostaję przy obecnym'
+    }),
+    raise: ({ name, ceiling, unit }) => ({
+        icon: '📈', title: 'Podnieść limit?', color: 'var(--gold-color)',
+        bodyHtml: `<p class="evo-desc">Dwa treningi przy górnym limicie poszły dobrze. Podnieść go o jeden krok?</p>
+            <div class="change-box"><div class="ex-name">${name}</div><div>Obecny limit: ${describeDose(ceiling, unit)}</div></div>`,
+        yes: 'Podnieś', no: 'Zostaw'
+    })
+};
 
-    overlay.querySelector('#close-evo').onclick = () => {
-        overlay.querySelector('.evolution-modal').style.transform = 'scale(0.8)';
-        overlay.querySelector('.evolution-modal').style.opacity = '0';
-        setTimeout(() => { overlay.remove(); if (onCheck) onCheck(); }, 200);
+/** Pytanie po treningu; zwraca true, gdy użytkownik zgodził się na zmianę. */
+export function askAboutProposal(proposal) {
+    const { yes, no, ...content } = PROPOSALS[proposal.type](proposal);
+    return openChoiceModal({
+        ...content,
+        buttons: [{ label: yes, value: true, isPrimary: true }, { label: no, value: false }]
+    });
+}
+
+export function renderLimitChangesModal(changes) {
+    const describeChange = ({ kind, ceiling, floor, unit }) => {
+        if (kind === 'hard') return `Nie więcej niż: ${describeDose(ceiling, unit)}`;
+        const raised = ceiling ? `<br>Górny limit: ${describeDose(ceiling, unit)}` : '';
+        return `W tej fazie co najmniej: ${describeDose(floor, unit)}${raised}`;
     };
+    return openChoiceModal({
+        icon: '📏', title: 'Nowe limity', color: 'var(--secondary-color)',
+        bodyHtml: `<p class="evo-desc">Kolejne treningi uwzględnią Twoje oceny. Limity zmienisz w Atlasie.</p>
+            ${changes.map((change) => `<div class="change-box"><div class="ex-name">${change.name}</div><div>${describeChange(change)}</div></div>`).join('')}`,
+        buttons: [{ label: 'OK', value: true, isPrimary: true }]
+    });
 }
 
 // --- REWARD MODAL (ODZNAKI) ---
@@ -279,13 +314,36 @@ export function renderSessionRecoveryModal(backup, timeGapFormatted, { problem, 
     overlay.querySelector('#discard-session').addEventListener('click', () => { overlay.remove(); onDiscard(); });
 }
 
+function readCeilingInputs(overlay, unit) {
+    const [set, total] = ['#limit-set', '#limit-total'].map((selector) => overlay.querySelector(selector).value.trim());
+    if (!set && !total) return { isEmpty: true };
+    const ceiling = { unit, set: Number(set), total: Number(total) };
+    const isValid = [ceiling.set, ceiling.total].every((value) => Number.isInteger(value) && value >= MINIMUM_DOSE[unit]) && ceiling.total >= ceiling.set;
+    return isValid ? { ceiling } : { error: `Podaj obie liczby: całkowite, co najmniej ${MINIMUM_DOSE[unit]}, a suma nie mniejsza od serii.` };
+}
+
+async function saveLimitChanges(exerciseId, { unit, current, floor, input, isFloorRemoved }) {
+    const isFloorLeft = Boolean(floor) && !isFloorRemoved;
+    if (input.isEmpty && !isFloorLeft && (current || floor)) return dataStore.changeExerciseLimits(exerciseId, 'clear');
+    if (isFloorRemoved) await dataStore.changeExerciseLimits(exerciseId, 'clear_floor', { unit });
+    if (input.isEmpty) {
+        if (current) await dataStore.changeExerciseLimits(exerciseId, 'clear_ceiling', { unit });
+    } else if (input.ceiling.set !== current?.set || input.ceiling.total !== current?.total) {
+        await dataStore.changeExerciseLimits(exerciseId, 'set_ceiling', input.ceiling);
+    }
+}
+
 export function renderTunerModal(exerciseId, onUpdate) {
     const exercise = state.exerciseLibrary[exerciseId];
     if (!exercise) return;
 
     const pref = state.userPreferences[exerciseId] || { score: 0, difficulty: 0 };
     let currentScore = pref.score || 0;
-    let currentDiff = pref.difficulty || 0;
+    const unit = limitUnitOf(exerciseId);
+    const unitLabel = unit === 'sec' ? 'sekundy' : 'powtórzenia';
+    const limits = listDoseLimits(exerciseId).filter((limit) => limit.unit === unit);
+    const current = limits.find((limit) => limit.kind === 'ceiling');
+    const floor = limits.find((limit) => limit.kind === 'floor');
 
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
@@ -315,15 +373,17 @@ export function renderTunerModal(exerciseId, onUpdate) {
             </div>
 
             <div class="tuner-section">
-                <label>Odczuwalna Trudność</label>
-                <div class="diff-toggle-group">
-                    <button class="diff-btn ${currentDiff === -1 ? 'active' : ''}" data-val="-1">💤 Za łatwe</button>
-                    <button class="diff-btn ${currentDiff === 0 ? 'active' : ''}" data-val="0">🎯 Idealnie</button>
-                    <button class="diff-btn ${currentDiff === 1 ? 'active' : ''}" data-val="1">🔥 Za trudne</button>
+                <label>Górny limit (${unitLabel})</label>
+                <div class="limit-inputs">
+                    <label>Jedna seria<input type="number" id="limit-set" inputmode="numeric" min="${MINIMUM_DOSE[unit]}" value="${current?.set ?? ''}" placeholder="bez limitu"></label>
+                    <label>Wszystkie serie razem<input type="number" id="limit-total" inputmode="numeric" min="${MINIMUM_DOSE[unit]}" value="${current?.total ?? ''}" placeholder="bez limitu"></label>
                 </div>
+                <p class="limit-hint">${exercise.isUnilateral ? 'Liczone na jedną stronę. ' : ''}Puste pola oznaczają brak limitu. Tworzy go ocena „Za trudne”, podnosi „Za łatwe”.</p>
+                ${floor ? `<label class="limit-floor"><input type="checkbox" id="limit-floor-remove"> Usuń dolny limit: ${describeDose(floor, unit)}${floor.phase ? ` (faza: ${PHASE_LABELS[floor.phase] || floor.phase})` : ''}</label>` : ''}
+                <p id="limit-error" class="form-error" role="alert"></p>
             </div>
 
-            <button id="save-tuner" class="action-btn modal-full-btn">Zapisz Kalibrację</button>
+            <button id="save-tuner" class="action-btn modal-full-btn">Zapisz</button>
         </div>
     `;
 
@@ -333,7 +393,6 @@ export function renderTunerModal(exerciseId, onUpdate) {
     const slider = overlay.querySelector('#tuner-slider');
     const valDisplay = overlay.querySelector('#tuner-score-val');
     const tierDisplay = overlay.querySelector('#tuner-tier-name');
-    const diffBtns = overlay.querySelectorAll('.diff-btn');
 
     const updateUI = () => {
         const val = parseInt(slider.value);
@@ -352,71 +411,25 @@ export function renderTunerModal(exerciseId, onUpdate) {
     slider.addEventListener('input', updateUI);
     updateUI();
 
-    diffBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-            diffBtns.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            currentDiff = parseInt(btn.dataset.val);
-        });
-    });
+    const saveBtn = overlay.querySelector('#save-tuner');
+    saveBtn.addEventListener('click', async () => {
+        const errorBox = overlay.querySelector('#limit-error');
+        const input = readCeilingInputs(overlay, unit);
+        errorBox.textContent = input.error || '';
+        if (input.error) return;
 
-    overlay.querySelector('#save-tuner').addEventListener('click', async () => {
-        const newScore = parseInt(slider.value);
-        await dataStore.updatePreference(exerciseId, 'set', newScore);
-        await dataStore.updatePreference(exerciseId, 'set_difficulty', currentDiff);
-        if (onUpdate) onUpdate();
-        overlay.remove();
-    });
-}
-
-// --- S.A.F.E: DETAIL ASSESSMENT MODAL (ZAKTUALIZOWANY - BEZ WALKI) ---
-export function renderDetailAssessmentModal(exerciseName, onConfirm) {
-    const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay';
-
-    overlay.innerHTML = `
-        <div class="swap-modal" style="text-align: center;">
-            <div class="amps-modal-header">
-                <h3 class="amps-modal-title">${exerciseName}</h3>
-                <p class="amps-modal-subtitle">Jak poszła ta seria?</p>
-            </div>
-
-            <!-- USUNIĘTO: Czerwony przycisk 'WALKA' -->
-            <div class="safe-buttons-grid" style="margin-top: 20px; grid-template-columns: 1fr 1fr;">
-                <button class="safe-btn easy" data-type="easy">
-                    <span class="icon">🟢</span>
-                    Lekko
-                </button>
-                <button class="safe-btn solid" data-type="solid">
-                    <span class="icon">🔵</span>
-                    Kontrola
-                </button>
-            </div>
-
-            <button id="cancel-detail" class="nav-btn modal-full-btn">Anuluj</button>
-        </div>
-    `;
-
-    document.body.appendChild(overlay);
-    attachBackdropClose(overlay);
-
-    overlay.querySelector('#cancel-detail').addEventListener('click', () => overlay.remove());
-
-    const buttons = overlay.querySelectorAll('.safe-btn');
-    buttons.forEach(btn => {
-        btn.addEventListener('click', () => {
-            const type = btn.dataset.type;
-            let newTech, newRir;
-
-            if (type === 'easy') {
-                newTech = 10; newRir = 4;
-            } else if (type === 'solid') {
-                newTech = 9; newRir = 2;
-            }
-
-            if (onConfirm) onConfirm(newTech, newRir);
+        saveBtn.disabled = true;
+        try {
+            const isFloorRemoved = Boolean(overlay.querySelector('#limit-floor-remove')?.checked);
+            await saveLimitChanges(exerciseId, { unit, current, floor, input, isFloorRemoved });
+            await dataStore.updatePreference(exerciseId, 'set', parseInt(slider.value));
             overlay.remove();
-        });
+            if (onUpdate) onUpdate();
+        } catch (error) {
+            console.error('Saving limits failed:', error);
+            errorBox.textContent = 'Nie udało się zapisać. Sprawdź połączenie i spróbuj ponownie.';
+            saveBtn.disabled = false;
+        }
     });
 }
 

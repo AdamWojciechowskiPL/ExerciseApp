@@ -33,14 +33,6 @@ function logCurrentStep(status) {
     const exercise = state.flatExercises[state.currentExerciseIndex];
     if (!exercise || !exercise.isWork) return;
 
-    let netDuration = 0;
-    if (state.stopwatch.interval || state.stopwatch.seconds > 0) {
-        netDuration = state.stopwatch.seconds;
-    } else if (state.timer.isActive || state.timer.initialDuration > 0) {
-        netDuration = state.timer.initialDuration - state.timer.timeLeft;
-        if (netDuration < 0) netDuration = 0;
-    }
-
     const entryUniqueId = exercise.uniqueId || `${exercise.id}_${Date.now()}`;
     const newLogEntry = {
         uniqueId: entryUniqueId,
@@ -52,8 +44,10 @@ function logCurrentStep(status) {
         totalSets: exercise.totalSets,
         reps_or_time: exercise.reps_or_time,
         tempo_or_iso: exercise.tempo_or_iso,
+        limitedByCeiling: exercise.limitedByCeiling === true,
         status,
-        duration: netDuration > 0 ? netDuration : 0,
+        // Ćwiczenie mierzy tylko stoper; timer trzyma jeszcze czas poprzedniej przerwy.
+        duration: state.stopwatch.seconds || 0,
         endedAt: new Date().toISOString(),
         rating: null,
         rir: null,

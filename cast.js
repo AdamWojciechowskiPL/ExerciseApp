@@ -17,6 +17,7 @@ const CUSTOM_NAMESPACE = 'urn:x-cast:com.trening.app';
 let castSession = null;
 let isCasting = false;
 let heartbeatInterval = null;
+let lastProgressHtml = null;
 
 /**
  * Inicjalizuje API Google Cast.
@@ -55,6 +56,7 @@ export const initializeCastApi = () => {
                     case cast.framework.SessionState.SESSION_RESUMED:
                         castSession = currentCastSession;
                         isCasting = true;
+                        lastProgressHtml = null;
                         console.log('[Cast Sender] ✅ Połączono z urządzeniem Chromecast.');
 
                         // --- START HEARTBEAT ---
@@ -148,6 +150,13 @@ export const sendUserStats = (stats) => {
 
 export const sendTrainingStateUpdate = (payload) => {
     sendMessage({ type: 'UPDATE_STATE', payload });
+};
+
+/** Pasek postępu idzie osobno i tylko po zmianie, bo stan treningu wysyłamy co sekundę. */
+export const sendProgressBar = (html) => {
+    if (!getIsCasting() || html === lastProgressHtml) return;
+    lastProgressHtml = html;
+    sendMessage({ type: 'UPDATE_PROGRESS', payload: { html } });
 };
 
 export const sendShowIdle = () => {

@@ -1,8 +1,6 @@
 // netlify/functions/_amps-engine.js
 'use strict';
 
-const { isPainful, isExplicitlyHard, isExplicitlyEasy } = require('./_pain-monitoring.js');
-
 const SCORE_LIKE_INCREMENT = 15;
 const SCORE_DISLIKE_DECREMENT = 30;
 const SCORE_MAX = 100;
@@ -188,135 +186,7 @@ async function updatePreferences(client, userId, ratings = [], difficultyRatings
     }
 }
 
-function wasEasyLastTime(exerciseId, previousSessions) {
-    for (const session of previousSessions) {
-        const logs = (session.logs || []).filter(l => (l.exerciseId || l.id) === exerciseId && l.status !== 'skipped');
-        if (logs.length > 0) return logs.some(isExplicitlyEasy) && !logs.some(isExplicitlyHard);
-    }
-    return false;
-}
-
-/**
- * AMPS: PROGRESSION ENGINE
- * Analizuje twarde dane z logów (RIR, Tech) i decyduje o Ewolucji/Dewolucji.
- */
-async function analyzeAndAdjustPlan(client, userId, sessionLog, { painStatus = 'unknown', previousSessions = [] } = {}) {
-    if (!sessionLog || !sessionLog.length) return null;
-
-    // Szukamy kandydatów do zmian w oparciu o RIR i Technikę
-    // Priorytet: Dewolucja (Bezpieczeństwo) > Ewolucja (Progres)
-
-    // 1. KRYTYCZNE PROBLEMY (RIR 0, Tech <= 4, Rating 'hard')
-    // Kolejność AMPS: najpierw redukcja objętości (micro_dose),
-    // dewolucja wariantu dopiero po kolejnym sygnale trudności.
-    // Ćwiczenie, które bolało, ma pierwszeństwo przed zbyt trudnym.
-    const hardEx = sessionLog.find(l => !l.isRest && isPainful(l)) || sessionLog.find(l => !l.isRest && (
-        isExplicitlyHard(l)
-        || (l.status === 'completed' && ((l.rir !== undefined && l.rir <= 0) || (l.tech !== undefined && l.tech <= 4)))
-    ));
-
-    if (hardEx) {
-        const currentId = hardEx.exerciseId || hardEx.id;
-        const painful = isPainful(hardEx);
-        console.log(`[AMPS] Detected struggle with ${currentId} (RIR:${hardEx.rir}, Tech:${hardEx.tech}). Checking options...`);
-
-        const currentOverrideRes = await client.query(`
-            SELECT adjustment_type, replacement_exercise_id
-            FROM user_plan_overrides
-            WHERE user_id = $1 AND original_exercise_id = $2
-            LIMIT 1
-        `, [userId, currentId]);
-
-        const currentOverride = currentOverrideRes.rows[0] || null;
-
-        // Pierwszy negatywny sygnał: zawsze redukcja objętości na tym samym wariancie.
-        if (!currentOverride || currentOverride.adjustment_type !== 'micro_dose') {
-            await client.query(`
-                INSERT INTO user_plan_overrides (user_id, original_exercise_id, replacement_exercise_id, adjustment_type, reason, updated_at)
-                VALUES ($1, $2, $2, 'micro_dose', 'AMPS: First hard signal -> volume reduction', CURRENT_TIMESTAMP)
-                ON CONFLICT (user_id, original_exercise_id) DO UPDATE SET
-                    replacement_exercise_id = EXCLUDED.replacement_exercise_id,
-                    adjustment_type = EXCLUDED.adjustment_type,
-                    reason = EXCLUDED.reason,
-                    updated_at = CURRENT_TIMESTAMP
-            `, [userId, currentId]);
-
-            return { original: hardEx.name, painful, type: 'micro_dose', newName: `${hardEx.name} (Redukcja objętości)` };
-        }
-
-        // Powtórzony negatywny sygnał mimo micro_dose: dewolucja wariantu.
-        const parentRes = await client.query(`SELECT id, name FROM exercises WHERE next_progression_id = $1 ORDER BY difficulty_level DESC LIMIT 1`, [currentId]);
-        if (parentRes.rows.length > 0) {
-            const parentEx = parentRes.rows[0];
-            await client.query(`
-                INSERT INTO user_plan_overrides (user_id, original_exercise_id, replacement_exercise_id, adjustment_type, reason, updated_at)
-                VALUES ($1, $2, $3, 'devolution', 'AMPS: Repeated hard signal after micro_dose', CURRENT_TIMESTAMP)
-                ON CONFLICT (user_id, original_exercise_id) DO UPDATE SET
-                    replacement_exercise_id = EXCLUDED.replacement_exercise_id,
-                    adjustment_type = EXCLUDED.adjustment_type,
-                    reason = EXCLUDED.reason,
-                    updated_at = CURRENT_TIMESTAMP
-            `, [userId, currentId, parentEx.id]);
-
-            await client.query(`
-                INSERT INTO user_exercise_preferences (user_id, exercise_id, difficulty_rating) VALUES ($1, $2, 1)
-                ON CONFLICT (user_id, exercise_id) DO UPDATE SET difficulty_rating = 1
-            `, [userId, currentId]);
-
-            return { original: hardEx.name, painful, type: 'devolution', newId: parentEx.id, newName: parentEx.name };
-        }
-
-        // Brak prostszej dewolucji w drzewie: utrzymaj micro_dose.
-        return { original: hardEx.name, painful, type: 'micro_dose', newName: `${hardEx.name} (Redukcja objętości)` };
-    }
-
-    // 2. PROGRESJA: jawne „łatwe” w dwóch kolejnych sesjach z tym ćwiczeniem i zielony status bólu.
-    if (painStatus !== 'green') return null;
-    const easyEx = sessionLog.find(l => !l.isRest && isExplicitlyEasy(l) && wasEasyLastTime(l.exerciseId || l.id, previousSessions));
-
-    if (easyEx) {
-        const currentId = easyEx.exerciseId || easyEx.id;
-        const currentExRes = await client.query('SELECT id, name, next_progression_id FROM exercises WHERE id = $1', [currentId]);
-
-        if (currentExRes.rows.length > 0) {
-            const currentDbEx = currentExRes.rows[0];
-            if (currentDbEx.next_progression_id) {
-                const nextRes = await client.query('SELECT name FROM exercises WHERE id = $1', [currentDbEx.next_progression_id]);
-                const nextName = nextRes.rows[0]?.name || 'Trudniejszy wariant';
-
-                await client.query(`
-                    INSERT INTO user_plan_overrides (user_id, original_exercise_id, replacement_exercise_id, adjustment_type, reason, updated_at)
-                    VALUES ($1, $2, $3, 'evolution', 'AMPS: RIR target exceeded', CURRENT_TIMESTAMP)
-                    ON CONFLICT (user_id, original_exercise_id) DO UPDATE SET
-                        replacement_exercise_id = EXCLUDED.replacement_exercise_id, adjustment_type = 'evolution', updated_at = CURRENT_TIMESTAMP
-                `, [userId, currentDbEx.id, currentDbEx.next_progression_id]);
-
-                return { original: currentDbEx.name, type: 'evolution', newId: currentDbEx.next_progression_id, newName: nextName };
-            }
-        }
-    }
-
-    return null;
-}
-
-/**
- * AMPS: MICRO-LOADING
- * Dokłada serię tylko po jawnej ocenie „łatwe” i zielonym statusie bólu. Brak oceny niczego nie zmienia.
- */
-function applyMicroLoading(sets, historyEntry, { painStatus = 'unknown' } = {}) {
-    if (!historyEntry) return sets;
-    if (historyEntry.forceMicroDose === true) return Math.max(1, sets - 1);
-
-    const rir = historyEntry.rir;
-    const hardByRir = historyEntry.inferred !== true && rir !== undefined && rir !== null && Number(rir) <= 0;
-    if (isExplicitlyHard(historyEntry) || hardByRir) return Math.max(1, sets - 1);
-    if (historyEntry.difficultyDeviation === 'easy' && painStatus === 'green') return sets + 1;
-    return sets;
-}
-
 module.exports = {
     inferMissingSessionData,
-    updatePreferences,
-    analyzeAndAdjustPlan,
-    applyMicroLoading
+    updatePreferences
 };

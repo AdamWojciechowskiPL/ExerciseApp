@@ -2,10 +2,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { db, resetDb, call, fn, wizard, planExercises, byId, EXERCISES } = require('./_clinical_harness.js');
+const { db, resetDb, call, fn, wizard, planExercises, byId } = require('./_clinical_harness.js');
 
 const { analyzePainResponse, evaluateSessionPain } = fn('_pain-monitoring.js');
-const { applyMicroLoading, inferMissingSessionData } = fn('_amps-engine.js');
+const { inferMissingSessionData } = fn('_amps-engine.js');
 const phaseManager = fn('_phase-manager.js');
 
 const NO_FLAGS = { stiffness_increased: false, swelling: false, night_pain: false, neuro_red_flags: false };
@@ -41,14 +41,16 @@ test('green streak skips unanswered sessions and ends on the first painful one',
     assert.equal(analyzePainResponse([worse, worse, green]).directionalNegative24hCount, 2);
 });
 
-test('sets: no rating changes nothing, explicit easy needs green status, pain reduces', () => {
-    assert.equal(applyMicroLoading(3, { status: 'completed', rating: 'good', inferred: true, rir: 2 }, { painStatus: 'green' }), 3);
-    assert.equal(applyMicroLoading(3, { status: 'completed', rating: 'good', rir: 3 }, { painStatus: 'green' }), 3);
-    assert.equal(applyMicroLoading(3, { status: 'completed', difficultyDeviation: 'easy' }, { painStatus: 'unknown' }), 3);
-    assert.equal(applyMicroLoading(3, { status: 'completed', difficultyDeviation: 'easy' }, { painStatus: 'green' }), 4);
-    assert.equal(applyMicroLoading(3, { status: 'completed', rating: 'hard' }), 2);
-    assert.equal(applyMicroLoading(3, { status: 'stopped_pain' }), 2);
-    assert.equal(applyMicroLoading(1, { status: 'stopped_pain' }), 1);
+test('sets: one more only after an explicit easy rating with green pain status', () => {
+    const { prescribeForExercise } = fn('generate-plan/engine.js');
+    const ex = { ...fn('generate-plan/engine.js').normalizeExerciseRow(byId.plankForearm) };
+    const setsAfter = (history, painStatus) => Number(prescribeForExercise(ex, 'main', { exercise_experience: 'regular' }, { painStatus }, {}, 'fresh', 30, 1,
+        { phaseId: 'capacity', config: { prescription: { sets: '3', reps: '10' } } }, { [ex.id]: history }).sets);
+    const easy = { status: 'completed', difficultyDeviation: 'easy' };
+    assert.equal(setsAfter(easy, 'green'), 4);
+    assert.equal(setsAfter(easy, 'unknown'), 3);
+    assert.equal(setsAfter({ status: 'completed', rating: 'good', inferred: true, rir: 2 }, 'green'), 3);
+    assert.equal(setsAfter({ status: 'completed', rating: 'hard' }, 'green'), 3, 'za trudne działa przez sufit, nie przez historię');
 });
 
 test('fast tempo is not treated as an easy set and a painful stop is left as reported', () => {
@@ -59,35 +61,6 @@ test('fast tempo is not treated as an easy set and a painful stop is left as rep
     assert.equal(fast.rir, 2);
     assert.equal(fast.inferred, true);
     assert.deepEqual(stopped, { status: 'stopped_pain', exerciseId: 'b', reps_or_time: '10', duration: 5 });
-});
-
-const saveBody = (overrides = {}) => ({
-    planId: 'p1', startedAt: '2026-12-10T10:00:00.000Z', completedAt: '2026-12-10T10:30:00.000Z', sessionLog: [], ...overrides
-});
-
-test('a set stopped because of pain leads to a micro_dose, even without any rating', async () => {
-    const ex = EXERCISES.find((item) => item.category_id === 'core_stability');
-    resetDb({ settings: { wizardData: wizard() } });
-    const res = await call('save-session', saveBody({
-        feedback: feedback(4),
-        sessionLog: [{ exerciseId: ex.id, name: ex.name, status: 'stopped_pain', currentSet: 1, totalSets: 3, reps_or_time: '10' }]
-    }));
-    assert.equal(res.status, 201);
-    assert.equal(res.body.adaptation.type, 'micro_dose');
-    assert.equal(db.sessions[0].session_data.feedback.during.max_nprs, 4);
-});
-
-test('evolution through save-session: two easy sessions and a green last status', async () => {
-    const ex = EXERCISES.find((item) => item.next_progression_id && byId[item.next_progression_id]);
-    const easy = [{ exerciseId: ex.id, name: ex.name, status: 'completed', difficultyDeviation: 'easy', reps_or_time: '10', duration: 60 }];
-    const run = async (previous, current = feedback(1)) => {
-        resetDb({ settings: { wizardData: wizard() }, sessions: previous });
-        return (await call('save-session', saveBody({ feedback: current, sessionLog: easy }))).body.adaptation?.type || null;
-    };
-    assert.equal(await run([]), null);
-    assert.equal(await run([session(1, undefined, easy)]), null, 'no pain rating before');
-    assert.equal(await run([session(1, feedback(1, {}), easy)], feedback(7)), null, 'pain during this session');
-    assert.equal(await run([session(1, feedback(1), easy)]), 'evolution');
 });
 
 test('next-day answer: the server computes the difference and stores it on the real session', async () => {

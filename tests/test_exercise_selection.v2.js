@@ -56,20 +56,15 @@ test('sciatica without femoral symptoms gets sciatic sliders only', () => {
     assert.ok(allowed.every((ex) => ex.pain_relief_zones.includes('sciatica')));
 });
 
-test('an exercise returns after a rest day, but not when hard, disliked or done too often', () => {
+test('an exercise returns after a rest day, but not when disliked or done too often', () => {
     const ex = makeEx('a');
     const familiar = (log, extra) => structure.isFamiliar(ex, stateWith({ a: { status: 'completed', exposures: 2, ...log } }, extra));
     assert.equal(familiar({ date: daysAgo(3) }), true);
     assert.equal(familiar({ date: daysAgo(1) }), false);
     assert.equal(familiar({ date: daysAgo(25) }), false);
-    assert.equal(familiar({ date: daysAgo(3), difficultyDeviation: 'hard' }), false);
+    assert.equal(familiar({ date: daysAgo(3), difficultyDeviation: 'hard' }), true, 'za trudne zmniejsza dawkę, nie częstość');
     assert.equal(familiar({ date: daysAgo(3), exposures: structure.ROTATION_AFTER_EXPOSURES }), false);
     assert.equal(familiar({ date: daysAgo(3) }, { preferencesMap: { a: { score: -30 } } }), false);
-});
-
-test('an exercise stopped because of pain before version 5.2.0 still counts as too hard', () => {
-    const state = stateWith({ a: { status: 'stopped_pain', date: daysAgo(3), exposures: 1 } });
-    assert.equal(structure.isFamiliar(makeEx('a'), state), false);
 });
 
 test('a demanding exercise is avoided on the following day', () => {

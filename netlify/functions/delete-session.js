@@ -2,6 +2,9 @@
 
 const { pool, getUserIdFromEvent } = require('./_auth-helper.js');
 const { calculateAndUpsertPace } = require('./_stats-helper.js');
+const { loadAllLimits } = require('./_dose-limits.js');
+const { loadLastDoneAt } = require('./_settings-transaction.js');
+const { applyLimitsToPlan } = require('./_plan-patch.js');
 
 /**
  * Bezpiecznie usuwa sesję i aktualizuje Phase Manager TYLKO JEŚLI sesja należy do obecnej fazy.
@@ -44,8 +47,8 @@ exports.handler = async (event) => {
       );
 
       let settingsChanged = false;
-      if (settingsRes.rows.length > 0 && isCompleted) {
-        const settings = settingsRes.rows[0].settings;
+      const settings = settingsRes.rows[0]?.settings;
+      if (settings && isCompleted) {
         const pm = settings.phase_manager;
 
         if (pm) {
@@ -79,13 +82,6 @@ exports.handler = async (event) => {
             }
         }
 
-        // ZAPISZ ZMIANY W USTAWIENIACH
-        if (settingsChanged) {
-            await client.query(
-                `UPDATE user_settings SET settings = $1 WHERE user_id = $2`,
-                [JSON.stringify(settings), userId]
-            );
-        }
       }
 
       // 3. USUŃ SESJĘ
@@ -93,6 +89,23 @@ exports.handler = async (event) => {
         'DELETE FROM training_sessions WHERE session_id = $1 AND user_id = $2',
         [sessionId, userId]
       );
+
+      // Oceny z usuniętego treningu przestają ograniczać dawki, także w ułożonym już planie.
+      const removedEvents = await client.query(
+        'DELETE FROM user_exercise_limit_events WHERE user_id = $1 AND session_id = $2 RETURNING exercise_id',
+        [userId, String(sessionId)]
+      );
+      const affectedIds = new Set(removedEvents.rows.map((row) => row.exercise_id));
+      const limits = affectedIds.size > 0 ? await loadAllLimits(client, userId) : null;
+      let isPlanChanged = false;
+      for (const exerciseId of affectedIds) {
+        const lastDoneAt = await loadLastDoneAt(client, userId, exerciseId);
+        if (applyLimitsToPlan(settings?.dynamicPlanData, exerciseId, limits[exerciseId], lastDoneAt)) isPlanChanged = true;
+      }
+
+      if (settingsChanged || isPlanChanged) {
+        await client.query('UPDATE user_settings SET settings = $1 WHERE user_id = $2', [JSON.stringify(settings), userId]);
+      }
 
       await client.query('COMMIT');
 
@@ -113,7 +126,11 @@ exports.handler = async (event) => {
 
       return {
         statusCode: 200,
-        body: JSON.stringify({ message: 'Deleted and counters updated if necessary.' })
+        body: JSON.stringify({
+          message: 'Deleted and counters updated if necessary.',
+          limits,
+          plan: isPlanChanged ? settings.dynamicPlanData : null
+        })
       };
 
     } catch (err) {

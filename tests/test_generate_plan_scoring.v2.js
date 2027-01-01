@@ -135,7 +135,7 @@ test('Variety: repeated family in session is heavily penalized (non-anchor)', ()
   assert.ok(score < 20, `Score should be crushed for session duplicate (got ${score})`);
 });
 
-test('Difficulty rating soft-adjust: hard lowers score, easy mildly raises score', () => {
+test('Difficulty rating does not change the score', () => {
   const ex = makeExercise({ id: 'pref-ex', category_id: 'core_stability' });
   const weights = { core_stability: 1.0 };
 
@@ -143,8 +143,7 @@ test('Difficulty rating soft-adjust: hard lowers score, easy mildly raises score
   const hard = getScore(ex, weights, {}, null, { 'pref-ex': { score: 20, difficultyRating: 1 } });
   const easy = getScore(ex, weights, {}, null, { 'pref-ex': { score: 20, difficultyRating: -1 } });
 
-  assert.ok(hard < neutral, `Hard difficulty flag should reduce score (${hard} < ${neutral})`);
-  assert.ok(easy > neutral, `Easy difficulty flag should modestly increase score (${easy} > ${neutral})`);
+  assert.deepEqual([hard, easy], [neutral, neutral]);
 });
 
 
@@ -165,16 +164,6 @@ test('Affinity multiplier is scaled and clamped to 0.20-1.50', () => {
   assert.ok(Math.abs(maxDislike / neutral - 0.2) < 0.001, `Expected clamp at 0.2x, got ${maxDislike / neutral}`);
 });
 
-
-test('Difficulty hard clamps positive affinity to neutral (no net bonus)', () => {
-  const ex = makeExercise({ id: 'hard-clamp', category_id: 'core_stability' });
-  const weights = { core_stability: 1.0 };
-
-  const neutral = getScore(ex, weights, {}, null, { 'hard-clamp': { score: 0, difficultyRating: 0 } });
-  const hardPositiveAffinity = getScore(ex, weights, {}, null, { 'hard-clamp': { score: 40, difficultyRating: 1 } });
-
-  assert.ok(hardPositiveAffinity <= neutral, `Hard flag should block positive affinity net bonus (${hardPositiveAffinity} <= ${neutral})`);
-});
 
 test('Difficulty rating does not bypass phase safety filters', () => {
   const ex = makeExercise({ id: 'blocked-by-phase', category_id: 'core_stability', difficulty_level: 5 });

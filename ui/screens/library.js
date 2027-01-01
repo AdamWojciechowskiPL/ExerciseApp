@@ -5,6 +5,7 @@ import { navigateTo, showLoader, hideLoader } from '../core.js';
 import { renderTunerModal, renderPreviewModal } from '../modals.js';
 import dataStore from '../../dataStore.js';
 import { extractYoutubeId } from '../../utils.js';
+import { describeDose, hasDoseLimits, listDoseLimits } from '../../doseLimits.js';
 import { formatEquipmentList, getEquipmentLabel, getUniqueEquipment } from '../equipmentLabels.js';
 
 // --- SŁOWNIKI ---
@@ -33,8 +34,7 @@ const SPECIAL_FILTERS = [
     { id: 'safe', label: '✅ Bezpieczne', check: (ex) => ex.isAllowed !== false && !(state.blacklist || []).includes(ex.id) },
     { id: 'blocked', label: '🚫 Nie lubię', check: (ex) => (state.blacklist || []).includes(ex.id) },
     { id: 'progression', label: '📈 Progresje', check: (ex) => isExerciseInOverrideChain(ex.id) },
-    { id: 'hard_rated', label: '🔴 Trudne dla mnie', check: (ex) => (state.userPreferences[ex.id]?.difficultyRating || 0) > 0 },
-    { id: 'easy_rated', label: '🟢 Łatwe dla mnie', check: (ex) => (state.userPreferences[ex.id]?.difficultyRating || 0) < 0 },
+    { id: 'limited', label: '📏 Z limitem', check: (ex) => hasDoseLimits(ex.id) },
     { id: 'mobility', label: '🧘 Mobilność', check: (ex) => (ex.categoryId || '').includes('mobility') || (ex.categoryId || '').includes('stretch') },
     { id: 'strength', label: '💪 Siła', check: (ex) => (ex.categoryId || '').includes('strength') || (ex.categoryId || '').includes('activation') },
     { id: 'home_friendly', label: '🏠 Bez sprzętu', check: (ex) => !ex.equipment || ex.equipment.length === 0 || ex.equipment.some(e => ['brak', 'none', 'mata', 'exercise mat', 'bodyweight'].includes(e.toLowerCase())) }
@@ -220,6 +220,10 @@ function createRowHTML(ex) {
         }
     }
 
+    const limitBadges = listDoseLimits(ex.id).map((limit) => (limit.kind === 'ceiling'
+        ? `<span class="limit-badge ceiling">⬇️ najwyżej: ${describeDose(limit, limit.unit)}</span>`
+        : `<span class="limit-badge floor">⬆️ co najmniej: ${describeDose(limit, limit.unit)}</span>`)).join('');
+
     // --- ZAMROŻENIE PUNKTÓW ---
     let scoreDisplay = '';
     if (pref.score !== 0) {
@@ -256,7 +260,8 @@ function createRowHTML(ex) {
         rejectionHtml = `<div class="rejection-badge ${reason.cssClass}">${reason.icon} ${reason.label}</div>`;
     }
 
-    const restoreBtn = isBlacklisted ? `<button data-action="restore" data-id="${ex.id}" class="mini-action-btn">↩️ Przywróć</button>` : '';
+    const restoreBtn = isBlacklisted ? `<button data-action="restore" data-id="${ex.id}" class="mini-action-btn">↩️ Przywróć</button>` : `<button data-action="block" data-id="${ex.id}" class="mini-action-btn">🚫 Nie pokazuj więcej</button>`;
+    const undoVariantBtn = overrides[ex.id] ? `<button data-action="undo-variant" data-id="${ex.id}" class="mini-action-btn">↩️ Cofnij zamianę</button>` : '';
     const videoId = extractYoutubeId(ex.youtube_url);
     const videoBtn = videoId ? `<button data-action="video" data-url="https://youtu.be/${videoId}" class="mini-action-btn btn-video">🎬 Wideo</button>` : '';
     const previewBtn = ex.hasAnimation ? `<button data-action="preview" data-id="${ex.id}" class="mini-action-btn btn-preview">👁️ Podgląd</button>` : '';
@@ -287,6 +292,7 @@ function createRowHTML(ex) {
                     ${scoreDisplay}
                 </div>
                 ${overrideBadge ? `<div style="margin-top:2px;">${overrideBadge}</div>` : ''}
+                ${limitBadges ? `<div class="limit-badges">${limitBadges}</div>` : ''}
                 <div class="ex-sub-row">
                     <span class="ex-cat">${formatZoneLabel(ex.categoryId)}</span>
                     <div class="ex-lvl">${lvlBars}</div>
@@ -322,22 +328,35 @@ function createRowHTML(ex) {
             <p class="ex-desc">${ex.description || 'Brak opisu.'}</p>
             <div class="ex-actions-footer">
                 <div class="left-actions">${previewBtn}${videoBtn}</div>
-                <div class="right-actions">${restoreBtn}<button data-action="tune" data-id="${ex.id}" class="mini-action-btn btn-tune">🎛️ Kalibruj</button></div>
+                <div class="right-actions">${undoVariantBtn}${restoreBtn}<button data-action="tune" data-id="${ex.id}" class="mini-action-btn btn-tune">🎛️ Limity i ocena</button></div>
             </div>
         </div>` : ''}
     </div>`;
 }
 
-async function restoreExercise(button, id) {
+const ROW_CHANGES = {
+    restore: { save: (id) => dataStore.removeFromBlacklist(id) },
+    block: {
+        question: 'Usunąć to ćwiczenie z obecnego i kolejnych planów? Cofniesz to w filtrze „Nie lubię”.',
+        save: (id) => dataStore.addToBlacklist(id)
+    },
+    'undo-variant': {
+        question: 'Cofnąć zamianę? Pierwotne ćwiczenie może wrócić od następnego wygenerowanego planu.',
+        save: (id) => dataStore.restoreVariant(id)
+    }
+};
+
+async function changeRow(button, id, { question, save }) {
+    if (question && !confirm(question)) return;
     button.disabled = true;
     showLoader();
     try {
-        await dataStore.removeFromBlacklist(id);
+        await save(id);
         await renderLibraryScreen();
     } catch (error) {
-        console.error('Restore from blacklist failed:', error);
+        console.error('Exercise change failed:', error);
         button.disabled = false;
-        alert('Nie udało się przywrócić ćwiczenia. Spróbuj ponownie.');
+        alert('Nie udało się zapisać zmiany. Sprawdź połączenie i spróbuj ponownie.');
     } finally {
         hideLoader();
     }
@@ -374,7 +393,7 @@ function attachEvents(container) {
                     if (svg) renderPreviewModal(svg, state.exerciseLibrary[id].name);
                 }
                 if (action === 'video') window.open(btn.dataset.url, '_blank');
-                if (action === 'restore') await restoreExercise(btn, id);
+                if (ROW_CHANGES[action]) await changeRow(btn, id, ROW_CHANGES[action]);
             }
         });
     }

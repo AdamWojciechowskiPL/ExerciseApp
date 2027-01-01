@@ -28,7 +28,8 @@ Po zapisaniu sesji frontend wysyła wyłącznie aktywnie wspierane pola:
 * `feedback` (opcjonalne): `{ type: 'pain_monitoring', schema_version: 1, during: { max_nprs } }`, najwyższy ból 0–10 w trakcie treningu (przed treningiem nie pytamy; starsze sesje mają jeszcze `baseline_nprs`)
 
 Status bólu wynika z `during.max_nprs`: do 5 zielony (progresja), 6–7 bursztynowy, od 8 czerwony. Sesja bez oceny bólu ma status „nieznany”.
-Pole `sessionLog[].painful` to znacznik „Bolało” przy ćwiczeniu. Liczy się jak „za trudne”, wstrzymuje ćwiczenie na 7 dni i przelicza plan; można je zmienić w historii (`update-exercise-log`).
+Oceny „za trudne” i „za łatwe” tworzą limity dawki ćwiczenia ([`docs/plan-limity-dawki.md`](docs/plan-limity-dawki.md)). Odpowiedź `save-session` zawiera `limits`, `limitChanges`, `plan` (gdy został poprawiony) oraz `proposals`: pytania o podniesienie limitu albo zmianę wariantu, na które odpowiada `adaptation-decision`.
+Pole `sessionLog[].painful` w starszych treningach to usunięty znacznik „Bolało”; niczego już nie zmienia.
 Aplikacja nie pyta już o ból następnego dnia. Endpoint `patch-session-feedback` i pole `after24h` zostają dla starszych danych; `save-session` odrzuca `after24h`.
 
 Jeżeli plan nie odświeżył się po zgłoszonym bólu, treningi są wstrzymane do udanego przeliczenia (`redirectIfTrainingOnHold`).
@@ -128,12 +129,13 @@ Generator oparty na pętli kalendarzowej, a nie sekwencyjnej.
 ### 4. Workout Mixer Lite
 Obsługa modyfikacji "w locie" (podczas trwania treningu):
 *   **Smart Swap:** Wymiana ćwiczenia na bezpieczną alternatywę z tej samej kategorii biomechanicznej (np. z powodu braku sprzętu).
-*   **Tuner Synaptyczny:** Użytkownik może ocenić ćwiczenie jako "Za łatwe" (Ewolucja -> trudniejszy wariant) lub "Za trudne" (Dewolucja -> łatwiejszy wariant).
+*   **Limity:** dawka zamiennika nie przekracza jego maksimum z bazy ani limitu użytkownika.
 
 ### 5. Smart Progression Engine (Fluid Logic)
 Nowatorski model **Progresji Probabilistycznej**, który działa podczas **generowania nowego planu**. Zastępuje sztywne podmienianie ćwiczeń logiką opartą na wagach.
 
 *   **Zasada Bezpieczeństwa (Fail-Safe):** Nawet jeśli użytkownik odblokował trudniejsze ćwiczenie (Ewolucja), system najpierw sprawdza, czy posiada on wymagany sprzęt i czy stan kliniczny na to pozwala. Jeśli nie – override jest ignorowany.
+*   **Limity dawki:** „za trudne” ustawia sufit (najdłuższa seria i suma serii), „za łatwe” dolną granicę. Wynikają z tabeli `user_exercise_limit_events`, a liczy je `shared/dose-limits-core.js`. Zamiana wariantu i podniesienie sufitu następują dopiero po zgodzie użytkownika.
 *   **Zamiana wariantu:** ćwiczenie zastąpione wypada z puli, a nowy wariant ma wyższą wagę (x3) w części głównej. Gdy nowego wariantu nie wolno teraz użyć (sprzęt, ból, faza), zostaje dotychczasowe ćwiczenie. Przy sprzecznych wpisach wygrywa nowszy.
 *   Zasady układania sesji i źródła: [`docs/dobor-cwiczen.md`](docs/dobor-cwiczen.md).
 
@@ -141,13 +143,12 @@ Nowatorski model **Progresji Probabilistycznej**, który działa podczas **gener
 Mechanizm adaptacji oparty na zapisie preferencji (`affinity_score`, `difficulty_rating`) podczas zapisu sesji i wykorzystaniu tych sygnałów przy **następnych** generacjach planu.
 
 *   **Like/Dislike (Affinity):** Aktualizuje `affinity_score`, który zmienia wagę ćwiczenia od x0,2 do x1,5. Jedno „nie lubię” to x0,6.
-*   **Trudność (`difficulty_rating`):** Oznaczenie "za trudne" nakłada miękką karę scoringową, a "za łatwe" daje niewielki bonus (bez omijania guardrails bezpieczeństwa).
-*   **Priorytet sygnału hard:** `difficulty_rating = hard` ma pierwszeństwo nad dodatnim `affinity` — ćwiczenie nie dostaje dodatniego bonusu netto.
+*   **Trudność (`difficulty_rating`):** nie wpływa na dobór ćwiczeń, tylko na wzór obciążenia treningu. Dawki pilnują limity.
 *   **Kontrakt `save-session` (jawny):**
     * `exerciseRatings[]` → `{ exerciseId: string, action: 'like' | 'dislike' }`
     * `exerciseDifficultyRatings[]` → `{ exerciseId: string, difficultyRating: -1 | 0 | 1 }`
     * Każdy kanał jest walidowany niezależnie; wartości spoza kontraktu są odrzucane kodem `400`.
-*   **Uwaga:** natychmiastowe podmiany Injection/Ejection w bieżącym JSON planu nie są obecnie aktywne (placeholder w `_amps-engine.js`).
+*   **Bieżący plan:** po zapisie treningu, zmianie oceny, zmianie limitu i dodaniu do czarnej listy serwer poprawia w ułożonym planie tylko to ćwiczenie (`_plan-patch.js`).
 
 ### 7. Bio-Protocol Hub (Front-end)
 Sesje celowane generowane natychmiastowo po stronie klienta (Time-Boxing):
@@ -202,6 +203,7 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 │   ├── clinicalEngine.js       # Adapter FE do shared/clinical-core
 │   ├── protocolGenerator.js    # Generator Bio-Protocol Hub (booster/flow/calm...)
 │   ├── workoutMixer.js         # Ręczna wymiana ćwiczeń
+│   ├── doseLimits.js           # Limity dawki po stronie telefonu
 │   ├── timer.js                # Timer, pacing audio i liczniki
 │   ├── tts.js                  # Text-to-Speech
 │   ├── cast.js                 # Google Cast sender
@@ -230,6 +232,7 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 │       ├── global.css          # Layout i elementy współdzielone
 │       ├── dashboard.css       # Style dashboard
 │       ├── training.css        # Style trybu treningowego
+│       ├── progress-bar.css    # Pasek postępu: tryb focus i telewizor
 │       ├── modules.css         # Style ekranów modułowych
 │       └── responsive.css      # Media queries
 │
@@ -238,6 +241,7 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 │       ├── clinical-core/
 │       │   ├── contracts.js    # Kontrakty reguł klinicznych
 │       │   └── index.js        # Wspólny rdzeń clinical rules (✅ legacy-free)
+│       ├── dose-limits-core.js          # Reguły limitów dawki
 │       ├── wizard-canonical-values.js   # Słowniki kanoniczne wizarda (JS)
 │       ├── wizard-canonical-values.json # Słowniki kanoniczne wizarda (JSON źródłowy)
 │       ├── exercise-difficulty-rating.mjs # Kontrakt i normalizacja difficulty rating
@@ -250,6 +254,11 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 │       ├── get-*.js / update-*.js / delete-*.js # Endpointy API
 │       ├── _auth-helper.js          # Auth helper + db pool
 │       ├── _clinical-rule-engine.js # Adapter BE do shared/clinical-core
+│       ├── adaptation-decision.js   # Odpowiedzi na pytania po treningu
+│       ├── exercise-limits.js       # Zmiana limitów z katalogu
+│       ├── _dose-limits.js          # Zdarzenia i limity dawki
+│       ├── _plan-patch.js           # Poprawki w ułożonym planie
+│       ├── _exercise-variants.js    # Dozwolone zamienniki ćwiczeń
 │       ├── _pacing-engine.js        # Silnik pacingu czasowego
 │       ├── _phase-manager.js        # Zarządzanie fazami planu
 │       ├── _fatigue-calculator.js   # Kalkulacja zmęczenia i obciążenia
@@ -366,8 +375,7 @@ Historia wykonanych treningów.
           "rating": "ok",       // Enum: good/ok/hard/skipped
           "rir": 2,             // Int: Rezerwa powtórzeń
           "tech": 8,            // Int: Ocena techniki (1-10)
-          "inferred": true,     // Bool: Czy system zgadł ocenę?
-          "painful": false      // Bool: Znacznik „Bolało”
+          "inferred": true      // Bool: Czy system zgadł ocenę?
         }
       ]
     }
@@ -403,6 +411,12 @@ Przechowuje relację emocjonalną i percepcyjną użytkownika z ćwiczeniem.
 ### 10. `user_exercise_stats`
 Analityka tempa:
 *   `avg_seconds_per_rep`: Średni czas wykonania jednego powtórzenia przez użytkownika. Używane przez silnik estymacji czasu.
+
+### 11. `user_exercise_limit_events`
+Zdarzenia, z których wynikają limity dawki (`db/2026-12-limity-a-tabela.sql`). Samych limitów nie zapisujemy.
+*   `exercise_id`, `session_id` (pusty przy zmianach z katalogu), `created_at` (data treningu albo decyzji).
+*   `kind`: `hard`, `easy`, `success`, `raise`, `raise_declined`, `promotion_declined`, `manual`, `clear`, `clear_ceiling`, `clear_floor`.
+*   `unit` (`sec`/`reps`), `sets`, `set_value` (jedna seria), `total_value` (suma), `phase`.
 ---
 
 ## ⌚ Integracja z Garmin Connect

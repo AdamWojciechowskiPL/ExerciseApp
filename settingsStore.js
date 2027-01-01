@@ -3,6 +3,7 @@ import { getToken } from './auth.js';
 import { callAPI } from './apiClient.js';
 import { historyStore } from './historyStore.js';
 import { PENDING_PLAN_REFRESH_KEY } from './clinicalContext.js';
+import { applyServerUpdate } from './doseLimits.js';
 import { applyServerSafetyBlock, getActiveSafetyBlock, raiseSafetyBlock, syncSafetyBlock } from './safetyGate.js';
 
 export const settingsStore = {
@@ -69,6 +70,7 @@ export const settingsStore = {
             state.userPreferences = data.userPreferences || {};
             state.blacklist = data.blacklist || [];
             state.overrides = data.overrides || {};
+            state.exerciseLimits = data.exerciseLimits || {};
 
             const cachedStats = localStorage.getItem('cachedUserStats');
             if (cachedStats) {
@@ -141,11 +143,13 @@ export const settingsStore = {
         sessionStorage.clear();
     },
 
-    async addToBlacklist(exerciseId, replacementId) {
-        await callAPI('manage-blacklist', {
+    // Bez zamiennika wskazanego przez użytkownika serwer sam poprawia plan.
+    async addToBlacklist(exerciseId, replacementId = null) {
+        const response = await callAPI('manage-blacklist', {
             method: 'POST',
             body: { exerciseId, replacementId }
         });
+        applyServerUpdate(response);
 
         if (!state.blacklist.includes(exerciseId)) state.blacklist.push(exerciseId);
     },

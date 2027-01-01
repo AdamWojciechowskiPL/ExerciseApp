@@ -9,8 +9,9 @@ const {
     findSafetyDataGaps
 } = require('../_clinical-rule-engine.js');
 const { calculateTiming } = require('../_pacing-engine.js');
-const { applyMicroLoading } = require('../_amps-engine.js');
-const { analyzePainResponse } = require('../_pain-monitoring.js');
+const { withLimits, isFloorProtected } = require('../_dose-limits.js');
+const { exceedsCeiling, isFloorActive, parseDose: parseLimitDose } = require('../../../shared/dose-limits-core.js');
+const { analyzePainResponse, isExplicitlyEasy } = require('../_pain-monitoring.js');
 const { derivePainZoneSet, normalizeStringArray, normalizeLowerSet, normalizeDiagnosisSet } = require('../_pain-taxonomy.js');
 const { validateTempoString, enforceTempoByPhaseIntent, SAFE_FALLBACK_TEMPO } = require('../_tempo-validator.js');
 const { normalizeCanonicalArray } = require('../_wizard-canonical.js');
@@ -35,8 +36,6 @@ const MAX_SETS_MOBILITY = 3;
 const GLOBAL_MAX_REPS = 25;
 const MAX_BUCKET_CAPACITY = 120;
 const DIRECTIONAL_BIAS_PENALTY_MULTIPLIER = 0.82;
-const DIFFICULTY_RATING_SOFT_PENALTY = 0.88;
-const DIFFICULTY_RATING_SOFT_BONUS = 1.07;
 // Jedno „nie lubię” to -30 punktów (waga 0,6), dwa: 0,2. Ćwiczenie nie znika, bo zakaz ma osobny przycisk.
 const AFFINITY_LIKE_FACTOR = 0.01;
 const AFFINITY_DISLIKE_FACTOR = 0.4 / 30;
@@ -629,13 +628,12 @@ function calculateScoreComponents(ex, section, userData, ctx, categoryWeights, s
     let affinity = 1.0;
     let phaseFit = 1.0;
     let rehabAdjust = 1.0;
-    let difficultyAdjust = 1.0;
     let fatigueAdjust = 1.0;
     let directionalBiasPenalty = 1.0;
     let kneeRomAdjust = 1.0;
 
     if (state.usedIds.has(ex.id)) {
-        return { base, sectionFit, painRelief, painSafety, goal, variety, affinity, phaseFit, rehabAdjust, difficultyAdjust, fatigueAdjust, directionalBiasPenalty, kneeRomAdjust, finalScore: 0 };
+        return { base, sectionFit, painRelief, painSafety, goal, variety, affinity, phaseFit, rehabAdjust, fatigueAdjust, directionalBiasPenalty, kneeRomAdjust, finalScore: 0 };
     }
 
     sectionFit = sectionCategoryFitMultiplier(section, cat);
@@ -646,31 +644,17 @@ function calculateScoreComponents(ex, section, userData, ctx, categoryWeights, s
 
     // Sympatia zmienia wybór tylko wśród ćwiczeń z tego samego filaru sesji, więc nie usuwa z planu
     // potrzebnej partii ciała. Reguły bezpieczeństwa działają wcześniej.
-    let pref = { score: 0, difficultyRating: 0 };
+    // Ocena trudności nie wpływa na dobór: dawki pilnują limity (shared/dose-limits-core.js).
     if (state.preferencesMap) {
-        pref = state.preferencesMap[ex.id] || pref;
-        const affScore = pref.score || 0;
+        const affScore = state.preferencesMap[ex.id]?.score || 0;
         const rawAffinityMultiplier = 1.0 + affScore * (affScore < 0 ? AFFINITY_DISLIKE_FACTOR : AFFINITY_LIKE_FACTOR);
         affinity = clamp(rawAffinityMultiplier, AFFINITY_MULTIPLIER_MIN, AFFINITY_MULTIPLIER_MAX);
-    }
-
-    // difficulty_rating pozostaje miękkim, wtórnym sygnałem rankingowym.
-    // Wagi są asymetryczne: mocniejsza kara za "hard" niż bonus za "easy",
-    // aby szybciej odsuwać ćwiczenia zgłaszane jako zbyt trudne, ale bez naruszania guardrails.
-    // Nie zastępuje mechanik AMPS (micro_dose / devolution) ani klinicznych filtrów bezpieczeństwa.
-    const difficultyRating = Number(pref.difficultyRating);
-    if (difficultyRating === 1) {
-        difficultyAdjust = DIFFICULTY_RATING_SOFT_PENALTY;
-        // Priorytet sygnału "za trudne": dodatni affinity nie może dać bonusu netto.
-        affinity = Math.min(affinity, 1.0);
-    } else if (difficultyRating === -1) {
-        difficultyAdjust = DIFFICULTY_RATING_SOFT_BONUS;
     }
 
     if (phaseContext) {
         phaseFit = calculatePhaseFit(ex, phaseContext);
         if (phaseFit === 0) {
-            return { base, sectionFit, painRelief, painSafety, goal, variety, affinity, phaseFit, rehabAdjust, difficultyAdjust, fatigueAdjust, directionalBiasPenalty, kneeRomAdjust, finalScore: 0 };
+            return { base, sectionFit, painRelief, painSafety, goal, variety, affinity, phaseFit, rehabAdjust, fatigueAdjust, directionalBiasPenalty, kneeRomAdjust, finalScore: 0 };
         }
     }
 
@@ -707,11 +691,11 @@ function calculateScoreComponents(ex, section, userData, ctx, categoryWeights, s
         kneeRomAdjust *= ex.kneeRomSoftPenalty;
     }
 
-    let finalScore = base * sectionFit * painRelief * painSafety * goal * variety * affinity * phaseFit * rehabAdjust * difficultyAdjust * fatigueAdjust * directionalBiasPenalty * kneeRomAdjust;
+    let finalScore = base * sectionFit * painRelief * painSafety * goal * variety * affinity * phaseFit * rehabAdjust * fatigueAdjust * directionalBiasPenalty * kneeRomAdjust;
     finalScore = Math.max(0, finalScore);
 
     return {
-        base, sectionFit, painRelief, painSafety, goal, variety, affinity, phaseFit, rehabAdjust, difficultyAdjust, fatigueAdjust, directionalBiasPenalty, kneeRomAdjust, finalScore
+        base, sectionFit, painRelief, painSafety, goal, variety, affinity, phaseFit, rehabAdjust, fatigueAdjust, directionalBiasPenalty, kneeRomAdjust, finalScore
     };
 }
 
@@ -860,7 +844,7 @@ function parseDose(repsOrTime) {
     return { value: isMinutes ? value * 60 : value, isTime, isMinutes, perSide, isNumeric: Number.isFinite(value) };
 }
 
-// Ostatni krok wyliczania dawki: limit z bazy obowiązuje po wszystkich mnożnikach.
+// Limit z bazy obowiązuje po wszystkich mnożnikach.
 function applyDoseLimits(ex, repsOrTime) {
     const dose = parseDose(repsOrTime);
     if (!dose.isNumeric) return repsOrTime;
@@ -875,12 +859,27 @@ function applyDoseLimits(ex, repsOrTime) {
     return `${clamp(dose.value, 1, max)}${suffix}`;
 }
 
-function prescribeForExercise(ex, section, ...rest) {
-    const rx = calculatePrescription(ex, section, ...rest);
-    return { ...rx, reps_or_time: applyDoseLimits(ex, rx.reps_or_time) };
+/** Warunki, w których działa dolna granica dawki ćwiczenia. */
+const floorContextFor = (ex, ctx, phaseContext, historyMap, wave) => ({
+    phaseId: phaseContext?.phaseId,
+    isLightDay: wave < dayIntensity.LIGHT_WAVE_BELOW,
+    isProtected: isFloorProtected(ctx, phaseContext?.phaseId),
+    lastDoneAt: historyMap?.[ex.id]?.date
+});
+
+// Ostatni krok wyliczania dawki: najpierw maksimum z bazy, potem limity z ocen użytkownika.
+function prescribeForExercise(ex, section, userData, ctx, categoryWeights, fatigueState, targetMin, rpeModifier = 1.0, phaseContext = null, historyMap = {}, undulationFactor = 1.0) {
+    const rx = calculatePrescription(ex, section, userData, ctx, categoryWeights, fatigueState, targetMin, rpeModifier, phaseContext, historyMap, undulationFactor);
+    rx.reps_or_time = applyDoseLimits(ex, rx.reps_or_time);
+
+    const limited = withLimits({ ...ex, ...rx }, ctx?.doseLimits?.[ex.id], floorContextFor(ex, ctx, phaseContext, historyMap, undulationFactor));
+    for (const field of ['sets', 'reps_or_time', 'plannedDose', 'limitedByCeiling']) {
+        if (limited[field] !== undefined) rx[field] = limited[field];
+    }
+    return rx;
 }
 
-function calculatePrescription(ex, section, userData, ctx, categoryWeights, fatigueState, targetMin, rpeModifier = 1.0, phaseContext = null, historyMap = {}, undulationFactor = 1.0) {
+function calculatePrescription(ex, section, userData, ctx, categoryWeights, fatigueState, targetMin, rpeModifier, phaseContext, historyMap, undulationFactor) {
     const phaseId = phaseContext?.phaseId || 'capacity';
     const phaseConfig = phaseContext?.config || {};
     const prescriptionConfig = phaseConfig.prescription || {};
@@ -916,7 +915,6 @@ function calculatePrescription(ex, section, userData, ctx, categoryWeights, fati
 
     // ... (reszta logiki sets/reps bez zmian) ...
     let sets = 1;
-    let volumeLocked = false;
     if (section === 'warmup') { sets = 2; }
     else if (section === 'cooldown') { sets = 1; }
     else {
@@ -928,11 +926,8 @@ function calculatePrescription(ex, section, userData, ctx, categoryWeights, fati
         sets = Math.max(2, Math.round(sets * undulationFactor));
     }
 
-    if (section === 'main' && !isDeload && historyMap && historyMap[ex.id]) {
-        const adjustedSets = Math.max(1, applyMicroLoading(sets, historyMap[ex.id], { painStatus: ctx?.painStatus }));
-        volumeLocked = adjustedSets < sets;
-        sets = adjustedSets;
-    }
+    // Po jawnej ocenie „za łatwe” i przy zielonym statusie bólu dochodzi jedna seria.
+    if (section === 'main' && !isDeload && isExplicitlyEasy(historyMap?.[ex.id]) && ctx?.painStatus === 'green') sets += 1;
 
     if (isDeload) { sets = Math.max(1, Math.floor(sets * 0.6)); }
 
@@ -1028,7 +1023,6 @@ function calculatePrescription(ex, section, userData, ctx, categoryWeights, fati
     return {
         sets: String(sets),
         reps_or_time: repsOrTime,
-        volumeLocked,
         tempo_or_iso: selectedTempo,
         restFactor: prescriptionConfig.restFactor || 1.0,
         restAfterExercise: phaseAdjustedRest,
@@ -1112,7 +1106,14 @@ function estimateSessionDurationSeconds(session, userData, paceMap) {
     return total;
 }
 
+// Dawka zmieniona z powodu czasu treningu nie wynika już z limitu, więc pierwotnej nie przywracamy.
+function forgetPlannedDose(ex) {
+    delete ex.plannedDose;
+    delete ex.limitedByCeiling;
+}
+
 function updateExValue(ex, newVal, isTime) {
+    forgetPlannedDose(ex);
     if (isTime) ex.reps_or_time = `${newVal} s`;
     else ex.reps_or_time = String(newVal);
     if (ex.is_unilateral && !ex.reps_or_time.includes('/str')) { ex.reps_or_time += "/str."; }
@@ -1127,12 +1128,14 @@ function countRounds(ex) {
 }
 
 function dropRound(ex) {
+    forgetPlannedDose(ex);
     const rounds = countRounds(ex) - 1;
     ex.sets = String(isOneSided(ex) ? rounds * 2 : rounds);
 }
 
 // Kolejność skracania: serie do dwóch (na stronę), potem powtórzenia lub czas, dopiero na końcu ostatnia para serii i ćwiczenia.
-function shrinkSessionToTarget(session, userData, paceMap, targetMin) {
+// isHeld: ćwiczenia z dolną granicą dawki, skracane dopiero wtedy, gdy w innych nie ma już czego skracać.
+function shrinkSessionToTarget(session, userData, paceMap, targetMin, isHeld = () => false) {
     const targetSec = targetMin * 60;
     const toleranceSec = 60;
     const userRestFactor = toNumber(userData?.restTimeFactor, 1.0);
@@ -1143,46 +1146,34 @@ function shrinkSessionToTarget(session, userData, paceMap, targetMin) {
         const currentDur = estimateSessionDurationSeconds(session, userData, paceMap);
         if (currentDur <= targetSec + toleranceSec) return;
 
-        let setsReduced = false;
-        for (const sec of sections) {
-            if (!session[sec]) continue;
-            let candidate = null;
-            let maxDur = -1;
-            for (const ex of session[sec]) {
-                if (countRounds(ex) > 2) {
-                    const dur = estimateExerciseDurationSeconds(ex, userData, paceMap, userRestFactor);
-                    if (dur > maxDur) { maxDur = dur; candidate = ex; }
+        const shorten = (canReduce) => {
+            for (const sec of sections) {
+                if (!session[sec]) continue;
+                let candidate = null;
+                let maxDur = -1;
+                for (const ex of session[sec].filter(canReduce)) {
+                    if (countRounds(ex) > 2) {
+                        const dur = estimateExerciseDurationSeconds(ex, userData, paceMap, userRestFactor);
+                        if (dur > maxDur) { maxDur = dur; candidate = ex; }
+                    }
                 }
+                if (candidate) { dropRound(candidate); return true; }
             }
-            if (candidate) { dropRound(candidate); setsReduced = true; break; }
-        }
-        if (setsReduced) { safetyLoop++; continue; }
 
-        let fineTuned = false;
-        for (const sec of ['main', 'cooldown']) {
-            if (!session[sec]) continue;
-            for (const ex of session[sec]) {
+            let fineTuned = false;
+            for (const ex of [...(session.main || []), ...(session.cooldown || [])].filter(canReduce)) {
                 const dose = parseDose(ex.reps_or_time);
-                let changed = false;
-                if (dose.isTime) {
-                    let s = dose.value;
-                    if (s >= 45) { s -= 15; updateExValue(ex, s, true); changed = true; }
-                } else {
-                    let r = dose.value || 10;
-                    if (r >= 8) { r -= 2; updateExValue(ex, r, false); changed = true; }
-                }
-                if (changed) fineTuned = true;
+                const value = dose.value || 10;
+                if (dose.isTime && value >= 45) { updateExValue(ex, value - 15, true); fineTuned = true; }
+                if (!dose.isTime && value >= 8) { updateExValue(ex, value - 2, false); fineTuned = true; }
             }
-        }
-        if (fineTuned) { safetyLoop++; continue; }
+            if (fineTuned) return true;
 
-        let desperateSets = false;
-        if (session.main) {
-            for (const ex of session.main) {
-                if (countRounds(ex) > 1) { dropRound(ex); desperateSets = true; break; }
-            }
-        }
-        if (desperateSets) { safetyLoop++; continue; }
+            const lastPair = (session.main || []).filter(canReduce).find((ex) => countRounds(ex) > 1);
+            if (lastPair) dropRound(lastPair);
+            return Boolean(lastPair);
+        };
+        if (shorten((ex) => !isHeld(ex)) || shorten(isHeld)) { safetyLoop++; continue; }
 
         if (session.main && session.main.length > 1) { session.main.pop(); safetyLoop++; continue; }
         break;
@@ -1210,7 +1201,7 @@ function expandSessionToTarget(session, candidates, userData, ctx, categoryWeigh
             const candidatesForMoreSets = session.main
                 .filter(ex => {
                     const currentSets = parseInt(ex.sets, 10) || 1;
-                    if (ex.volumeLocked) return false;
+                    if (ex.limitedByCeiling || exceedsCeiling({ ...ex, sets: currentSets + 1 }, ctx?.doseLimits?.[ex.id])) return false;
                     if (ex.conditioning_style === 'interval') return false;
                     if (isBreathingCategory(ex.category_id)) return false;
                     return currentSets < maxSetsOf(ex);
@@ -1220,6 +1211,7 @@ function expandSessionToTarget(session, candidates, userData, ctx, categoryWeigh
             if (candidatesForMoreSets.length > 0) {
                 const targetEx = candidatesForMoreSets[0];
                 const currentSets = parseInt(targetEx.sets, 10);
+                forgetPlannedDose(targetEx);
                 targetEx.sets = String(currentSets + 1);
                 volumeIncreased = true;
             }
@@ -1271,6 +1263,7 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
         candidates, progressionMap?.overridesByOriginal,
         (ex) => calculatePhaseFit(ex, phaseContext) > 0 && structure.structureFactor(ex, 'main', userData, todayState) > 0
     );
+    const hasActiveFloor = (ex, context) => isFloorActive(ctx.doseLimits?.[ex.id]?.[parseLimitDose(ex.reps_or_time)?.unit]?.floor, context);
     // Przy silnym lub nasilonym bólu, w rehabilitacji i regeneracji nie ma nowości ani mocnych dni.
     const isProtected = ctx.isSevere || ['amber', 'red'].includes(ctx.painStatus)
         || [PHASE_IDS.REHAB, PHASE_IDS.DELOAD].includes(phaseContext.phaseId);
@@ -1289,6 +1282,7 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
             rpeStatus: rpeData.label,
             fatigueProfile: fatigueProfile,
             currentPhase: phaseContext.phaseId,
+            isFloorProtected: isFloorProtected(ctx, phaseContext.phaseId),
             overrideMode: phaseContext.isOverride ? phaseContext.phaseId : null,
             anchors: Array.from(anchorFamilies)
         }
@@ -1350,7 +1344,7 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
         }
 
         expandSessionToTarget(session, pool, userData, ctx, categoryWeights, sState, pZones, paceMap, fatigueProfile, fatigueState, targetMin, rpeData.volumeModifier, phaseContext, historyMap, wave);
-        shrinkSessionToTarget(session, userData, paceMap, targetMin);
+        shrinkSessionToTarget(session, userData, paceMap, targetMin, (ex) => hasActiveFloor(ex, floorContextFor(ex, ctx, phaseContext, historyMap, wave)));
         session.main = structure.orderMain(session.main, preferencesMap);
         return { session, usage: sState, load: dayIntensity.sessionLoad(session, { preferencesMap, paceMap, userData }) };
     };
@@ -1394,6 +1388,7 @@ function buildRollingPlan(candidates, categoryWeights, userData, ctx, userId, hi
             session.title = `Trening ${currentDate.toLocaleDateString('pl-PL', { weekday: 'long' })}${intensityLabel} ${sessionTitleSuffix}`.trim();
             session.date = dateString;
             session.type = 'workout';
+            session.intensity = intensity.level;
             ['warmup', 'main', 'cooldown'].forEach((sec) => session[sec].forEach((ex) => lastPlannedDay.set(ex.id, structure.toDayNumber(dateString))));
             sessionIndex++;
             const finalDur = Math.round(estimateSessionDurationSeconds(session, userData, paceMap) / 60);
@@ -1451,6 +1446,7 @@ module.exports = {
     normalizeExerciseRow,
     safeBuildUserContext,
     filterExerciseCandidates,
+    calculatePhaseFit,
     buildDynamicCategoryWeights,
     calculateScoreComponents,
     scoreExercise,

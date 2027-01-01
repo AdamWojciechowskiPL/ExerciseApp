@@ -1,7 +1,7 @@
 // ExerciseApp/ui/screens/dashboard.js
 import { state } from '../../state.js';
 import { containers } from '../../dom.js';
-import { getHydratedDay, getISODate, calculateSmartDuration, savePlanToStorage } from '../../utils.js';
+import { getHydratedDay, getISODate, calculateSmartDuration, savePlanToStorage, clearPlanFromStorage } from '../../utils.js';
 import { getIsCasting, sendUserStats } from '../../cast.js';
 import { getGamificationState } from '../../gamification.js';
 import { startModifiedTraining } from '../../training.js';
@@ -14,26 +14,12 @@ import {
     generateSkeletonDashboardHTML
 } from '../templates.js';
 import { renderPreTrainingScreen, renderProtocolStart } from './training.js';
-import { renderDayDetailsScreen } from './history.js';
 import { generateBioProtocol } from '../../protocolGenerator.js';
-import { renderMoveDayModal, renderDetailAssessmentModal } from '../modals.js';
+import { renderMoveDayModal } from '../modals.js';
 import dataStore from '../../dataStore.js';
 import { initWizard } from '../wizard.js';
 import { handleHistoryInteractions } from '../historyInteractions.js';
 import { generateSafetyBlockHTML, getActiveSafetyBlock } from '../../safetyGate.js';
-
-// --- POMOCNICZE FUNKCJE STORAGE ---
-// savePlanToStorage is now imported from utils.js
-
-const getStorageKey = (date) => `todays_plan_cache_${date}`;
-
-export const clearPlanFromStorage = () => {
-    const today = getISODate(new Date());
-    try {
-        localStorage.removeItem(getStorageKey(today));
-        state.todaysDynamicPlan = null;
-    } catch (e) { console.error("Błąd czyszczenia planu:", e); }
-};
 
 // --- LOGIKA MODYFIKACJI PLANU ---
 
@@ -405,24 +391,7 @@ export const renderMainScreen = async (isLoading = false) => {
         containers.days.appendChild(missionWrapper);
         clearPlanFromStorage();
 
-        // 1. Nawigacja do szczegółów
-        const detailsBtn = missionWrapper.querySelector('.view-details-btn');
-        if (detailsBtn) detailsBtn.addEventListener('click', () => renderDayDetailsScreen(todayISO, () => { navigateTo('main'); renderMainScreen(); }));
-
-
-
-        // 2. Event Listener dla Karty (Delegacja Zdarzeń)
-        missionWrapper.addEventListener('click', async (e) => {
-            const handledBySharedHistoryLayer = await handleHistoryInteractions(e, {
-                root: missionWrapper,
-                fallbackSessionId: completedSession.sessionId,
-                openDetailAssessmentModal: renderDetailAssessmentModal
-            });
-
-            if (handledBySharedHistoryLayer) {
-                return;
-            }
-        });
+        missionWrapper.addEventListener('click', (e) => handleHistoryInteractions(e, { root: missionWrapper }));
 
     } else if (todayPlanEntry.type === 'rest') {
         const cardWrapper = document.createElement('div');

@@ -9,41 +9,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { requireApp } = require('./_test_helpers.v2');
 
-const amps = requireApp('_amps-engine.js');
 const plan = requireApp('generate-plan.js');
 const authHelper = requireApp('netlify/functions/_auth-helper.js');
-
-function makeMockClient({
-  existingOverride = null,
-  parentExercise = null,
-  currentExercise = null,
-  nextExercise = null
-} = {}) {
-  const calls = [];
-  return {
-    calls,
-    async query(sql, params) {
-      calls.push({ sql, params });
-      const s = String(sql).toLowerCase();
-
-      if (s.includes('from user_plan_overrides') && s.includes('limit 1')) {
-        return { rows: existingOverride ? [existingOverride] : [] };
-      }
-
-      if (s.includes('from exercises where next_progression_id = $1')) {
-        return { rows: parentExercise ? [parentExercise] : [] };
-      }
-
-      if (s.includes('from exercises where id = $1')) {
-        if (currentExercise) return { rows: [currentExercise] };
-        if (nextExercise) return { rows: [nextExercise] };
-        return { rows: [] };
-      }
-
-      return { rows: [], rowCount: 1 };
-    }
-  };
-}
 
 function makeDbExercise({ id, name, category = 'core_stability', difficulty = 2, nextProgressionId = null }) {
   return {
@@ -72,99 +39,6 @@ function makeDbExercise({ id, name, category = 'core_stability', difficulty = 2,
     calculated_timing: { rest_sec: 40, transition_sec: 6 }
   };
 }
-
-test('AMPS E2E: first hard signal creates micro_dose override (without devolution)', async () => {
-  const client = makeMockClient();
-  const sessionLog = [{
-    status: 'completed',
-    isRest: false,
-    exerciseId: 'ex-hard',
-    name: 'Hard Exercise',
-    rating: 'hard',
-    rir: 0,
-    tech: 6
-  }];
-
-  const adaptation = await amps.analyzeAndAdjustPlan(client, 'user-1', sessionLog);
-
-  assert.equal(adaptation?.type, 'micro_dose');
-  const insertedMicroDose = client.calls.some((c) =>
-    c.sql.toLowerCase().includes("'micro_dose'") && c.params?.[1] === 'ex-hard'
-  );
-  assert.equal(insertedMicroDose, true, 'first hard signal should persist micro_dose override');
-});
-
-test('AMPS E2E: repeated hard signal after micro_dose creates devolution override', async () => {
-  const client = makeMockClient({
-    existingOverride: { adjustment_type: 'micro_dose', replacement_exercise_id: 'ex-hard' },
-    parentExercise: { id: 'ex-easier', name: 'Easier Variant' }
-  });
-
-  const sessionLog = [{
-    status: 'completed',
-    isRest: false,
-    exerciseId: 'ex-hard',
-    name: 'Hard Exercise',
-    rating: 'hard',
-    rir: 0,
-    tech: 4
-  }];
-
-  const adaptation = await amps.analyzeAndAdjustPlan(client, 'user-1', sessionLog);
-
-  assert.equal(adaptation?.type, 'devolution');
-  assert.equal(adaptation?.newId, 'ex-easier');
-  const insertedDevolution = client.calls.some((c) =>
-    c.sql.toLowerCase().includes("'devolution'") && c.params?.[1] === 'ex-hard' && c.params?.[2] === 'ex-easier'
-  );
-  assert.equal(insertedDevolution, true, 'repeated hard signal should persist devolution override');
-});
-
-test('AMPS E2E: evolution needs two consecutive easy sessions and green pain status', async () => {
-  const client = makeMockClient({
-    currentExercise: { id: 'ex-base', name: 'Base Variant', next_progression_id: 'ex-next' },
-    nextExercise: { id: 'ex-next', name: 'Next Variant' }
-  });
-
-  const sessionLog = [{
-    status: 'completed',
-    isRest: false,
-    exerciseId: 'ex-base',
-    name: 'Base Variant',
-    difficultyDeviation: 'easy',
-    rir: 4,
-    tech: 9
-  }];
-  const previousSessions = [{ logs: [{ ...sessionLog[0] }] }];
-
-  assert.equal(await amps.analyzeAndAdjustPlan(client, 'user-1', sessionLog, { painStatus: 'green' }), null, 'one easy session is not enough');
-  assert.equal(await amps.analyzeAndAdjustPlan(client, 'user-1', sessionLog, { painStatus: 'unknown', previousSessions }), null, 'unknown pain status blocks progression');
-
-  const adaptation = await amps.analyzeAndAdjustPlan(client, 'user-1', sessionLog, { painStatus: 'green', previousSessions });
-
-  assert.equal(adaptation?.type, 'evolution');
-  assert.equal(adaptation?.newId, 'ex-next');
-});
-
-test('AMPS E2E: generator respects micro_dose override via forced volume reduction', () => {
-  const ex = makeDbExercise({ id: 'ex-md', name: 'Micro Dose Candidate' });
-
-  const rx = plan.prescribeForExercise(
-    ex,
-    'main',
-    { exercise_experience: 'regular' },
-    {},
-    {},
-    'normal',
-    30,
-    1.0,
-    { phaseId: 'capacity', config: { prescription: { sets: '3' } } },
-    { 'ex-md': { forceMicroDose: true } },
-    1.0
-  );
-
-  assert.equal(Number.parseInt(rx.sets, 10), 2, 'micro_dose override should reduce sets by 1');
-});
 
 test('AMPS E2E: generator respects devolution override in plan selection', async () => {
   const original = makeDbExercise({ id: 'ex-hard', name: 'Hard Variant', difficulty: 3 });

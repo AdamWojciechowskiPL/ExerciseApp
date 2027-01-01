@@ -218,102 +218,6 @@
     gap: 0.5vh;
 }
 
-.focus-progress-container {
-    width: 100%;
-    display: flex;
-    gap: 5px;
-    margin-bottom: 6px;
-    flex-shrink: 0;
-}
-
-.progress-group {
-    flex: 1 1 0;
-    min-width: 10px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-}
-
-.progress-segments {
-    width: 100%;
-    height: 8px;
-    display: flex;
-    gap: 2px;
-    background: rgba(0, 0, 0, 0.2);
-    border-radius: 4px;
-}
-
-/* Sylwetka: jasne pole to trenowany obszar ciała. */
-.body-figure {
-    height: 22px;
-    width: 10px;
-    flex-shrink: 0;
-}
-
-.body-zone {
-    fill: rgba(255, 255, 255, 0.25);
-}
-
-.body-zone.is-trained {
-    fill: var(--gold-color);
-}
-
-.progress-group .body-figure {
-    opacity: 0.45;
-    transition: opacity 0.3s ease;
-}
-
-.progress-group.completed .body-figure {
-    opacity: 0.8;
-}
-
-.progress-group.current .body-figure {
-    opacity: 1;
-}
-
-.progress-group.completed .body-zone.is-trained {
-    fill: var(--accent-color);
-}
-
-.exercise-profile {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    padding: 0 8px;
-}
-
-.exercise-profile .body-figure {
-    height: 40px;
-    width: 18px;
-}
-
-.exercise-profile-text {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    line-height: 1.25;
-}
-
-.exercise-profile-text strong {
-    font-size: 1rem;
-}
-
-.exercise-profile-text span {
-    font-size: 0.8rem;
-    opacity: 0.8;
-}
-
-.exercise-profile-text strong,
-.exercise-profile-text span {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
 .spinner-dots {
     width: 30px;
     height: 30px;
@@ -323,75 +227,14 @@
     animation: spin 1s linear infinite;
 }
 
-.progress-segment {
-    flex: 1;
-    background-color: rgba(255, 255, 255, 0.15);
-    border-radius: 2px;
-    transition: all 0.3s ease;
-    position: relative;
-}
-
-.progress-segment.section-warmup {
-    background-color: rgba(233, 196, 106, 0.3);
-}
-
-.progress-segment.section-main {
-    background-color: rgba(148, 210, 189, 0.32);
-}
-
-.progress-segment.section-cooldown {
-    background-color: rgba(148, 210, 189, 0.3);
-}
-
-.progress-segment.completed.section-warmup {
-    background-color: var(--gold-color);
-}
-
-.progress-segment.completed.section-main {
-    background-color: #2ec4b6;
-}
-
-.progress-segment.completed.section-cooldown {
-    background-color: var(--accent-color);
-}
-
-.progress-segment.active {
-    background-color: #fff !important;
-    box-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
-    transform: scaleY(1.3);
-}
-
-.progress-segment.rest-pulse {
-    animation: rest-pulse 1.5s infinite;
-}
-
-@keyframes rest-pulse {
-    0% {
-        opacity: 0.3;
-    }
-
-    50% {
-        opacity: 0.8;
-        box-shadow: 0 0 5px rgba(255, 255, 255, 0.5);
-    }
-
-    100% {
-        opacity: 0.3;
-    }
-}
-
-.progress-segment.paused-active {
-    background-color: #aaa !important;
-    animation: none;
-}
-
+/* Wiersz nie zajmuje miejsca: czas ćwiczenia stoi między przyciskiem zamknięcia a zegarem treningu. */
 .focus-header-minimal {
     display: flex;
     justify-content: space-between;
     align-items: center;
     width: 100%;
-    margin-bottom: 0;
-    padding-left: 0;
+    height: 36px;
+    margin-bottom: -36px;
     flex-shrink: 0;
 }
 
@@ -417,7 +260,7 @@
     font-family: monospace;
     font-variant-numeric: tabular-nums;
     opacity: 0.6;
-    font-size: 1rem;
+    font-size: 0.8rem;
     font-weight: 600;
 }
 
@@ -433,7 +276,7 @@
 }
 
 #focus-timer-display {
-    font-size: clamp(6rem, 28vw, 14rem);
+    font-size: clamp(5rem, 28vw, 14rem);
     font-weight: 400;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     font-variant-numeric: tabular-nums;
@@ -441,6 +284,11 @@
     margin: 0;
     text-align: center;
     letter-spacing: -0.03em;
+}
+
+/* Od 10 minut czas ma pięć znaków i bez zmniejszenia zachodzi na zegar treningu. */
+#focus-timer-display.long-time {
+    font-size: clamp(4.1rem, 23vw, 12rem);
 }
 
 .rep-based-text {

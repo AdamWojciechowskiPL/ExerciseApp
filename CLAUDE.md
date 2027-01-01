@@ -22,6 +22,7 @@ Prywatna PWA treningowo-rehabilitacyjna (pacjent = właściciel). Vanilla JS (ES
 | Generator planu | `netlify/functions/generate-plan.js`, `generate-plan/` |
 | Zapis sesji | `netlify/functions/save-session.js`, `save-session/` |
 | Reguły kliniczne | `netlify/functions/_*.js`, `shared/clinical-core/`, `clinicalEngine.js`, `safetyGate.js` |
+| Limity dawki | reguły: `shared/dose-limits-core.js`, serwer: `_dose-limits.js`, `_plan-patch.js`, `save-session/limits-service.js`, telefon: `doseLimits.js`, opis: `docs/plan-limity-dawki.md` |
 | Telewizor (Google Cast) | `cast.js`, `receiver/` |
 | Garmin Connect | `netlify/functions/garmin-upload.js`, `_garmin-client.js`, `_fit-activity.js`, `ui/garminSync.js`, `shared/garmin-sync.mjs` |
 | Testy | `tests/test_*.js` (uruchamia `tests/run.js`) |

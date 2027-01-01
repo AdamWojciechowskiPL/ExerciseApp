@@ -212,6 +212,7 @@ const UI = {
         sessionCount: document.getElementById('tv-session-count')
     },
     training: {
+        progressBar: document.getElementById('tv-progress-bar'),
         sectionName: document.getElementById('section-name'),
         timer: document.getElementById('timer'),
         timerContainer: document.querySelector('.timer-display'),
@@ -250,6 +251,10 @@ context.addCustomMessageListener(CUSTOM_NAMESPACE, (event) => {
             }
             break;
 
+        case 'UPDATE_PROGRESS':
+            UI.training.progressBar.innerHTML = message.payload.html;
+            break;
+
         case 'SHOW_IDLE':
             showScreen('idle');
             context.setApplicationState("Gotowy");
@@ -284,7 +289,8 @@ function updateTrainingUI(data) {
     if (data.exerciseName) UI.training.exerciseName.textContent = data.exerciseName;
     if (data.exerciseDetails) UI.training.exerciseDetails.textContent = data.exerciseDetails;
     if (data.nextExercise) UI.training.nextExercise.textContent = data.nextExercise;
-    updateNextSetup(data.nextSetup || []);
+    // Co sekundę przychodzi sam czas; bez listy ikony zostają.
+    if (data.nextSetup) updateNextSetup(data.nextSetup);
 
     if (data.isRest !== undefined) {
         if (data.isRest) {
@@ -307,6 +313,7 @@ function updateTrainingUI(data) {
             UI.training.animationContainer.classList.add('hidden');
             lastRenderedSvg = null;
         }
+        UI.screens.training.classList.toggle('no-animation', !newSvg);
     }
 }
 

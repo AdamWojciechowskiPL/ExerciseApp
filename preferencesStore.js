@@ -1,5 +1,6 @@
 import { state } from './state.js';
 import { callAPI } from './apiClient.js';
+import { applyServerUpdate } from './doseLimits.js';
 
 const SCORE_LIKE = 15;
 const SCORE_DISLIKE = -30;
@@ -22,10 +23,6 @@ export const preferencesStore = {
 
         if (action === 'set') {
             state.userPreferences[exerciseId].score = value;
-        } else if (action === 'set_difficulty') {
-            state.userPreferences[exerciseId].difficulty = value;
-        } else if (action === 'reset_difficulty') {
-            state.userPreferences[exerciseId].difficulty = 0;
         } else {
             let current = state.userPreferences[exerciseId].score || 0;
             if (action === 'like') current += SCORE_LIKE;
@@ -39,11 +36,28 @@ export const preferencesStore = {
             const response = await callAPI('update-preference', { method: 'POST', body: { exerciseId, action, value } });
             if (response) {
                 if (response.newScore !== undefined) state.userPreferences[exerciseId].score = response.newScore;
-                if (response.newDifficulty !== undefined) state.userPreferences[exerciseId].difficulty = response.newDifficulty;
             }
             return response;
         } catch (error) {
             console.error('Update pref failed:', error);
         }
+    },
+
+    /** Zmiana limitów z katalogu: set_ceiling { unit, set, total }, clear_ceiling { unit }, clear_floor { unit }, clear. */
+    async changeExerciseLimits(exerciseId, action, values = {}) {
+        applyServerUpdate(await callAPI('exercise-limits', { method: 'POST', body: { exerciseId, action, ...values } }));
+        if (action === 'clear' && state.userPreferences[exerciseId]) state.userPreferences[exerciseId].difficulty = 0;
+    },
+
+    async restoreVariant(exerciseId) {
+        await callAPI('exercise-limits', { method: 'POST', body: { exerciseId, action: 'restore_variant' } });
+        delete state.overrides[exerciseId];
+    },
+
+    /** Odpowiedź na pytanie po treningu: type 'raise' | 'devolution' | 'evolution'. */
+    async answerProposal({ exerciseId, type, sessionId, unit }, accept) {
+        const response = await callAPI('adaptation-decision', { method: 'POST', body: { exerciseId, type, sessionId, unit, accept } });
+        applyServerUpdate(response);
+        if (response?.override) state.overrides[response.override.originalId] = response.override.replacementId;
     }
 };

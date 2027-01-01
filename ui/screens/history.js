@@ -5,7 +5,6 @@ import { getISODate } from '../../utils.js';
 import { showLoader, hideLoader, navigateTo } from '../core.js';
 import { generateSessionCardHTML } from '../templates.js';
 import dataStore from '../../dataStore.js';
-import { renderDetailAssessmentModal } from '../modals.js'; // Import Modala
 import { handleHistoryInteractions } from '../historyInteractions.js';
 import { handleGarminClick } from '../garminSync.js';
 
@@ -72,7 +71,7 @@ export const renderDayDetailsScreen = (isoDate, customBackAction = null) => {
         return;
     }
     const date = new Date(isoDate);
-    const sessionsHtml = dayEntries.map(generateSessionCardHTML).join('');
+    const sessionsHtml = dayEntries.map((session) => generateSessionCardHTML(session, { canDelete: true })).join('');
 
     const backButtonLabel = customBackAction ? "Wróć" : "Wróć do Historii";
 
@@ -119,13 +118,7 @@ export const renderDayDetailsScreen = (isoDate, customBackAction = null) => {
             return;
         }
 
-        const handledBySharedHistoryLayer = await handleHistoryInteractions(e, {
-            root: contentContainer,
-            openDetailAssessmentModal: renderDetailAssessmentModal
-        });
-        if (handledBySharedHistoryLayer) {
-            return;
-        }
+        await handleHistoryInteractions(e, { root: contentContainer });
     });
 
     navigateTo('dayDetails');

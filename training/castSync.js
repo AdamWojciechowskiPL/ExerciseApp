@@ -1,6 +1,6 @@
 import { state } from '../state.js';
 import { focus } from '../dom.js';
-import { getIsCasting, sendTrainingStateUpdate } from '../cast.js';
+import { getIsCasting, sendProgressBar, sendTrainingStateUpdate } from '../cast.js';
 import { processSVG } from '../utils.js';
 import { getExerciseSetup } from './exerciseSetup.js';
 
@@ -22,9 +22,9 @@ export function syncStateToChromecast() {
     const payload = {
         sectionName: exercise.sectionName || '',
         timerValue: focus.timerDisplay?.textContent || '0:00',
-        exerciseName: exercise.isWork ? `${exercise.name} (Seria ${exercise.currentSet}/${exercise.totalSets})` : exercise.name,
+        exerciseName: exercise.name,
         exerciseDetails: exercise.isWork
-            ? `Cel: ${exercise.reps_or_time} | Tempo: ${exercise.tempo_or_iso}`
+            ? `Seria ${exercise.currentSet}/${exercise.totalSets} | Cel: ${exercise.reps_or_time} | Tempo: ${exercise.tempo_or_iso || 'Kontrolowane'}`
             : `Następne: ${(state.flatExercises[state.currentExerciseIndex + 1] || {}).name || ''}`,
         nextExercise: nextWorkExercise ? nextWorkExercise.name : 'Koniec',
         nextSetup: getExerciseSetup(nextWorkExercise),
@@ -32,5 +32,6 @@ export function syncStateToChromecast() {
         animationSvg: exercise.animationSvg ? processSVG(exercise.animationSvg) : null
     };
 
+    sendProgressBar(focus.progressContainer?.innerHTML || '');
     sendTrainingStateUpdate(payload);
 }

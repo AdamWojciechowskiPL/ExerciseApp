@@ -9,12 +9,16 @@ const ROOT = path.resolve(__dirname, '..');
 const EXERCISES = require(process.env.EXERCISES_FIXTURE || './fixtures/exercises.json');
 const byId = Object.fromEntries(EXERCISES.map((ex) => [ex.id, ex]));
 
-const db = { settings: undefined, sessions: [], overrides: [], writes: [] };
+const db = { settings: undefined, sessions: [], overrides: [], limitEvents: [], blacklist: [], writes: [] };
+const EVENT_COLUMNS = ['user_id', 'exercise_id', 'session_id', 'kind', 'unit', 'sets', 'set_value', 'total_value', 'phase', 'created_at'];
+const has = (list, id) => list.map(String).includes(String(id));
 
-function resetDb({ settings, sessions = [], overrides = [] } = {}) {
+function resetDb({ settings, sessions = [], overrides = [], limitEvents = [], blacklist = [] } = {}) {
     db.settings = settings;
     db.sessions = sessions;
     db.overrides = overrides;
+    db.limitEvents = limitEvents;
+    db.blacklist = blacklist;
     db.writes = [];
     db.beforeWrite = null; // zdarzenie z innego urządzenia tuż przed transakcją
 }
@@ -34,19 +38,59 @@ const client = {
             return { rows: [], rowCount: 1 };
         }
         if (q.startsWith('INSERT INTO training_sessions')) {
-            db.sessions.push({
+            const session = {
                 session_id: db.sessions.length + 1,
+                started_at: params[2],
                 completed_at: params[3],
                 session_data: JSON.parse(params[4])
-            });
+            };
+            db.sessions.push(session);
+            return { rows: [{ session_id: session.session_id }], rowCount: 1 };
+        }
+        if (q.startsWith('DELETE FROM training_sessions')) {
+            db.sessions = db.sessions.filter((s) => String(s.session_id) !== String(params[0]));
             return { rows: [], rowCount: 1 };
         }
+        if (q.startsWith('INSERT INTO user_exercise_limit_events')) {
+            const row = Object.fromEntries(EVENT_COLUMNS.map((column, i) => [column, params[i]]));
+            db.limitEvents.push({ ...row, event_id: db.limitEvents.length + 1 });
+            return { rows: [], rowCount: 1 };
+        }
+        if (q.startsWith('DELETE FROM user_exercise_limit_events')) {
+            const isRemoved = (e) => String(e.session_id) === String(params[1]) && (params.length < 3 || String(e.exercise_id) === String(params[2]));
+            const rows = db.limitEvents.filter(isRemoved);
+            db.limitEvents = db.limitEvents.filter((e) => !isRemoved(e));
+            return { rows, rowCount: rows.length };
+        }
+        if (q.includes('FROM user_exercise_limit_events')) {
+            return { rows: db.limitEvents.filter((e) => !params[1] || has(params[1], e.exercise_id)).sort((a, b) => new Date(a.created_at) - new Date(b.created_at)) };
+        }
+        if (q.startsWith('INSERT INTO user_plan_overrides')) {
+            db.overrides = db.overrides.filter((o) => o.original_exercise_id !== params[1]);
+            db.overrides.push({ original_exercise_id: params[1], replacement_exercise_id: params[2], adjustment_type: params[3], updated_at: new Date().toISOString() });
+            return { rows: [], rowCount: 1 };
+        }
+        if (q.startsWith('DELETE FROM user_plan_overrides')) {
+            db.overrides = db.overrides.filter((o) => o.original_exercise_id !== params[1]);
+            return { rows: [], rowCount: 1 };
+        }
+        if (q.startsWith('INSERT INTO user_exercise_blacklist')) {
+            db.blacklist.push(params[1]);
+            return { rows: [], rowCount: 1 };
+        }
+        if (q.includes('FROM user_exercise_blacklist')) return { rows: db.blacklist.map((id) => ({ exercise_id: id })) };
+        if (q.includes('AND started_at = $2')) return { rows: db.sessions.filter((s) => s.started_at === params[1]) };
+        if (q.includes('MAX(completed_at)')) return { rows: [{ last_done_at: newestFirst()[0]?.completed_at || null }] };
         if (q.startsWith('UPDATE training_sessions')) {
             const row = db.sessions.find((s) => String(s.session_id) === String(params[1]));
             if (row) row.session_data = JSON.parse(params[0]);
             return { rows: [], rowCount: row ? 1 : 0 };
         }
         if (/FROM exercises;?$/.test(q)) return { rows: EXERCISES };
+        if (q.includes('FROM exercises WHERE id = ANY')) return { rows: EXERCISES.filter((ex) => has(params[0], ex.id)) };
+        if (q.includes('FROM exercises WHERE next_progression_id =')) return { rows: EXERCISES.filter((ex) => ex.next_progression_id === params[0]) };
+        if (q.includes('FROM exercises WHERE category_id =')) return { rows: EXERCISES.filter((ex) => ex.category_id === params[0]) };
+        if (q.includes('(SELECT next_progression_id')) return { rows: EXERCISES.filter((ex) => ex.id === byId[params[0]]?.next_progression_id) };
         if (q.includes('FROM exercises WHERE id =')) {
             const ex = byId[params[0]];
             return { rows: ex ? [ex] : [] };
@@ -94,8 +138,8 @@ for (const level of ['log', 'warn', 'info']) console[level] = () => {};
 const app = (rel) => require(path.join(ROOT, rel));
 const fn = (name) => app(`netlify/functions/${name}`);
 
-async function call(name, body, method = 'POST') {
-    const res = await fn(name).handler({ httpMethod: method, headers: { authorization: 'Bearer test' }, queryStringParameters: {}, body: JSON.stringify(body) });
+async function call(name, body, method = 'POST', query = {}) {
+    const res = await fn(name).handler({ httpMethod: method, headers: { authorization: 'Bearer test' }, queryStringParameters: query, body: JSON.stringify(body) });
     let parsed = null;
     try { parsed = res.body ? JSON.parse(res.body) : null; } catch (_) { parsed = res.body; }
     return { status: res.statusCode, body: parsed, settings: db.settings };

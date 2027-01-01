@@ -31,6 +31,7 @@ export const state = {
 
     // NOWOŚĆ: Przechowywanie mapy nadpisań (Ewolucji/Dewolucji)
     overrides: {},
+    exerciseLimits: {}, // { [id]: limity dawki } z serwera; reguły: shared/dose-limits-core.js
 
     settings: { ...defaultSettings },
 

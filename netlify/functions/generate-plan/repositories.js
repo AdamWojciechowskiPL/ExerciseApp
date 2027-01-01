@@ -1,6 +1,7 @@
 'use strict';
 
-const { HARD_LOG_STATUS, PAIN_HISTORY_SESSIONS, isPainful, resolvePainAnswersAt } = require('../_pain-monitoring.js');
+const { PAIN_HISTORY_SESSIONS, resolvePainAnswersAt } = require('../_pain-monitoring.js');
+const { buildLimits, loadLimitEvents } = require('../_dose-limits.js');
 
 const RPE_TREND_SESSIONS = 3;
 
@@ -13,7 +14,7 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
         calculateFatigueProfile
     } = deps;
 
-    const [eR, bR, pR, hR, sR, recentSessionsR, oR, fatigueProfile, settingsR] = await Promise.all([
+    const [eR, bR, pR, hR, sR, recentSessionsR, oR, fatigueProfile, settingsR, limitEvents] = await Promise.all([
         client.query('SELECT * FROM exercises'),
         client.query('SELECT exercise_id FROM user_exercise_blacklist WHERE user_id = $1', [userId]),
         client.query('SELECT exercise_id, affinity_score, difficulty_rating FROM user_exercise_preferences WHERE user_id = $1', [userId]),
@@ -22,7 +23,8 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
         client.query(`SELECT completed_at, session_data->'feedback' as feedback FROM training_sessions WHERE user_id = $1 ORDER BY completed_at DESC LIMIT ${PAIN_HISTORY_SESSIONS}`, [userId]),
         client.query('SELECT original_exercise_id, replacement_exercise_id, adjustment_type, updated_at FROM user_plan_overrides WHERE user_id = $1', [userId]),
         calculateFatigueProfile(client, userId),
-        client.query('SELECT settings FROM user_settings WHERE user_id = $1', [userId])
+        client.query('SELECT settings FROM user_settings WHERE user_id = $1', [userId]),
+        loadLimitEvents(client, userId)
     ]);
 
     const exercises = eR.rows.map(r => normalizeExerciseRow(r, userData.exercise_experience));
@@ -32,6 +34,7 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
     const painData = analyzePainResponse(recentSessions, { painAnswersAt });
     const ctx = safeBuildUserContext(userData, painData);
     bR.rows.forEach(r => ctx.blockedIds.add(r.exercise_id));
+    ctx.doseLimits = buildLimits(limitEvents, exercises);
 
     const preferencesMap = {};
     pR.rows.forEach(r => {
@@ -44,7 +47,7 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
         const sessionDate = new Date(r.completed_at);
         (r.logs || []).forEach(l => {
             const id = l.exerciseId || l.id;
-            if (!id || (l.status === 'skipped' && !isPainful(l))) return;
+            if (!id || l.status === 'skipped') return;
 
             (sessionsByExercise[id] ||= new Set()).add(sessionDate.getTime());
             const existing = historyMap[id];
@@ -58,8 +61,7 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
             if (shouldReplace) {
                 historyMap[id] = {
                     date: sessionDate,
-                    status: sameSession && existing.status === HARD_LOG_STATUS ? HARD_LOG_STATUS : l.status,
-                    painful: isPainful(l) || Boolean(sameSession && existing.painful),
+                    status: l.status,
                     inferred: l.inferred === true,
                     rir: l.rir,
                     rating: l.rating,
@@ -81,10 +83,6 @@ async function fetchPlanGenerationData(client, userId, userData, deps) {
         if (r.adjustment_type === 'evolution' || r.adjustment_type === 'devolution') {
             progressionMap.sources.set(r.original_exercise_id, r.replacement_exercise_id);
             progressionMap.targets.add(r.replacement_exercise_id);
-        }
-        if (r.adjustment_type === 'micro_dose') {
-            const existing = historyMap[r.original_exercise_id] || {};
-            historyMap[r.original_exercise_id] = { ...existing, forceMicroDose: true };
         }
     });
 

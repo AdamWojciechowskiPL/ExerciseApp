@@ -1,6 +1,6 @@
 import { state } from '../../state.js';
 import { screens, initializeFocusElements, focus } from '../../dom.js';
-import { getActiveTrainingPlan, getHydratedDay, getISODate, parseSetCount, calculateSmartDuration, calculateClinicalProfile, getSessionFocus, savePlanToStorage } from '../../utils.js';
+import { getActiveTrainingPlan, getHydratedDay, getISODate, parseSetCount, calculateSmartDuration, calculateClinicalProfile, getSessionFocus, savePlanToStorage, clearPlanFromStorage } from '../../utils.js';
 import { describePlanLoad, getTopLoadExercises } from '../../training/trainingLoad.js';
 import { navigateTo } from '../core.js';
 import { generatePreTrainingCardHTML } from '../templates.js';
@@ -10,6 +10,7 @@ import { startModifiedTraining } from '../../training.js';
 import dataStore from '../../dataStore.js';
 import { workoutMixer } from '../../workoutMixer.js';
 import { scaleProtocol } from '../../protocolGenerator.js';
+import { buildSwappedDose, buildSwappedStepDose } from '../../doseLimits.js';
 import { redirectIfTrainingOnHold } from '../painCheck.js';
 
 // --- RENDEROWANIE PROTOKOŁU (Z SUWAKIEM) ---
@@ -104,9 +105,8 @@ export const renderProtocolStart = async (protocol) => {
         if (exerciseToSwap) {
             const oldId = exerciseToSwap.id || exerciseToSwap.exerciseId;
             renderSwapModal(exerciseToSwap, (newExerciseDef, swapType) => {
-                const repsOrTime = workoutMixer.adaptVolume(exerciseToSwap, newExerciseDef);
                 Object.assign(exerciseToSwap, {
-                    reps_or_time: repsOrTime,
+                    reps_or_time: buildSwappedStepDose(exerciseToSwap, newExerciseDef),
                     maxDuration: newExerciseDef.maxDuration,
                     maxReps: newExerciseDef.maxReps,
                     id: newExerciseDef.id,
@@ -327,7 +327,6 @@ export const renderPreTrainingScreen = async (dayId, useDynamicPlan = false) => 
             resetBtn.addEventListener('click', async () => {
                 if (confirm("Czy na pewno chcesz cofnąć wszystkie manualne zmiany w tym zestawie?")) {
                     if (isCurrentDynamicDay) {
-                        const { clearPlanFromStorage } = await import('/ui/screens/dashboard.js');
                         clearPlanFromStorage();
                         state.todaysDynamicPlan = null;
                     }
@@ -373,8 +372,7 @@ export const renderPreTrainingScreen = async (dayId, useDynamicPlan = false) => 
                         ...newExerciseDef,
                         id: newExerciseDef.id,
                         exerciseId: newExerciseDef.id,
-                        sets: oldEx.sets,
-                        reps_or_time: workoutMixer.adaptVolume(oldEx, newExerciseDef),
+                        ...buildSwappedDose(oldEx, newExerciseDef),
                         tempo_or_iso: workoutMixer.getExerciseTempo(newExerciseDef.id),
                         isSwapped: true,
                         isDynamicSwap: true,
@@ -437,7 +435,6 @@ export const renderTrainingScreen = () => {
         <div id="focus-progress-bar" class="focus-progress-container" aria-hidden="true"></div>
         <div class="focus-header-minimal">
             <button id="exit-training-btn" class="close-training-btn" aria-label="Zakończ trening"><svg width="18" height="18" aria-hidden="true"><use href="#icon-close"/></svg></button>
-            <div id="focus-exercise-profile" class="exercise-profile"></div>
             <div id="focus-total-time" class="session-elapsed-time">00:00</div>
         </div>
         <div class="focus-timer-container"><p id="focus-timer-display"></p></div>

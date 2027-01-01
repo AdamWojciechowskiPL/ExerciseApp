@@ -1,6 +1,7 @@
 import { state } from './state.js';
 import { checkExerciseAvailability } from './clinicalEngine.js';
 import { getUserClinicalContext } from './clinicalContext.js';
+import { capProtocolStep } from './doseLimits.js';
 
 // --- Task F2: Symulacja Pacing Engine dla protokołów klienckich ---
 const calculateLocalTiming = (ex, mode) => {
@@ -166,7 +167,9 @@ export function expandProtocolSets(steps) {
     });
 }
 
-// Suwak czasu nie może przekroczyć limitu z bazy ćwiczeń.
+const workSeconds = (duration, sets, restBetweenSets = 0) => duration * sets + (sets - 1) * restBetweenSets;
+
+// Protokół zawsze przechodzi tędy przed startem: ani suwak, ani wymiana nie przekroczą limitu z bazy ćwiczeń i sufitu użytkownika.
 export function scaleProtocol(protocol, timeFactor) {
     const scaled = JSON.parse(JSON.stringify(protocol));
     let savedSeconds = 0;
@@ -188,7 +191,17 @@ export function scaleProtocol(protocol, timeFactor) {
             step.reps_or_time = `${reps}`;
             step.duration = Math.round(step.duration * reps / baseReps);
         }
-        savedSeconds += (target - step.duration) * (parseInt(step.sets, 10) || 1);
+        const plannedSeconds = workSeconds(target, parseInt(step.sets, 10) || 1, step.restBetweenSets);
+        const capped = capProtocolStep(step);
+        if (capped) {
+            const value = parseInt(step.reps_or_time, 10) || 1;
+            step.duration = Math.round(step.duration * capped.value / value);
+            step.reps_or_time = isTimeBased ? `${capped.value} s` : `${capped.value}`;
+            step.sets = String(capped.sets);
+            step.totalSets = capped.sets;
+            step.limitedByCeiling = true;
+        }
+        savedSeconds += plannedSeconds - workSeconds(step.duration, parseInt(step.sets, 10) || 1, step.restBetweenSets);
     });
 
     scaled.totalDuration = Math.max(0, Math.round(protocol.totalDuration * timeFactor) - savedSeconds);

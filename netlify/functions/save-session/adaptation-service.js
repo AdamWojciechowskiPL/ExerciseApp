@@ -1,10 +1,6 @@
 'use strict';
 
-const {
-    inferMissingSessionData,
-    updatePreferences,
-    analyzeAndAdjustPlan
-} = require('../_amps-engine.js');
+const { inferMissingSessionData, updatePreferences } = require('../_amps-engine.js');
 
 function enrichSessionLog(session_data, settings) {
     if (session_data.sessionLog) {
@@ -13,12 +9,10 @@ function enrichSessionLog(session_data, settings) {
     return session_data;
 }
 
-async function applyPreferenceAndPlanAdaptation(client, userId, sessionLog, exerciseRatings, exerciseDifficultyRatings, progressContext) {
+async function applyPreferences(client, userId, exerciseRatings, exerciseDifficultyRatings) {
     if ((exerciseRatings && exerciseRatings.length > 0) || (exerciseDifficultyRatings && exerciseDifficultyRatings.length > 0)) {
         await updatePreferences(client, userId, exerciseRatings, exerciseDifficultyRatings);
     }
-
-    return analyzeAndAdjustPlan(client, userId, sessionLog, progressContext);
 }
 
-module.exports = { enrichSessionLog, applyPreferenceAndPlanAdaptation };
+module.exports = { enrichSessionLog, applyPreferences };

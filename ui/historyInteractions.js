@@ -1,29 +1,5 @@
 import { state } from '../state.js';
 import dataStore from '../dataStore.js';
-import { getPainPausedIds } from '../clinicalContext.js';
-import { refreshPlan } from './painCheck.js';
-
-// Plan przeliczamy tylko wtedy, gdy zmiana dotyczy ostatniego tygodnia, czyli wpływa na przerwę ćwiczenia.
-async function togglePainFlag(button, sessionId) {
-    const exerciseId = button.closest('.rating-card')?.dataset.id;
-    if (!sessionId || !exerciseId) return;
-    const isPainful = button.getAttribute('aria-pressed') !== 'true';
-    const wasPaused = getPainPausedIds().has(exerciseId);
-
-    button.disabled = true;
-    try {
-        const res = await dataStore.setExercisePainful(sessionId, exerciseId, isPainful);
-        if (!res) throw new Error('Brak odpowiedzi');
-        button.classList.toggle('active', isPainful);
-        button.setAttribute('aria-pressed', String(isPainful));
-        if (getPainPausedIds().has(exerciseId) !== wasPaused) await refreshPlan();
-    } catch (err) {
-        console.error('Pain flag update failed:', err);
-        alert('Nie udało się zapisać oznaczenia. Sprawdź połączenie i spróbuj ponownie.');
-    } finally {
-        button.disabled = false;
-    }
-}
 
 function setDifficultyIndicator(difficultyIndicator, type) {
     if (!difficultyIndicator) return;
@@ -96,13 +72,6 @@ export async function handleHistoryInteractions(event, {
             });
         }
 
-        return true;
-    }
-
-    const painBtn = event.target.closest('.pain-flag-btn');
-    if (painBtn) {
-        event.stopPropagation();
-        await togglePainFlag(painBtn, resolveSessionId({ root, triggerEl: painBtn, fallbackSessionId }));
         return true;
     }
 

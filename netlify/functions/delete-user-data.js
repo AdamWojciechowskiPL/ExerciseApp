@@ -5,7 +5,7 @@ const { pool, getUserIdFromEvent } = require('./_auth-helper.js');
 // Tabele z danymi użytkownika; rekord w users usuwamy na końcu.
 const USER_TABLES = [
   'training_sessions', 'user_settings', 'user_exercise_blacklist', 'user_exercise_preferences',
-  'user_exercise_stats', 'user_plan_overrides', 'user_integrations'
+  'user_exercise_stats', 'user_plan_overrides', 'user_exercise_limit_events', 'user_integrations'
 ];
 
 exports.handler = async (event) => {

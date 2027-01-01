@@ -318,12 +318,21 @@ export const formatForTTS = (text) => {
 };
 
 // --- CONSOLIDATED STORAGE HELPER ---
+const getPlanStorageKey = (date) => `todays_plan_cache_${date || getISODate(new Date())}`;
+
 export const savePlanToStorage = (plan, date = null) => {
     try {
-        const dateKey = date || getISODate(new Date());
-        const storageKey = `todays_plan_cache_${dateKey}`;
-        localStorage.setItem(storageKey, JSON.stringify(plan));
+        localStorage.setItem(getPlanStorageKey(date), JSON.stringify(plan));
     } catch (e) {
         console.error("Błąd zapisu planu:", e);
+    }
+};
+
+export const clearPlanFromStorage = () => {
+    try {
+        localStorage.removeItem(getPlanStorageKey());
+        state.todaysDynamicPlan = null;
+    } catch (e) {
+        console.error("Błąd czyszczenia planu:", e);
     }
 };

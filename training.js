@@ -52,6 +52,7 @@ function logCurrentStep(status) {
         totalSets: exercise.totalSets,
         reps_or_time: exercise.reps_or_time,
         tempo_or_iso: exercise.tempo_or_iso,
+        limitedByCeiling: exercise.limitedByCeiling === true,
         status,
         duration: netDuration > 0 ? netDuration : 0,
         endedAt: new Date().toISOString(),

@@ -1,6 +1,6 @@
 # Plan zmian: limity dawki ćwiczeń (wersja 6.0.0)
 
-Status: po drugim przeglądzie (sprawdzony z kodem i symulacją reguł), do akceptacji. Kod aplikacji bez zmian.
+Status: zaakceptowany i wdrożony w kodzie (wersja 6.0.0). Skrypty bazy uruchamia właściciel (punkt 6).
 
 ## 1. Cel
 
@@ -103,7 +103,7 @@ Wpis `micro_dose` przestaje istnieć całkowicie.
 
 ## 4. Dane
 
-Nowa tabela `user_exercise_limit_events`: użytkownik, ćwiczenie, sesja (może być pusta), rodzaj (`hard`, `easy`, `success`, `raise`, `decline`, `manual`, `clear`), jednostka, liczba serii, seria, suma, faza, data.
+Nowa tabela `user_exercise_limit_events`: użytkownik, ćwiczenie, sesja (może być pusta), rodzaj (`hard`, `easy`, `success`, `raise`, `raise_declined`, `promotion_declined`, `manual`, `clear`, `clear_ceiling`, `clear_floor`), jednostka, liczba serii, seria, suma, faza, data.
 
 Obowiązujący limit wynika z odtworzenia zdarzeń po kolei. Dzięki temu usunięcie sesji albo zmiana oceny w historii cofa limit bez dodatkowych kopii. Zmiana oceny w starej sesji zachowuje jej datę, więc nie przebija nowszych ocen. Ponowne wysłanie tego samego treningu po błędzie sieci (ta sama godzina rozpoczęcia) nie tworzy zdarzeń drugi raz.
 
@@ -134,8 +134,8 @@ Ręczna edycja dawki przez użytkownika nie jest przycinana. Suwak czasu nie pod
 
 ## 6. Baza (uruchamiane ręcznie w Neon → SQL Editor)
 
-1. **Skrypt A, przed wdrożeniem:** tworzy tabelę zdarzeń. Niczego nie usuwa.
-2. **Skrypt B, po wdrożeniu:** w jednej transakcji, z kopią tabel:
+1. **Skrypt A, przed wdrożeniem (`db/2026-12-limity-a-tabela.sql`):** tworzy tabelę zdarzeń. Niczego nie usuwa.
+2. **Skrypt B, po wdrożeniu (`db/2026-12-limity-b-stare-wpisy.sql`):** w jednej transakcji, z kopią tabel:
    - usuwa wszystkie wpisy `micro_dose`,
    - cofa degradację lub redukcję planka (`plankForearm`, potwierdzone w danych ćwiczeń) i jego ocenę trudności,
    - zakłada sufit planka z zapisanych czasów według 3.2.

@@ -1,7 +1,7 @@
 // ExerciseApp/ui/screens/dashboard.js
 import { state } from '../../state.js';
 import { containers } from '../../dom.js';
-import { getHydratedDay, getISODate, calculateSmartDuration, savePlanToStorage } from '../../utils.js';
+import { getHydratedDay, getISODate, calculateSmartDuration, savePlanToStorage, clearPlanFromStorage } from '../../utils.js';
 import { getIsCasting, sendUserStats } from '../../cast.js';
 import { getGamificationState } from '../../gamification.js';
 import { startModifiedTraining } from '../../training.js';
@@ -21,19 +21,6 @@ import dataStore from '../../dataStore.js';
 import { initWizard } from '../wizard.js';
 import { handleHistoryInteractions } from '../historyInteractions.js';
 import { generateSafetyBlockHTML, getActiveSafetyBlock } from '../../safetyGate.js';
-
-// --- POMOCNICZE FUNKCJE STORAGE ---
-// savePlanToStorage is now imported from utils.js
-
-const getStorageKey = (date) => `todays_plan_cache_${date}`;
-
-export const clearPlanFromStorage = () => {
-    const today = getISODate(new Date());
-    try {
-        localStorage.removeItem(getStorageKey(today));
-        state.todaysDynamicPlan = null;
-    } catch (e) { console.error("Błąd czyszczenia planu:", e); }
-};
 
 // --- LOGIKA MODYFIKACJI PLANU ---
 

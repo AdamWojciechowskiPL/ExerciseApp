@@ -1,0 +1,94 @@
+// netlify/functions/adaptation-decision.js
+'use strict';
+
+/**
+ * Odpowiedź użytkownika na pytanie po treningu: łatwiejszy wariant, trudniejszy wariant albo wyższy sufit dawki.
+ * Serwer sam sprawdza, czy pytanie jest nadal zasadne, więc powtórzone wysłanie niczego nie zmieni.
+ */
+
+const core = require('../../shared/dose-limits-core.js');
+const { runWithSettings, loadLastDoneAt, respond } = require('./_settings-transaction.js');
+const { loadLimitEvents, insertLimitEvent, loadAllLimits, loadExercise, foldFor } = require('./_dose-limits.js');
+const { applyLimitsToPlan, replaceInPlan } = require('./_plan-patch.js');
+const { activePhaseId, loadClinicalState, findVariant, saveVariantOverride } = require('./_exercise-variants.js');
+
+const TYPES = ['raise', 'devolution', 'evolution'];
+const EASY_RATINGS_TO_PROMOTE = 2;
+const notCurrent = { status: 409, body: { error: 'DECISION_NOT_CURRENT' } };
+
+const ratingsOf = (events) => events.filter((event) => ['hard', 'easy', 'clear'].includes(event.kind));
+
+function isVariantQuestionCurrent(type, events, exercise) {
+    const ratings = ratingsOf(events);
+    const last = ratings[ratings.length - 1];
+    if (type === 'devolution') {
+        if (last?.kind !== 'hard') return false;
+        return Boolean(foldFor(events.slice(0, events.indexOf(last)), exercise)[last.unit].ceiling);
+    }
+    const recent = ratings.slice(-EASY_RATINGS_TO_PROMOTE);
+    const declinedAt = foldFor(events, exercise)[last?.unit]?.promotionDeclinedAt;
+    return recent.length === EASY_RATINGS_TO_PROMOTE
+        && recent.every((event) => event.kind === 'easy' && (!declinedAt || new Date(event.created_at) > new Date(declinedAt)));
+}
+
+async function decideRaise({ client, userId, settings }, exercise, events, isAccepted) {
+    const limits = foldFor(events, exercise);
+    const unit = ['sec', 'reps'].find((key) => limits[key].ceiling && limits[key].successes >= core.SUCCESSES_TO_RAISE);
+    const done = [...events].reverse().find((event) => event.kind === 'success' && event.unit === unit);
+    if (!unit || !done) return notCurrent;
+
+    const decision = {
+        exercise_id: exercise.id, session_id: done.session_id, kind: isAccepted ? 'raise' : 'raise_declined',
+        unit, sets: done.sets, set_value: done.set_value, total_value: done.total_value, phase: activePhaseId(settings),
+        created_at: laterThan(done)
+    };
+    await insertLimitEvent(client, userId, decision);
+    const updated = foldFor([...events, decision], exercise);
+    const isPlanChanged = isAccepted
+        && applyLimitsToPlan(settings.dynamicPlanData, exercise.id, updated, await loadLastDoneAt(client, userId, exercise.id));
+    return { body: { limits: await loadAllLimits(client, userId) }, isPlanChanged };
+}
+
+// Zegar telefonu może się spieszyć, a decyzja musi być późniejsza od treningu, którego dotyczy.
+const laterThan = (event) => new Date(Math.max(Date.now(), new Date(event.created_at).getTime() + 1)).toISOString();
+
+async function decideVariant({ client, userId, settings }, exercise, events, type, isAccepted) {
+    if (!isVariantQuestionCurrent(type, events, exercise)) return notCurrent;
+    if (!isAccepted) {
+        // Odmowa łatwiejszego wariantu nie wymaga zapisu: sufit obniżyła już sama ocena.
+        const last = ratingsOf(events).pop();
+        if (type === 'evolution') {
+            await insertLimitEvent(client, userId, {
+                exercise_id: exercise.id, session_id: last.session_id, kind: 'promotion_declined', unit: last.unit, created_at: laterThan(last)
+            });
+        }
+        return { body: {} };
+    }
+
+    const clinicalState = await loadClinicalState(client, userId, settings);
+    if (type === 'evolution' && clinicalState.painStatus !== 'green') return notCurrent;
+    const variant = await findVariant(client, clinicalState, exercise.id, type);
+    if (!variant) return notCurrent;
+    await saveVariantOverride(client, userId, exercise.id, variant.id, type);
+    const isPlanChanged = replaceInPlan(settings.dynamicPlanData, exercise.id, [variant], clinicalState, await loadAllLimits(client, userId));
+    return { body: { override: { originalId: exercise.id, replacementId: variant.id } }, isPlanChanged };
+}
+
+exports.handler = async (event) => {
+    if (event.httpMethod !== 'POST') return { statusCode: 405, body: 'Method Not Allowed' };
+    try {
+        const { exerciseId, type, accept } = JSON.parse(event.body);
+        if (!exerciseId || !TYPES.includes(type) || typeof accept !== 'boolean') return respond(400, { error: 'Invalid decision' });
+        return await runWithSettings(event, async (context) => {
+            const exercise = await loadExercise(context.client, exerciseId);
+            if (!exercise) return { status: 404, body: { error: 'Exercise not found' } };
+            const events = await loadLimitEvents(context.client, context.userId, [exercise.id]);
+            return type === 'raise'
+                ? decideRaise(context, exercise, events, accept)
+                : decideVariant(context, exercise, events, type, accept);
+        });
+    } catch (error) {
+        console.error('Adaptation Decision Error:', error);
+        return respond(500, { error: error.message });
+    }
+};

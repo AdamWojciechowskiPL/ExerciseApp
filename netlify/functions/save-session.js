@@ -7,7 +7,8 @@ function loadSaveSessionServices() {
         './save-session/request-validation.js',
         './save-session/session-transaction.js',
         './save-session/stats-service.js',
-        './save-session/adaptation-service.js'
+        './save-session/adaptation-service.js',
+        './save-session/limits-service.js'
     ];
     modules.forEach((m) => {
         try { delete require.cache[require.resolve(m)]; } catch (_) { /* noop */ }
@@ -64,7 +65,10 @@ exports.handler = async (event) => {
                 body: JSON.stringify({
                     message: 'Saved',
                     sessionId: result.sessionId,
-                    adaptation: result.adaptationResult,
+                    proposals: result.proposals,
+                    limitChanges: result.limitChanges,
+                    limits: result.limits,
+                    plan: result.plan,
                     newStats: result.newStats,
                     phaseUpdate: result.phaseTransition ? {
                         transition: result.phaseTransition,

@@ -17,7 +17,6 @@ exports.handler = async (event) => {
         return { statusCode: 400, body: "Missing parameters" };
     }
 
-    const client = await pool.connect();
     let sql = '';
     let params = [];
 
@@ -61,12 +60,11 @@ exports.handler = async (event) => {
             params = [userId, exerciseId, typeof value === 'number' ? value : 0];
             break;
 
-        // Akcje 'set_difficulty', 'reset_difficulty', 'hard', 'easy' są ignorowane lub przeniesione
-        // do AMPS (update-exercise-log i save-session).
         default:
-            return { statusCode: 200, body: JSON.stringify({ message: "Action ignored (Legacy/AMPS handled elsewhere)" }) };
+            return { statusCode: 400, body: JSON.stringify({ error: 'Unknown action' }) };
     }
 
+    const client = await pool.connect();
     try {
         const result = await client.query(sql, params);
         const newPref = result.rows[0];

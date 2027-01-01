@@ -1,7 +1,9 @@
 'use strict';
 
 const { updatePhaseStateAfterSession, checkDetraining } = require('../_phase-manager.js');
-const { enrichSessionLog, applyPreferenceAndPlanAdaptation } = require('./adaptation-service.js');
+const { enrichSessionLog, applyPreferences } = require('./adaptation-service.js');
+const { applySessionToLimits } = require('./limits-service.js');
+const { loadAllLimits } = require('../_dose-limits.js');
 const { calculateUserStats } = require('./stats-service.js');
 const { analyzePainResponse, isExplicitlyHard, PAIN_CONFIG } = require('../_pain-monitoring.js');
 
@@ -23,11 +25,18 @@ async function loadProgressContext(client, userId, sessionData, painAnswersAt) {
     ];
 
     return {
+        isPainfulToday,
         painStatus: isPainfulToday ? 'amber' : pain.painStatus,
         greenStreak: isPainfulToday ? 0 : pain.greenStreak,
         hasRecentHard: reviewedLogs.some(isExplicitlyHard),
         previousSessions
     };
+}
+
+// Po błędzie sieci telefon wysyła ten sam trening drugi raz; jego oceny są już policzone.
+async function isAlreadySaved(client, userId, startedAt) {
+    const res = await client.query('SELECT 1 AS found FROM training_sessions WHERE user_id = $1 AND started_at = $2 LIMIT 1', [userId, startedAt]);
+    return res.rows.length > 0;
 }
 
 async function executeSaveSessionTransaction(client, userId, payload) {
@@ -40,6 +49,7 @@ async function executeSaveSessionTransaction(client, userId, payload) {
         const settingsRes = await client.query('SELECT settings FROM user_settings WHERE user_id = $1 FOR UPDATE', [userId]);
         const settings = settingsRes.rows[0]?.settings || {};
 
+        const isResent = await isAlreadySaved(client, userId, startedAt);
         const progressContext = await loadProgressContext(client, userId, session_data, settings.pain_answers_at);
         let phaseTransition = null;
         let phaseState = settings.phase_manager;
@@ -47,6 +57,7 @@ async function executeSaveSessionTransaction(client, userId, payload) {
         if (phaseState) {
             phaseState = checkDetraining(phaseState);
             const activePhaseId = phaseState.override.mode || phaseState.current_phase_stats.phase_id;
+            session_data.phaseId = activePhaseId;
             const updateResult = updatePhaseStateAfterSession(phaseState, activePhaseId, settings.wizardData, progressContext);
             phaseState = updateResult.newState;
             phaseTransition = updateResult.transition;
@@ -68,15 +79,15 @@ async function executeSaveSessionTransaction(client, userId, payload) {
             exerciseDifficultyRatings
         })]);
 
-        const adaptationResult = await applyPreferenceAndPlanAdaptation(
-            client,
-            userId,
-            session_data.sessionLog,
-            exerciseRatings,
-            exerciseDifficultyRatings,
-            progressContext
-        );
+        const sessionId = inserted?.rows?.[0]?.session_id ?? null;
+        await applyPreferences(client, userId, exerciseRatings, exerciseDifficultyRatings);
+        const limitResult = isResent
+            ? { proposals: [], limitChanges: [], isPlanChanged: true }
+            : await applySessionToLimits(client, userId, {
+                sessionId, completedAt, sessionLog: session_data.sessionLog, phaseId: session_data.phaseId, settings, progressContext
+            });
 
+        const limits = await loadAllLimits(client, userId);
         const newStats = await calculateUserStats(client, userId);
 
         await client.query(
@@ -87,8 +98,11 @@ async function executeSaveSessionTransaction(client, userId, payload) {
         await client.query('COMMIT');
 
         return {
-            sessionId: inserted?.rows?.[0]?.session_id ?? null,
-            adaptationResult,
+            sessionId,
+            proposals: limitResult.proposals,
+            limitChanges: limitResult.limitChanges,
+            limits,
+            plan: limitResult.isPlanChanged ? settings.dynamicPlanData : null,
             newStats,
             phaseState,
             phaseTransition,

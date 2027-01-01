@@ -2,7 +2,7 @@ import { state } from '../../state.js';
 import { screens } from '../../dom.js';
 import { navigateTo, showLoader, hideLoader } from '../core.js';
 import dataStore from '../../dataStore.js';
-import { renderEvolutionModal, renderPhaseTransitionModal, renderRewardModal } from '../modals.js';
+import { askAboutProposal, renderLimitChangesModal, renderPhaseTransitionModal, renderRewardModal } from '../modals.js';
 import { getIsCasting, sendShowIdle } from '../../cast.js';
 import { clearSessionBackup } from '../../sessionRecovery.js';
 import { checkNewBadges } from '../../gamification.js';
@@ -14,6 +14,7 @@ import { getSendPreference, isGarminEnabled, sendAfterTraining, setSendPreferenc
 
 let sessionAffinityDeltas = {};
 let sessionDifficultyRatings = {};
+let exercisesToBlock = new Set();
 const SCORE_LIKE = 15;
 const SCORE_DISLIKE = -30;
 const MAX_ACCEPTED_PAIN = 5; // jak PAIN_CONFIG.maxPainDuring.green na serwerze
@@ -34,6 +35,7 @@ export const renderSummaryScreen = () => {
 
     sessionAffinityDeltas = {};
     sessionDifficultyRatings = {};
+    exercisesToBlock = new Set();
 
     const summaryScreen = screens.summary;
 
@@ -54,10 +56,9 @@ export const renderSummaryScreen = () => {
 
     const groupedArray = Object.values(groupedExercises).map((ex) => {
         const completedSets = ex.sets.filter(l => l.status === 'completed');
-        // Ćwiczenie pominięte w całości też można oznaczyć jako bolesne.
+        // Ćwiczenie pominięte w całości też można usunąć z planu.
         return completedSets.length > 0 ? { ...ex, sets: completedSets } : { ...ex, isSkipped: true };
     });
-    const setsByExercise = new Map(groupedArray.map((ex) => [String(ex.exerciseId || ex.id), ex.sets]));
 
     const renderLogs = (exercises) => {
         return exercises.map(ex => {
@@ -78,7 +79,7 @@ export const renderSummaryScreen = () => {
                 <button type="button" class="deviation-btn hard" data-type="hard" title="Za trudne (RIR 0-1)">⬇️ Trudne</button>
             </div>`;
 
-            const painButtonHtml = `<button type="button" class="pain-flag-btn ${ex.sets.some(l => l.painful) ? 'active' : ''}" aria-pressed="${ex.sets.some(l => l.painful)}">🤕 Bolało</button>`;
+            const blockButtonHtml = '<button type="button" class="block-exercise-btn" aria-pressed="false">🚫 Nie pokazuj więcej</button>';
 
             if (ex.isSkipped) {
                 return `
@@ -88,7 +89,7 @@ export const renderSummaryScreen = () => {
                         <div class="rating-name">${displayName}</div>
                         <div class="rating-score-row">Pominięte</div>
                     </div>
-                    <div class="summary-actions-container">${painButtonHtml}</div>
+                    <div class="summary-actions-container">${blockButtonHtml}</div>
                 </div>
             </div>`;
             }
@@ -144,7 +145,7 @@ export const renderSummaryScreen = () => {
                 <!-- NOWA SEKCJA STATYSTYK -->
                 <div class="set-breakdown-container">
                     ${setsHtml}
-                    ${painButtonHtml}
+                    ${blockButtonHtml}
                 </div>
             </div>
             `;
@@ -177,8 +178,8 @@ export const renderSummaryScreen = () => {
             <div class="form-group" style="margin-top:1.5rem;">
                 <label style="display:block; margin-bottom:5px; font-weight:700;">Raport Ćwiczeń</label>
                 <p style="font-size:0.8rem; color:#666; margin-bottom:10px;">
-                    Oceń trudność (strzałki) i zaznacz ulubione ćwiczenia (kciuki). Bez oceny liczba serii się nie zmieni.
-                    „Bolało” wyłącza ćwiczenie z planu na 7 dni.
+                    „Trudne” ogranicza dawkę w kolejnych treningach, „Łatwe” pozwala ją utrzymać albo zwiększyć. Kciuki decydują, jak często ćwiczenie wraca.
+                    „Nie pokazuj więcej” usuwa je z planu; cofniesz to w Atlasie.
                 </p>
                 ${contentHtml}
             </div>
@@ -198,11 +199,13 @@ export const renderSummaryScreen = () => {
     formContainer.querySelector('#garmin-sync-checkbox')?.addEventListener('change', (e) => setSendPreference(e.target.checked));
 
     formContainer.addEventListener('click', (e) => {
-        const painBtn = e.target.closest('.pain-flag-btn');
-        if (painBtn) {
-            const isPainful = painBtn.classList.toggle('active');
-            painBtn.setAttribute('aria-pressed', String(isPainful));
-            setsByExercise.get(painBtn.closest('.rating-card').dataset.id).forEach((log) => { log.painful = isPainful; });
+        const blockBtn = e.target.closest('.block-exercise-btn');
+        if (blockBtn) {
+            const isBlocked = blockBtn.classList.toggle('active');
+            blockBtn.setAttribute('aria-pressed', String(isBlocked));
+            const { id } = blockBtn.closest('.rating-card').dataset;
+            if (isBlocked) exercisesToBlock.add(id);
+            else exercisesToBlock.delete(id);
             return;
         }
 
@@ -292,6 +295,39 @@ export const renderSummaryScreen = () => {
     navigateTo('summary');
 };
 
+/** Trening jest już zapisany, więc błąd w tym miejscu nie może cofnąć użytkownika do formularza. */
+async function applyAnswersToPlan({ limitChanges = [], proposals = [] }) {
+    const failed = [];
+    for (const exerciseId of exercisesToBlock) {
+        try {
+            await dataStore.addToBlacklist(exerciseId);
+        } catch (error) {
+            console.error('Blacklisting failed:', error);
+            failed.push(state.exerciseLibrary[exerciseId]?.name || exerciseId);
+        }
+    }
+    if (failed.length > 0) alert(`Nie udało się usunąć z planu: ${failed.join(', ')}. Zrób to w Atlasie.`);
+
+    const isStillUsed = ({ exerciseId }) => !exercisesToBlock.has(exerciseId);
+    hideLoader();
+    const changes = limitChanges.filter(isStillUsed);
+    if (changes.length > 0) await renderLimitChangesModal(changes);
+
+    for (const proposal of proposals.filter(isStillUsed)) {
+        const isAccepted = await askAboutProposal(proposal);
+        showLoader();
+        try {
+            await dataStore.answerProposal(proposal, isAccepted);
+        } catch (error) {
+            console.error('Saving the answer failed:', error);
+            hideLoader();
+            if (isAccepted) alert(`Nie udało się zapisać zmiany dla: ${proposal.name}. Plan zostaje bez niej.`);
+        }
+        hideLoader();
+    }
+    showLoader();
+}
+
 export async function handleSummarySubmit(e) {
     e.preventDefault();
     const submitBtn = e.target.querySelector('button[type="submit"]');
@@ -364,9 +400,11 @@ export async function handleSummarySubmit(e) {
             }
         }
 
-        // Plan przeliczamy po silnym bólu, po ćwiczeniu oznaczonym „Bolało”, a także po dobrej sesji, gdy bieżący plan jest jeszcze złagodzony.
-        const hasPainfulExercise = state.sessionLog.some((log) => log.painful);
-        if (maxPain > MAX_ACCEPTED_PAIN || hasPainfulExercise || shouldRefreshPlanForPain('green')) await refreshPlan();
+        // Odpowiedzi przed przeliczeniem planu, żeby nowy plan już je uwzględniał.
+        await applyAnswersToPlan(response || {});
+
+        // Plan przeliczamy po silnym bólu, a także po dobrej sesji, gdy bieżący plan jest jeszcze złagodzony.
+        if (maxPain > MAX_ACCEPTED_PAIN || shouldRefreshPlanForPain('green')) await refreshPlan();
 
         state.currentTrainingDate = null;
         state.sessionLog = [];
@@ -424,12 +462,7 @@ export async function handleSummarySubmit(e) {
             checkRpeAndNavigate();
         };
 
-        if (response && response.adaptation) {
-            hideLoader();
-            renderEvolutionModal(response.adaptation, () => checkPhaseTransition());
-        } else {
-            checkPhaseTransition();
-        }
+        checkPhaseTransition();
 
     } catch (error) {
         console.error(error);

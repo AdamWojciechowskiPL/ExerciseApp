@@ -6,7 +6,8 @@ import dataStore from '../../dataStore.js';
 import { initWizard } from '../wizard.js';
 import { logout } from '../../auth.js';
 import { redirectIfBlocked } from '../../safetyGate.js';
-import { renderMainScreen, clearPlanFromStorage } from './dashboard.js';
+import { renderMainScreen } from './dashboard.js';
+import { clearPlanFromStorage } from '../../utils.js';
 import { renderHelpScreen } from './help.js'; // Dodano import
 
 export const renderSettingsScreen = () => {

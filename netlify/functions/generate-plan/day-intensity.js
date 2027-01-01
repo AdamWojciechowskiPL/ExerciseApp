@@ -25,10 +25,10 @@ function sessionLoad(session, { preferencesMap, paceMap, userData }) {
 
 /** Mocny dzień tylko wtedy, gdy wolno zwiększyć obciążenie; inaczej zostaje zwykły. */
 function forWave(wave, canPush) {
-    if (wave > 1 && !canPush) return { wave: 1, loadTarget: 1, label: '' };
-    if (wave > HARD_WAVE_ABOVE) return { wave, loadTarget: HARD_LOAD_TARGET, label: ' (Mocny)' };
-    if (wave < LIGHT_WAVE_BELOW) return { wave, loadTarget: LIGHT_LOAD_TARGET, label: ' (Lekki)' };
-    return { wave, loadTarget: 1, label: '' };
+    if (wave > 1 && !canPush) return { wave: 1, loadTarget: 1, label: '', level: 'normal' };
+    if (wave > HARD_WAVE_ABOVE) return { wave, loadTarget: HARD_LOAD_TARGET, label: ' (Mocny)', level: 'hard' };
+    if (wave < LIGHT_WAVE_BELOW) return { wave, loadTarget: LIGHT_LOAD_TARGET, label: ' (Lekki)', level: 'light' };
+    return { wave, loadTarget: 1, label: '', level: 'normal' };
 }
 
 const makeDrafts = (draft) => Array.from({ length: DRAFTS_PER_DAY }, draft);
@@ -52,4 +52,4 @@ function labelFor(intensity, load, referenceLoad) {
         : '';
 }
 
-module.exports = { DRAFTS_PER_DAY, sessionLoad, forWave, medianLoad, pickDraft, labelFor };
+module.exports = { DRAFTS_PER_DAY, LIGHT_WAVE_BELOW, sessionLoad, forWave, medianLoad, pickDraft, labelFor };

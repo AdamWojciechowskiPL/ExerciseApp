@@ -1,6 +1,7 @@
 // netlify/functions/get-or-create-user-data.js
 const { pool, getUserIdFromEvent } = require('./_auth-helper.js');
 const { applyEntropy } = require('./_stats-helper.js');
+const { loadAllLimits } = require('./_dose-limits.js');
 const { getAvailability } = require('./_garmin-client.js');
 
 exports.handler = async (event) => {
@@ -36,7 +37,8 @@ exports.handler = async (event) => {
         paceResult,
         preferencesResult,
         blacklistResult,
-        overridesResult
+        overridesResult,
+        exerciseLimits
       ] = await Promise.all([
         client.query('SELECT settings FROM user_settings WHERE user_id = $1', [userId]),
         client.query(`
@@ -49,7 +51,8 @@ exports.handler = async (event) => {
         client.query('SELECT exercise_id, avg_seconds_per_rep FROM user_exercise_stats WHERE user_id = $1', [userId]),
         client.query('SELECT exercise_id, affinity_score, difficulty_rating FROM user_exercise_preferences WHERE user_id = $1', [userId]),
         client.query('SELECT exercise_id, preferred_replacement_id FROM user_exercise_blacklist WHERE user_id = $1', [userId]),
-        client.query('SELECT original_exercise_id, replacement_exercise_id FROM user_plan_overrides WHERE user_id = $1', [userId])
+        client.query('SELECT original_exercise_id, replacement_exercise_id FROM user_plan_overrides WHERE user_id = $1', [userId]),
+        loadAllLimits(client, userId)
       ]);
 
       const userSettings = settingsResult.rows.length > 0 ? settingsResult.rows[0].settings : {};
@@ -90,6 +93,7 @@ exports.handler = async (event) => {
         userPreferences: preferencesMap,
         blacklist: blacklist,
         overrides: overrides,
+        exerciseLimits,
         garmin: { status: getAvailability(userId) }
       };
 

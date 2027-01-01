@@ -34,7 +34,8 @@ test('there are no hard days with severe pain', async () => {
 });
 
 test('a hard day becomes an ordinary one when load must not grow, a light day stays', () => {
-    assert.deepEqual(intensity.forWave(1.2, false), { wave: 1, loadTarget: 1, label: '' });
+    assert.deepEqual(intensity.forWave(1.2, false), { wave: 1, loadTarget: 1, label: '', level: 'normal' });
+    assert.deepEqual([0.85, 1, 1.15, 1.2].map((wave) => intensity.forWave(wave, true).level), ['light', 'normal', 'hard', 'hard']);
     assert.equal(intensity.forWave(1.2, true).label, ' (Mocny)');
     assert.equal(intensity.forWave(0.8, false).label, ' (Lekki)');
     assert.equal(intensity.forWave(0.9, true).label, '');

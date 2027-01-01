@@ -377,7 +377,6 @@ export function generateRestCalendarPageHTML(dateObj) {
 // --- NOWA WERSJA FUNKCJI RENDERUJĄCEJ POJEDYNCZY WIERSZ ĆWICZENIA (GRUPOWANIE) ---
 function renderGroupedExerciseRow(exerciseGroup, sessionRatings, sessionId = null) {
     const { id, exerciseId, name, sets } = exerciseGroup;
-    const isPainful = sets.some((set) => set.painful);
     const realId = exerciseId || id;
     const pref = state.userPreferences[realId] || { score: 0, difficulty: 0 };
     const score = pref.score || 0;
@@ -482,7 +481,6 @@ function renderGroupedExerciseRow(exerciseGroup, sessionRatings, sessionId = nul
         </div>
         <div class="set-breakdown-container">
             ${setsHtml}
-            <button type="button" class="pain-flag-btn ${isPainful ? 'active' : ''}" aria-pressed="${isPainful}">🤕 Bolało</button>
         </div>
     </div>`;
 }
@@ -515,7 +513,7 @@ export function generateSessionCardHTML(session) {
     }
 
     // --- LOGIKA GRUPOWANIA ---
-    const completedLogs = (session.sessionLog || []).filter(l => !l.isRest && (l.status === 'completed' || l.painful));
+    const completedLogs = (session.sessionLog || []).filter(l => !l.isRest && l.status === 'completed');
     const groupedExercises = completedLogs.reduce((acc, log) => {
         const id = log.exerciseId || log.id;
         if (!acc[id]) {

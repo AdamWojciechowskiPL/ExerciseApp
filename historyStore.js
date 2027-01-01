@@ -1,6 +1,7 @@
 import { state } from './state.js';
 import { getISODate } from './utils.js';
 import { callAPI } from './apiClient.js';
+import { applyServerUpdate } from './doseLimits.js';
 
 const getMonthCacheKey = (year, month) => `${year}-${month}`;
 
@@ -60,6 +61,7 @@ export const historyStore = {
     async saveSession(sessionData) {
         const result = await callAPI('save-session', { method: 'POST', body: sessionData });
         state.loadedMonths.clear();
+        applyServerUpdate(result);
         return result;
     },
 
@@ -69,14 +71,7 @@ export const historyStore = {
         if (rir !== undefined && rir !== null) changes.rir = rir;
         if (difficultyDeviation !== undefined) changes.difficultyDeviation = difficultyDeviation;
         if (rating !== undefined) changes.rating = rating;
-        return this.saveExerciseLogChanges(sessionId, exerciseId, changes);
-    },
 
-    async setExercisePainful(sessionId, exerciseId, painful) {
-        return this.saveExerciseLogChanges(sessionId, exerciseId, { painful });
-    },
-
-    async saveExerciseLogChanges(sessionId, exerciseId, changes) {
         const response = await callAPI('update-exercise-log', {
             method: 'POST',
             body: { sessionId, exerciseId, ...changes }
@@ -85,13 +80,14 @@ export const historyStore = {
         if (response) {
             state.loadedMonths.clear();
             applySessionLogUpdate(sessionId, response.updatedLog);
+            applyServerUpdate(response);
         }
 
         return response;
     },
 
     async deleteSession(sessionId) {
-        await callAPI('delete-session', { method: 'DELETE', params: { sessionId } });
+        applyServerUpdate(await callAPI('delete-session', { method: 'DELETE', params: { sessionId } }));
         state.loadedMonths.clear();
     }
 };

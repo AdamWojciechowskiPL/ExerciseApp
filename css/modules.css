@@ -229,8 +229,8 @@
     box-shadow: 0 1px 3px rgba(239, 68, 68, 0.2);
 }
 
-/* Znacznik „Bolało” (podsumowanie i historia) */
-.pain-flag-btn {
+/* Dodanie do czarnej listy w podsumowaniu */
+.block-exercise-btn {
     grid-column: 1 / -1; /* osobny wiersz pod seriami */
     justify-self: end;
     min-height: 34px;
@@ -244,13 +244,13 @@
     cursor: pointer;
 }
 
-.pain-flag-btn.active {
+.block-exercise-btn.active {
     background: #fef2f2;
     color: #991b1b;
     border-color: #ef4444;
 }
 
-.pain-flag-btn:disabled {
+.block-exercise-btn:disabled {
     opacity: 0.5;
 }
 
@@ -1488,6 +1488,8 @@
 
 .ex-actions-footer {
     display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     justify-content: space-between;
     align-items: center;
 }
@@ -1495,6 +1497,7 @@
 .left-actions,
 .right-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
 }
 
@@ -1900,44 +1903,75 @@ input[type="range"] {
     margin-top: -5px;
 }
 
-/* Difficulty Buttons */
-.diff-toggle-group {
+/* Limity dawki */
+.limit-inputs {
     display: flex;
-    gap: 8px;
+    gap: 10px;
 }
 
-.diff-btn {
+.limit-inputs label {
     flex: 1;
-    padding: 10px 5px;
-    border: 1px solid var(--border-color);
-    background: #f8fafc;
-    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 4px;
     font-size: 0.8rem;
-    font-weight: 600;
-    color: var(--text-color);
-    cursor: pointer;
-    transition: all 0.2s;
+}
+
+.limit-inputs input {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    font-size: 1rem;
+}
+
+.limit-hint {
+    margin: 8px 0 0;
+    font-size: 0.75rem;
+    color: #64748b;
+}
+
+.limit-floor {
     display: flex;
     align-items: center;
-    justify-content: center;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 0.8rem;
+}
+
+.limit-badges {
+    display: flex;
+    flex-wrap: wrap;
     gap: 4px;
+    margin-top: 4px;
 }
 
-.diff-btn:hover {
-    background: #fff;
-    border-color: var(--secondary-color);
+.limit-badge {
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 0.7rem;
+    font-weight: 600;
 }
 
-.diff-btn.active {
-    background: var(--primary-color);
-    color: white;
-    border-color: transparent;
-    box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+.limit-badge.ceiling {
+    background: #fef2f2;
+    color: #991b1b;
 }
 
-.diff-btn[data-val="-1"].active { background: #60a5fa; }
-.diff-btn[data-val="0"].active { background: #34d399; }
-.diff-btn[data-val="1"].active { background: #f87171; }
+.limit-badge.floor {
+    background: #ecfdf5;
+    color: #166534;
+}
+
+.choice-buttons {
+    position: relative; /* nad obracającym się tłem okna */
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
 
 .modal-full-btn {
     width: 100%;

@@ -263,17 +263,17 @@ const DoseLimitsCore = (() => {
         logs.forEach((log) => {
             const side = sideOf(log);
             if (!sides.has(side)) sides.set(side, []);
-            if (log.status === 'completed') sides.get(side).push(dose.unit === 'sec' ? Number(log.duration) || 0 : 0);
+            if (log.status === 'completed') sides.get(side).push(Number(log.duration) || 0);
         });
         // Strona pominięta w całości nie mówi nic o wytrzymałości, więc liczy się druga.
         const weakerSide = (toValue) => [...sides.values()].filter((seconds) => seconds.length > 0)
             .map((seconds) => seconds.map(toValue)).sort((a, b) => sumOf(a) - sumOf(b))[0] || [];
-        const measuredFrom = (minimum) => (seconds) => (seconds >= minimum ? Math.min(seconds, dose.value) : dose.value);
+        const isTimed = dose.unit === 'sec';
         return {
             unit: dose.unit, value: dose.value, n: planned,
-            performed: weakerSide(measuredFrom(MIN_MEASURED_SECONDS)),
-            // Przypadkowe kliknięcie nie obniża sufitu, ale nie jest też dowodem, że seria się udała.
-            proven: weakerSide(measuredFrom(1)),
+            performed: weakerSide((seconds) => (isTimed && seconds >= MIN_MEASURED_SECONDS ? Math.min(seconds, dose.value) : dose.value)),
+            // Przypadkowe kliknięcie (także 0 s) nie obniża sufitu, ale nie jest też dowodem, że seria się udała.
+            proven: weakerSide((seconds) => (isTimed ? Math.min(seconds, dose.value) : dose.value)),
             isComplete: [...sides.values()].every((seconds) => seconds.length >= planned),
             wasCapped: logs.some((log) => log.limitedByCeiling === true)
         };

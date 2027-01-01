@@ -72,7 +72,7 @@ Dolna granica: najpierw wydłużenie serii do jej wartości, potem dodawanie ser
 
 Poprzednia wersja reguły była wadliwa. W symulacji 170 dawek „za łatwe” w 94 przypadkach nie ruszało sufitu, a w 12 podniesienie nie zwiększało dawki. Po poprawce oba liczniki wynoszą 0 i żadna dawka nie przekracza sufitu.
 
-**Pytanie po 2 udanych treningach.** Udany trening: wszystkie zaplanowane serie wykonane, zmierzony czas sięga co najmniej 90% zaplanowanej sumy (powtórzeń nie mierzymy), sufit faktycznie przyciął dawkę albo suma sięga 90% sufitu, bez „za trudne” i bez bólu powyżej 5/10. Odmowa zeruje licznik. Plank wraca wtedy 3×45 → 3×50 → 3×55 → 3×60 po 6 takich treningach.
+**Pytanie po 2 udanych treningach.** Udany trening: wszystkie zaplanowane serie wykonane, zmierzony czas sięga co najmniej 90% zaplanowanej sumy (0 s też jest pomiarem; powtórzeń nie mierzymy), sufit faktycznie przyciął dawkę albo suma sięga 90% sufitu, bez „za trudne” i bez bólu powyżej 5/10. Odmowa zeruje licznik. Plank wraca wtedy 3×45 → 3×50 → 3×55 → 3×60 po 6 takich treningach.
 
 Sufit, który przestaje cokolwiek ograniczać (sięga maksimum z bazy i 5 serii), znika.
 
@@ -81,7 +81,7 @@ Sufit, który przestaje cokolwiek ograniczać (sięga maksimum z bazy i 5 serii)
 - **Degradacja:** pytanie, gdy dawka mieszcząca się w suficie znów dostała „za trudne”. „Zostaję” obniża sufit według 3.2. Następna taka ocena wywołuje pytanie ponownie.
 - **Awans:** pytanie po dwóch ocenach „za łatwe” z rzędu, przy zielonym statusie bólu.
 - Brak odpowiedzi oznacza „zostaję”.
-- Odpowiedź wskazuje trening i jednostkę z pytania. Gdy po nim doszła nowsza ocena, serwer ją odrzuca (409).
+- Odpowiedź wskazuje trening i jednostkę z pytania. Gdy po nim doszła nowsza ocena, ręczna zmiana limitu albo wcześniejsza odpowiedź, serwer ją odrzuca (409).
 - Aplikacja nie pyta, gdy zamiennika nie ma albo odpada przez sprzęt, reguły kliniczne, fazę lub czarną listę.
 - Dawka zamiennika w obecnym planie: dawka starego ćwiczenia, przycięta do maksimum i limitów zamiennika (np. plank na kolanach ma w bazie maksimum 30 s).
 - Gdy zamiennik jest już w danym dniu, stare ćwiczenie znika bez dublowania.

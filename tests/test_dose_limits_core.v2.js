@@ -159,12 +159,13 @@ const timed = (durations, { target = '45 s', ...extra } = {}) => core.describePe
 test('shortened sets are not a success, a second or two of difference is', () => {
     const isSuccess = (durations, extra) => core.isSuccessfulUnder(timed(durations, { limitedByCeiling: true, ...extra }), { set: 60, total: 140 });
     assert.equal(isSuccess([45, 44, 43]), true);
-    assert.equal(isSuccess([0, 0, 0]), true, 'brak pomiaru: wierzymy planowi');
+    assert.equal(isSuccess([0, 0, 0]), false, 'natychmiastowe „GOTOWE” to nie wykonana seria');
+    assert.equal(isSuccess([45, 45, 0]), false);
     assert.equal(isSuccess([41, 41, 41]), true);
     assert.equal(isSuccess([40, 40, 40]), false);
     assert.equal(isSuccess([10, 10, 10]), false);
     assert.equal(isSuccess([3, 3, 3]), false, 'przypadkowe kliknięcie to nie wykonana seria');
-    assert.equal(core.isSuccessfulUnder(timed([5, 5, 5], { target: '10' }), { set: 10, total: 30 }), true, 'powtórzeń nie mierzymy');
+    assert.equal(core.isSuccessfulUnder(timed([0, 5, 5], { target: '10' }), { set: 10, total: 30 }), true, 'powtórzeń nie mierzymy');
 
     const sides = (left, right) => core.describePerformance([['Lewa', left], ['Prawa', right]].map(([name, duration]) => (
         { name: `Side Plank (${name})`, status: 'completed', currentSet: 1, totalSets: 1, reps_or_time: '45 s', duration })));
@@ -176,6 +177,8 @@ test('an easy rating proves only the dose that was performed', () => {
     assert.deepEqual(core.provenDose(timed([45, 45, 43])), { sets: 3, value: 45 });
     assert.deepEqual(core.provenDose(timed([20, 22, 20])), { sets: 3, value: 20 });
     assert.equal(core.provenDose(timed([3, 3, 3])), null);
+    assert.equal(core.provenDose(timed([0, 0, 0])), null);
+    assert.deepEqual(core.provenDose(timed([45, 45, 0])), { sets: 3, value: 30 }, 'suma nie większa od wykonanej');
     assert.deepEqual(core.provenDose(timed([30, 30], { target: '12' })), { sets: 2, value: 12 });
 });
 

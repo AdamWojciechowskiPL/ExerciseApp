@@ -171,6 +171,7 @@ test('two easy ratings in a row with green pain status: a question about a harde
     await easy();
     await easy();
     assert.equal((await decide('evolution', true, EASIER)).status, 200);
+    assert.equal((await decide('evolution', true, EASIER)).status, 409, 'ta sama zgoda drugi raz');
     assert.equal(H.db.overrides[0].adjustment_type, 'evolution');
     assert.ok(planned(PLANK, 0));
 });
@@ -197,7 +198,8 @@ test('sending the same training again changes nothing and returns the saved one'
 test('shortened sets never lead to a higher ceiling or a floor nobody performed', async () => {
     H.resetDb({ settings: makeSettings([makeDay(1, [entry(PLANK, 3, '60 s')])]) });
     await save(logs([60, 60, 40], HARD));
-    for (let i = 0; i < 3; i++) assert.deepEqual((await save(logs([10, 10, 10], { target: '45 s' }))).body.proposals, []);
+    for (const seconds of [10, 10, 0, 0]) assert.deepEqual((await save(logs([seconds, seconds, seconds], { target: '45 s' }))).body.proposals, []);
+    await save(logs([0, 0, 0], { ...EASY, target: '45 s' }));
     assert.equal(H.db.limitEvents.length, 1);
 
     const { body } = await save(logs([20, 20, 20], { ...EASY, target: '45 s' }));
@@ -223,6 +225,42 @@ test('a late answer does not apply to a newer training or another unit', async (
     await save(logs([35, 35, 20], { ...HARD, target: '35 s' }));
     assert.equal((await decide('devolution', true, PLANK, { sessionId: question.sessionId })).status, 409);
     assert.equal(H.db.overrides.length, 0);
+});
+
+test('a question about a variant expires after an answer or a manual change of the limits', async () => {
+    const ask = async () => {
+        H.resetDb({ settings: makeSettings([makeDay(1, [entry(PLANK, 3, '60 s')])]) });
+        await save(logs([60, 60, 40], HARD));
+        assert.equal((await save(logs([45, 45, 30], { ...HARD, target: '45 s' }))).body.proposals[0].type, 'devolution');
+    };
+    const overrideWrites = () => H.db.writes.filter(({ q }) => q.startsWith('INSERT INTO user_plan_overrides')).length;
+    const change = (body) => H.call('exercise-limits', { exerciseId: PLANK, ...body });
+
+    await ask();
+    const before = H.db.limitEvents.length;
+    assert.equal((await decide('devolution', true)).status, 200);
+    assert.equal((await decide('devolution', true)).status, 409, 'ta sama zgoda drugi raz');
+    assert.deepEqual([overrideWrites(), H.db.limitEvents.length], [1, before + 1]);
+    await change({ action: 'restore_variant' });
+    assert.equal((await decide('devolution', true)).status, 409, 'spóźniona zgoda nie przywraca cofniętej zamiany');
+    assert.equal(H.db.overrides.length, 0);
+
+    await ask();
+    assert.equal((await decide('devolution', false)).status, 200);
+    assert.equal((await decide('devolution', true)).status, 409, 'po odmowie');
+
+    for (const manual of [{ action: 'clear_ceiling', unit: 'sec' }, { action: 'clear_floor', unit: 'sec' }, { action: 'clear' }, { action: 'set_ceiling', unit: 'sec', set: 30, total: 60 }]) {
+        await ask();
+        assert.equal((await change(manual)).status, 200);
+        assert.equal((await decide('devolution', true)).status, 409, manual.action);
+        assert.equal(overrideWrites(), 0);
+    }
+
+    await ask();
+    await decide('devolution', false);
+    // Odpowiedź ma datę decyzji, więc kolejny trening musi być po niej.
+    assert.equal((await save(logs([35, 35, 20], { ...HARD, target: '35 s' }), { at: 1 })).body.proposals.length, 1, 'następna taka ocena pyta ponownie');
+    assert.equal((await decide('devolution', true)).status, 200);
 });
 
 test('a replacement with its own dose also keeps its ceiling', async () => {

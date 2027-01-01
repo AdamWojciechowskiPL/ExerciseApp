@@ -3,7 +3,8 @@
 
 /**
  * Odpowiedź użytkownika na pytanie po treningu: łatwiejszy wariant, trudniejszy wariant albo wyższy sufit dawki.
- * Odpowiedź wskazuje trening i jednostkę z pytania. Gdy od tamtej pory doszła nowsza ocena albo decyzja, niczego nie zmieni.
+ * Odpowiedź wskazuje trening i jednostkę z pytania. Gdy od tamtej pory doszła nowsza ocena, ręczna zmiana limitu
+ * albo odpowiedź, niczego nie zmieni.
  */
 
 const core = require('../../shared/dose-limits-core.js');
@@ -14,20 +15,24 @@ const { activePhaseId, loadClinicalState, findVariant, saveVariantOverride } = r
 
 const TYPES = ['raise', 'devolution', 'evolution'];
 const EASY_RATINGS_TO_PROMOTE = 2;
+// Zapisywane po każdej odpowiedzi o wariant, także po zgodzie. Nazwa jest w ograniczeniu CHECK tabeli (skrypt A).
+const VARIANT_ANSWERED = 'promotion_declined';
+const RATINGS = ['hard', 'easy'];
+const MANUAL_CHANGES = ['manual', 'clear', 'clear_ceiling', 'clear_floor'];
+const CLOSING_KINDS = [...RATINGS, ...MANUAL_CHANGES, VARIANT_ANSWERED];
 const notCurrent = { status: 409, body: { error: 'DECISION_NOT_CURRENT' } };
 
 const isFrom = (event, { sessionId, unit }) => Boolean(event) && String(event.session_id) === String(sessionId) && event.unit === unit;
-const ratingsOf = (events) => events.filter((event) => ['hard', 'easy', 'clear'].includes(event.kind));
+const lastOf = (events, kinds) => events.filter((event) => kinds.includes(event.kind)).pop();
 
 function isVariantQuestionCurrent({ type, ...question }, events, exercise) {
-    const ratings = ratingsOf(events);
-    const last = ratings[ratings.length - 1];
+    const last = lastOf(events, CLOSING_KINDS);
     if (!isFrom(last, question)) return false;
     if (type === 'devolution') {
-        if (last?.kind !== 'hard') return false;
+        if (last.kind !== 'hard') return false;
         return Boolean(foldFor(events.slice(0, events.indexOf(last)), exercise)[last.unit].ceiling);
     }
-    const recent = ratings.slice(-EASY_RATINGS_TO_PROMOTE);
+    const recent = events.filter((event) => [...RATINGS, 'clear'].includes(event.kind)).slice(-EASY_RATINGS_TO_PROMOTE);
     const declinedAt = foldFor(events, exercise)[last.unit].promotionDeclinedAt;
     return recent.length === EASY_RATINGS_TO_PROMOTE
         && recent.every((event) => event.kind === 'easy' && (!declinedAt || new Date(event.created_at) > new Date(declinedAt)));
@@ -57,14 +62,12 @@ const laterThan = (event) => new Date(Math.max(Date.now(), new Date(event.create
 async function decideVariant({ client, userId, settings }, exercise, events, question, isAccepted) {
     const { type } = question;
     if (!isVariantQuestionCurrent(question, events, exercise)) return notCurrent;
+    const rating = lastOf(events, RATINGS);
+    const closeQuestion = () => insertLimitEvent(client, userId, {
+        exercise_id: exercise.id, session_id: rating.session_id, kind: VARIANT_ANSWERED, unit: rating.unit, created_at: laterThan(rating)
+    });
     if (!isAccepted) {
-        // Odmowa łatwiejszego wariantu nie wymaga zapisu: sufit obniżyła już sama ocena.
-        const last = ratingsOf(events).pop();
-        if (type === 'evolution') {
-            await insertLimitEvent(client, userId, {
-                exercise_id: exercise.id, session_id: last.session_id, kind: 'promotion_declined', unit: last.unit, created_at: laterThan(last)
-            });
-        }
+        await closeQuestion();
         return { body: {} };
     }
 
@@ -73,6 +76,7 @@ async function decideVariant({ client, userId, settings }, exercise, events, que
     const variant = await findVariant(client, clinicalState, exercise.id, type);
     if (!variant) return notCurrent;
     await saveVariantOverride(client, userId, exercise.id, variant.id, type);
+    await closeQuestion();
     const isPlanChanged = replaceInPlan(settings.dynamicPlanData, exercise.id, [variant], clinicalState, await loadAllLimits(client, userId));
     return { body: { override: { originalId: exercise.id, replacementId: variant.id } }, isPlanChanged };
 }

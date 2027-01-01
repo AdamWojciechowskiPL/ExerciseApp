@@ -45,5 +45,5 @@ test('the TV gets the icons of the next exercise', () => {
     const cast = fs.readFileSync(path.join(ROOT, 'training/castSync.js'), 'utf8');
     const receiver = fs.readFileSync(path.join(ROOT, 'receiver/receiver.js'), 'utf8');
     assert.match(cast, /nextSetup: getExerciseSetup\(nextWorkExercise\)/);
-    assert.match(receiver, /updateNextSetup\(data\.nextSetup \|\| \[\]\)/);
+    assert.match(receiver, /if \(data\.nextSetup\) updateNextSetup\(data\.nextSetup\)/);
 });

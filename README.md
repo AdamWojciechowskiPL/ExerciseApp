@@ -232,6 +232,7 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 │       ├── global.css          # Layout i elementy współdzielone
 │       ├── dashboard.css       # Style dashboard
 │       ├── training.css        # Style trybu treningowego
+│       ├── progress-bar.css    # Pasek postępu: tryb focus i telewizor
 │       ├── modules.css         # Style ekranów modułowych
 │       └── responsive.css      # Media queries
 │

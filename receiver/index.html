@@ -5,7 +5,8 @@
 <head>
     <meta charset="UTF-8">
     <title>Aplikacja Treningowa - Receiver</title>
-    <link rel="stylesheet" type="text/css" href="style.css?v=5.1">
+    <link rel="stylesheet" type="text/css" href="../css/progress-bar.css?v=6.1">
+    <link rel="stylesheet" type="text/css" href="style.css?v=6.1">
     <script type="text/javascript"
         src="//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
 </head>
@@ -64,7 +65,9 @@
         <!-- ========================================== -->
         <!-- EKRAN 2: TRENING (Focus Mode)              -->
         <!-- ========================================== -->
-        <div id="training-screen" class="screen">
+        <div id="training-screen" class="screen no-animation">
+            <div id="tv-progress-bar" class="focus-progress-container"></div>
+
             <div class="header">
                 <p id="section-name">Rozgrzewka</p>
             </div>
@@ -75,12 +78,11 @@
                 </div>
             </div>
 
-            <div class="content-wrapper">
-                <div id="tv-animation-container" class="hidden"></div>
-                <div class="exercise-info">
-                    <h2 id="exercise-name">Przygotuj się</h2>
-                    <p id="exercise-details">Oczekiwanie na start...</p>
-                </div>
+            <div id="tv-animation-container" class="hidden"></div>
+
+            <div class="exercise-info">
+                <h2 id="exercise-name">Przygotuj się</h2>
+                <p id="exercise-details">Oczekiwanie na start...</p>
             </div>
 
             <div class="footer">
@@ -89,9 +91,8 @@
         </div>
     </div>
 
-    <div id="version-display">v8.0 (MediaSession + Wake Lock + Canvas + Ultra-Aggressive KeepAlive)</div>
 
-    <script type="text/javascript" src="receiver.js"></script>
+    <script type="text/javascript" src="receiver.js?v=6.1"></script>
 </body>
 
 </html>

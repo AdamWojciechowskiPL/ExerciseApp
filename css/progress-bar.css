@@ -1,0 +1,147 @@
+/* Pasek postępu treningu: telefon (tryb focus) i telewizor (receiver/index.html).
+   Kolor = rodzaj pracy, grubość = faza treningu, sylwetka = obszar ciała.
+   Do zrobienia = kontur, wykonane = wypełnienie. Bez przygaszania, bo na turkusie żółty robi się wtedy zielony. */
+.focus-progress-container {
+    --bar-height: 8px;
+    --bar-gap: 2px;
+    --group-gap: 5px;
+    --phase-gap: 8px;
+    --figure-height: 22px;
+
+    width: 100%;
+    display: flex;
+    margin-bottom: 6px;
+    flex-shrink: 0;
+}
+
+.progress-group {
+    --kind-color: #cfd8dc;
+
+    flex: 1 1 0;
+    min-width: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.progress-group + .progress-group {
+    margin-left: var(--group-gap);
+}
+
+.progress-group.phase-start {
+    margin-left: calc(var(--group-gap) + var(--phase-gap));
+}
+
+.kind-strength {
+    --kind-color: #ff8552;
+}
+
+.kind-stability {
+    --kind-color: #ffd54f;
+}
+
+.kind-mobility {
+    --kind-color: #5ab8ff;
+}
+
+.kind-calm {
+    --kind-color: #f0d4ff;
+}
+
+.kind-conditioning {
+    --kind-color: #2ee6a8;
+}
+
+.progress-segments {
+    width: 100%;
+    height: var(--bar-height);
+    margin-bottom: calc(var(--bar-height) / 2);
+    display: flex;
+    align-items: center;
+}
+
+.progress-segment {
+    flex: 1;
+    height: 100%;
+    box-sizing: border-box;
+    border: calc(var(--bar-height) / 7) solid var(--kind-color);
+    border-radius: calc(var(--bar-height) / 4);
+    background-color: rgba(0, 0, 0, 0.3);
+    transition: background-color 0.3s ease;
+}
+
+.progress-segment + .progress-segment {
+    margin-left: var(--bar-gap);
+}
+
+/* Rozgrzewka i schłodzenie: cienki pasek. */
+.phase-warmup .progress-segment,
+.phase-cooldown .progress-segment {
+    height: 50%;
+}
+
+.progress-segment.completed {
+    background-color: var(--kind-color);
+}
+
+.progress-segment.active {
+    background-color: #fff;
+    border-color: #fff;
+    box-shadow: 0 0 calc(var(--bar-height) * 1.25) var(--kind-color);
+    transform: scaleY(1.3);
+}
+
+.progress-segment.paused-active {
+    background-color: #aaa;
+    border-color: #aaa;
+}
+
+.progress-segment.rest-pulse {
+    animation: rest-pulse 1.5s infinite;
+}
+
+@keyframes rest-pulse {
+    50% {
+        background-color: var(--kind-color);
+    }
+}
+
+/* Sylwetka: pole w kolorze rodzaju pracy to trenowany obszar ciała. */
+.body-figure {
+    height: var(--figure-height);
+    width: calc(var(--figure-height) * 0.45);
+    flex-shrink: 0;
+    opacity: 0.75;
+    transition: opacity 0.3s ease;
+}
+
+.body-zone {
+    fill: rgba(255, 255, 255, 0.25);
+}
+
+.body-zone.is-trained {
+    fill: var(--kind-color);
+}
+
+.progress-group.current .body-figure {
+    opacity: 1;
+}
+
+/* Legenda na ekranie pomocy. */
+.progress-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 0.4rem 0;
+    font-size: 0.9rem;
+}
+
+.progress-legend-swatch {
+    width: 40px;
+    height: 18px;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    background: var(--kind-color);
+    border: 5px solid var(--primary-color);
+    border-radius: 4px;
+}

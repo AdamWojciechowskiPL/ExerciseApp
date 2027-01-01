@@ -1,4 +1,4 @@
-// Co i jak trenuje ćwiczenie: obszar ciała i rodzaj pracy do pokazania na pasku postępu.
+// Co i jak trenuje ćwiczenie: obszar ciała (sylwetka) i rodzaj pracy (kolor) na pasku postępu.
 // Podział wynika z kategorii; ćwiczenie w bazie nie ma listy mięśni.
 
 const STRENGTH = 'Siła';
@@ -6,41 +6,54 @@ const STABILITY = 'Stabilizacja';
 const MOBILITY = 'Mobilność';
 const STRETCH = 'Rozciąganie';
 const CALM = 'Rozluźnienie';
+const BALANCE = 'Równowaga';
+const CONDITIONING = 'Kondycja';
 
-const profile = (label, zones, kind) => ({ label, zones, kind });
+const profile = (zones, kind) => ({ zones, kind });
 const ALL_ZONES = ['head', 'upper', 'trunk', 'hips', 'thighs', 'shins'];
 
 const PROFILE_BY_CATEGORY = {
-    core_anti_extension: profile('Brzuch i tułów', ['trunk'], STABILITY),
-    core_anti_flexion: profile('Brzuch i tułów', ['trunk'], STABILITY),
-    core_anti_rotation: profile('Brzuch i tułów', ['trunk'], STABILITY),
-    core_anti_lateral_flexion: profile('Brzuch i tułów', ['trunk'], STABILITY),
-    core_stability: profile('Brzuch i tułów', ['trunk'], STABILITY),
-    glute_activation: profile('Pośladki i biodra', ['hips'], STRENGTH),
-    hip_extension: profile('Pośladki i biodra', ['hips'], STRENGTH),
-    knee_stability: profile('Uda i kolana', ['thighs'], STRENGTH),
-    patellofemoral_control: profile('Uda i kolana', ['thighs'], STRENGTH),
-    vmo_activation: profile('Uda i kolana', ['thighs'], STRENGTH),
-    eccentric_control: profile('Uda i kolana', ['thighs'], STRENGTH),
-    terminal_knee_extension: profile('Uda i kolana', ['thighs'], STRENGTH),
-    calves: profile('Łydki', ['shins'], STRENGTH),
-    scapular_stability: profile('Barki i łopatki', ['upper'], STRENGTH),
-    cervical_motor_control: profile('Szyja', ['head'], STABILITY),
-    balance_proprioception: profile('Nogi', ['thighs', 'shins'], 'Równowaga'),
-    ankle_mobility: profile('Stopy i kostki', ['shins'], MOBILITY),
-    hip_mobility: profile('Biodra', ['hips'], MOBILITY),
-    hip_flexor_stretch: profile('Biodra', ['hips'], STRETCH),
-    spine_mobility: profile('Kręgosłup', ['upper', 'trunk'], MOBILITY),
-    lumbar_extension_mobility: profile('Dolne plecy', ['trunk'], MOBILITY),
-    lumbar_rotation_mobility: profile('Dolne plecy', ['trunk'], MOBILITY),
-    thoracic_mobility: profile('Górne plecy', ['upper'], MOBILITY),
-    nerve_flossing: profile('Nerwy nóg', ['hips', 'thighs', 'shins'], MOBILITY),
-    conditioning_low_impact: profile('Całe ciało', ALL_ZONES, 'Kondycja'),
-    breathing: profile('Oddech', ['upper', 'trunk'], CALM),
-    muscle_relaxation: profile('Całe ciało', ALL_ZONES, CALM)
+    core_anti_extension: profile(['trunk'], STABILITY),
+    core_anti_flexion: profile(['trunk'], STABILITY),
+    core_anti_rotation: profile(['trunk'], STABILITY),
+    core_anti_lateral_flexion: profile(['trunk'], STABILITY),
+    core_stability: profile(['trunk'], STABILITY),
+    glute_activation: profile(['hips'], STRENGTH),
+    hip_extension: profile(['hips'], STRENGTH),
+    knee_stability: profile(['thighs'], STRENGTH),
+    patellofemoral_control: profile(['thighs'], STRENGTH),
+    vmo_activation: profile(['thighs'], STRENGTH),
+    eccentric_control: profile(['thighs'], STRENGTH),
+    terminal_knee_extension: profile(['thighs'], STRENGTH),
+    calves: profile(['shins'], STRENGTH),
+    scapular_stability: profile(['upper'], STRENGTH),
+    cervical_motor_control: profile(['head'], STABILITY),
+    balance_proprioception: profile(['thighs', 'shins'], BALANCE),
+    ankle_mobility: profile(['shins'], MOBILITY),
+    hip_mobility: profile(['hips'], MOBILITY),
+    hip_flexor_stretch: profile(['hips'], STRETCH),
+    spine_mobility: profile(['upper', 'trunk'], MOBILITY),
+    lumbar_extension_mobility: profile(['trunk'], MOBILITY),
+    lumbar_rotation_mobility: profile(['trunk'], MOBILITY),
+    thoracic_mobility: profile(['upper'], MOBILITY),
+    nerve_flossing: profile(['hips', 'thighs', 'shins'], MOBILITY),
+    conditioning_low_impact: profile(ALL_ZONES, CONDITIONING),
+    breathing: profile(['upper', 'trunk'], CALM),
+    muscle_relaxation: profile(ALL_ZONES, CALM)
 };
 
-const UNKNOWN_PROFILE = profile('Całe ciało', ALL_ZONES, '');
+/** Rodzaje pracy pokazywane jednym kolorem; `id` to końcówka klasy `kind-…` w css/progress-bar.css. */
+export const WORK_KINDS = [
+    { id: 'strength', label: 'Siła', kinds: [STRENGTH] },
+    { id: 'stability', label: 'Stabilizacja i równowaga', kinds: [STABILITY, BALANCE] },
+    { id: 'mobility', label: 'Mobilność i rozciąganie', kinds: [MOBILITY, STRETCH] },
+    { id: 'calm', label: 'Rozluźnienie i oddech', kinds: [CALM] },
+    { id: 'conditioning', label: 'Kondycja', kinds: [CONDITIONING] }
+];
+
+export const workKindClass = (kind) => `kind-${WORK_KINDS.find((group) => group.kinds.includes(kind))?.id || 'other'}`;
+
+const UNKNOWN_PROFILE = profile(ALL_ZONES, '');
 
 export function getExerciseProfile(exercise) {
     const category = String(exercise?.categoryId || exercise?.category_id || '').toLowerCase();

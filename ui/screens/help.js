@@ -1,6 +1,7 @@
 // ExerciseApp/ui/screens/help.js
 import { screens } from '../../dom.js';
 import { navigateTo } from '../core.js';
+import { WORK_KINDS } from '../../training/exerciseProfile.js';
 
 export const renderHelpScreen = () => {
     const screen = screens.help;
@@ -83,6 +84,12 @@ export const renderHelpScreen = () => {
                     </div>
 
                 </div>
+            </div>
+
+            <div class="help-card">
+                <h3>Pasek postępu w treningu</h3>
+                <p>Kolor to rodzaj pracy, a grubość to faza: cienki pasek to rozgrzewka i schłodzenie, gruby to część główna. Wypełnione odcinki są już wykonane. Sylwetka wskazuje trenowany obszar ciała.</p>
+                ${WORK_KINDS.map(({ id, label }) => `<div class="progress-legend-item"><span class="progress-legend-swatch kind-${id}"></span> <strong>${label}</strong></div>`).join('')}
             </div>
 
             <div class="help-card">

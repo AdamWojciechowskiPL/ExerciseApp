@@ -1,6 +1,6 @@
 import { state } from '../state.js';
 import { focus } from '../dom.js';
-import { bodyFigureSvg, getExerciseProfile } from './exerciseProfile.js';
+import { bodyFigureSvg, getExerciseProfile, workKindClass } from './exerciseProfile.js';
 
 export function fitText(element) {
     if (!element) return;
@@ -72,11 +72,12 @@ export function updatePauseButtonState() {
     if (focus.timerDisplay) focus.timerDisplay.style.opacity = '1';
 }
 
-function sectionClass(sectionName) {
+/** Faza treningu decyduje o grubości odcinka. */
+function phaseOf(sectionName) {
     const name = (sectionName || '').toLowerCase();
-    if (name.includes('rozgrzewka') || name.includes('warmup') || name.includes('start')) return 'section-warmup';
-    if (name.includes('schłodzenie') || name.includes('cooldown') || name.includes('koniec')) return 'section-cooldown';
-    return 'section-main';
+    if (name.includes('rozgrzewka') || name.includes('warmup') || name.includes('start')) return 'warmup';
+    if (name.includes('schłodzenie') || name.includes('cooldown') || name.includes('koniec')) return 'cooldown';
+    return 'main';
 }
 
 /** Kolejne serie tego samego ćwiczenia tworzą jedną grupę na pasku. */
@@ -95,28 +96,20 @@ function groupStepsByExercise(steps) {
 export function initProgressBar() {
     if (!focus.progressContainer) return;
 
+    let previousPhase = null;
     focus.progressContainer.innerHTML = groupStepsByExercise(state.flatExercises).map(({ step, indexes }) => {
+        const { zones, kind } = getExerciseProfile(step);
+        const phase = phaseOf(step.sectionName);
+        const startsPhase = previousPhase !== null && phase !== previousPhase;
+        previousPhase = phase;
         const segments = indexes
-            .map((index) => `<div class="progress-segment ${sectionClass(step.sectionName)}" data-real-index="${index}"></div>`)
+            .map((index) => `<div class="progress-segment" data-real-index="${index}"></div>`)
             .join('');
-        return `<div class="progress-group" data-last-index="${indexes[indexes.length - 1]}" style="flex-grow:${indexes.length}">
+        return `<div class="progress-group phase-${phase} ${workKindClass(kind)}${startsPhase ? ' phase-start' : ''}" style="flex-grow:${indexes.length}">
             <div class="progress-segments">${segments}</div>
-            ${bodyFigureSvg(getExerciseProfile(step).zones)}
+            ${bodyFigureSvg(zones)}
         </div>`;
     }).join('');
-}
-
-/** Podpis paska: trenowany obszar, etap treningu i rodzaj pracy. W przerwie dotyczy następnego ćwiczenia. */
-function updateExerciseProfile(step) {
-    if (!focus.exerciseProfile) return;
-    if (!step) {
-        focus.exerciseProfile.innerHTML = '';
-        return;
-    }
-    const { label, zones, kind } = getExerciseProfile(step);
-    focus.exerciseProfile.innerHTML = `${bodyFigureSvg(zones)}<div class="exercise-profile-text"><strong></strong><span></span></div>`;
-    focus.exerciseProfile.querySelector('strong').textContent = label;
-    focus.exerciseProfile.querySelector('span').textContent = [kind, step.sectionName].filter(Boolean).join(' · ');
 }
 
 export function updateProgressBar() {
@@ -135,9 +128,6 @@ export function updateProgressBar() {
     });
 
     focus.progressContainer.querySelectorAll('.progress-group').forEach((group) => {
-        group.classList.toggle('completed', parseInt(group.dataset.lastIndex, 10) < currentIndex);
         group.classList.toggle('current', !!group.querySelector(`[data-real-index="${targetIndex}"]`));
     });
-
-    updateExerciseProfile(state.flatExercises[targetIndex]);
 }

@@ -23,7 +23,6 @@ export const focus = {};
 
 export function initializeFocusElements() {
     focus.progressContainer = document.getElementById('focus-progress-bar');
-    focus.exerciseProfile = document.getElementById('focus-exercise-profile');
     focus.sessionElapsedTime = document.getElementById('focus-total-time');
 
     focus.timerDisplay = document.getElementById('focus-timer-display');

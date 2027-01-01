@@ -33,10 +33,25 @@ async function loadProgressContext(client, userId, sessionData, painAnswersAt) {
     };
 }
 
-// Po błędzie sieci telefon wysyła ten sam trening drugi raz; jego oceny są już policzone.
-async function isAlreadySaved(client, userId, startedAt) {
-    const res = await client.query('SELECT 1 AS found FROM training_sessions WHERE user_id = $1 AND started_at = $2 LIMIT 1', [userId, startedAt]);
-    return res.rows.length > 0;
+/**
+ * Po błędzie sieci telefon wysyła ten sam trening drugi raz. Jest już zapisany i policzony,
+ * więc oddajemy jego numer i aktualny stan. Blokada ustawień szereguje też dwa równoczesne zapisy.
+ */
+async function loadSavedSession(client, userId, startedAt, settings) {
+    const res = await client.query('SELECT session_id, session_data FROM training_sessions WHERE user_id = $1 AND started_at = $2 ORDER BY session_id LIMIT 1', [userId, startedAt]);
+    const saved = res.rows[0];
+    if (!saved) return null;
+    return {
+        sessionId: saved.session_id,
+        session_data: saved.session_data,
+        proposals: [],
+        limitChanges: [],
+        limits: await loadAllLimits(client, userId),
+        plan: settings.dynamicPlanData || null,
+        newStats: await calculateUserStats(client, userId),
+        phaseState: settings.phase_manager,
+        phaseTransition: null
+    };
 }
 
 async function executeSaveSessionTransaction(client, userId, payload) {
@@ -49,7 +64,12 @@ async function executeSaveSessionTransaction(client, userId, payload) {
         const settingsRes = await client.query('SELECT settings FROM user_settings WHERE user_id = $1 FOR UPDATE', [userId]);
         const settings = settingsRes.rows[0]?.settings || {};
 
-        const isResent = await isAlreadySaved(client, userId, startedAt);
+        const savedSession = await loadSavedSession(client, userId, startedAt, settings);
+        if (savedSession) {
+            await client.query('COMMIT');
+            return savedSession;
+        }
+
         const progressContext = await loadProgressContext(client, userId, session_data, settings.pain_answers_at);
         let phaseTransition = null;
         let phaseState = settings.phase_manager;
@@ -81,11 +101,9 @@ async function executeSaveSessionTransaction(client, userId, payload) {
 
         const sessionId = inserted?.rows?.[0]?.session_id ?? null;
         await applyPreferences(client, userId, exerciseRatings, exerciseDifficultyRatings);
-        const limitResult = isResent
-            ? { proposals: [], limitChanges: [], isPlanChanged: true }
-            : await applySessionToLimits(client, userId, {
-                sessionId, completedAt, sessionLog: session_data.sessionLog, phaseId: session_data.phaseId, settings, progressContext
-            });
+        const limitResult = await applySessionToLimits(client, userId, {
+            sessionId, completedAt, sessionLog: session_data.sessionLog, phaseId: session_data.phaseId, settings, progressContext
+        });
 
         const limits = await loadAllLimits(client, userId);
         const newStats = await calculateUserStats(client, userId);

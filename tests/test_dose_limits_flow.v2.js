@@ -29,12 +29,19 @@ const HARD = { difficultyDeviation: 'hard', rating: 'hard', rir: 0 };
 const EASY = { difficultyDeviation: 'easy', rating: 'good', rir: 4 };
 
 let sessionNo = 0;
-function save(sessionLog, { pain = 1, at = -1 + 0.01 * ++sessionNo, startedAt } = {}) {
-    return H.call('save-session', {
-        planId: 'p', startedAt: startedAt || daysFrom(at - 0.005).toISOString(), completedAt: daysFrom(at).toISOString(), feedback: feedback(pain), sessionLog
+let lastProposals = [];
+async function save(sessionLog, { pain = 1, at = -1 + 0.01 * ++sessionNo, startedAt, ...extra } = {}) {
+    const response = await H.call('save-session', {
+        ...extra, planId: 'p', startedAt: startedAt || daysFrom(at - 0.005).toISOString(), completedAt: daysFrom(at).toISOString(), feedback: feedback(pain), sessionLog
     });
+    if (response.body.proposals?.length > 0) lastProposals = response.body.proposals;
+    return response;
 }
-const decide = (type, accept, exerciseId = PLANK) => H.call('adaptation-decision', { exerciseId, type, accept });
+/** Odpowiedź na ostatnie zadane pytanie; question pozwala podmienić trening albo jednostkę. */
+const decide = (type, accept, exerciseId = PLANK, question = {}) => {
+    const { sessionId = 1, unit = 'sec' } = lastProposals.find((p) => p.type === type && p.exerciseId === exerciseId) || {};
+    return H.call('adaptation-decision', { exerciseId, type, sessionId, unit, accept, ...question });
+};
 const planned = (id, day = 0) => {
     const plan = H.db.settings.dynamicPlanData;
     const ex = [...plan.days[day].warmup, ...plan.days[day].main, ...plan.days[day].cooldown].find((item) => item.id === id);
@@ -168,14 +175,69 @@ test('two easy ratings in a row with green pain status: a question about a harde
     assert.ok(planned(PLANK, 0));
 });
 
-test('sending the same training again does not count its ratings twice', async () => {
+test('sending the same training again changes nothing and returns the saved one', async () => {
     H.resetDb({ settings: makeSettings([makeDay(1, [entry(PLANK, 3, '60 s')])]) });
     const startedAt = daysFrom(-0.5).toISOString();
-    await save(logs([60, 60, 40], HARD), { startedAt });
-    const again = await save(logs([60, 60, 40], HARD), { startedAt });
-    assert.equal(H.db.limitEvents.length, 1);
-    assert.deepEqual(again.body.proposals, []);
+    const send = () => save(logs([60, 60, 40], HARD), { startedAt, exerciseRatings: [{ exerciseId: PLANK, action: 'like' }] });
+    const first = await send();
+    const sessionsInPhase = () => H.db.settings.phase_manager.current_phase_stats.sessions_completed;
+    assert.equal(sessionsInPhase(), 2);
+    assert.ok(H.db.writes.some(({ q }) => q.includes('user_exercise_preferences')));
+
+    H.db.writes.length = 0;
+    const again = await send();
+    assert.equal(again.status, 201);
+    assert.equal(again.body.sessionId, first.body.sessionId);
+    assert.deepEqual([H.db.sessions.length, H.db.limitEvents.length, sessionsInPhase()], [1, 1, 2]);
+    assert.deepEqual(H.db.writes.filter(({ q }) => !q.includes('exercise_stats')).map(({ q }) => q), [], 'żadnego ponownego naliczenia');
+    assert.deepEqual([again.body.proposals, again.body.limits], [[], first.body.limits]);
     assert.equal(again.body.plan.days[0].main[0].reps_or_time, '45 s', 'telefon i tak dostaje aktualny plan');
+});
+
+test('shortened sets never lead to a higher ceiling or a floor nobody performed', async () => {
+    H.resetDb({ settings: makeSettings([makeDay(1, [entry(PLANK, 3, '60 s')])]) });
+    await save(logs([60, 60, 40], HARD));
+    for (let i = 0; i < 3; i++) assert.deepEqual((await save(logs([10, 10, 10], { target: '45 s' }))).body.proposals, []);
+    assert.equal(H.db.limitEvents.length, 1);
+
+    const { body } = await save(logs([20, 20, 20], { ...EASY, target: '45 s' }));
+    assert.deepEqual(body.limits[PLANK].sec.ceiling, { set: 60, total: 140 });
+    assert.equal(body.limits[PLANK].sec.floor.total, 60);
+});
+
+test('a late answer does not apply to a newer training or another unit', async () => {
+    H.resetDb({ settings: makeSettings([makeDay(1, [entry(PLANK, 3, '60 s')])]) });
+    const success = () => save(logs([45, 45, 45], { target: '45 s' }));
+    await save(logs([60, 60, 40], HARD));
+    await success();
+    const [older] = (await success()).body.proposals;
+    await success();
+    assert.equal((await decide('raise', true, PLANK, { sessionId: older.sessionId })).status, 409);
+    assert.equal((await decide('raise', true, PLANK, { unit: 'reps' })).status, 409);
+    assert.equal((await decide('raise', true, PLANK, { unit: undefined })).status, 400);
+    assert.equal((await decide('raise', true, PLANK, { sessionId: undefined })).status, 400);
+    assert.equal(planned(PLANK), '3x45 s');
+    assert.equal((await decide('raise', true)).status, 200);
+
+    const [question] = (await save(logs([45, 45, 30], { ...HARD, target: '45 s' }))).body.proposals;
+    await save(logs([35, 35, 20], { ...HARD, target: '35 s' }));
+    assert.equal((await decide('devolution', true, PLANK, { sessionId: question.sessionId })).status, 409);
+    assert.equal(H.db.overrides.length, 0);
+});
+
+test('a replacement with its own dose also keeps its ceiling', async () => {
+    const { replaceInPlan } = H.fn('_plan-patch.js');
+    const clinicalState = { userData: { target_session_duration_min: 30 }, ctx: {}, phaseContext: null };
+    const own = H.EXERCISES.filter((ex) => ['interval', 'steady', 'amrap'].includes(ex.conditioning_style));
+    assert.ok(own.length > 0);
+    for (const ex of own) {
+        const limits = { [ex.id]: { sec: { ceiling: { set: 20, total: 40 } }, reps: { ceiling: { set: 5, total: 10 } } } };
+        const plan = makeSettings([makeDay(1, [entry(PLANK, 3, '60 s')])]).dynamicPlanData;
+        replaceInPlan(plan, PLANK, [ex], clinicalState, limits);
+        const [inserted] = plan.days[0].main;
+        assert.equal(inserted.id, ex.id);
+        assert.equal(core.exceedsCeiling(inserted, limits[ex.id]), false, `${ex.id}: ${inserted.sets}x${inserted.reps_or_time}`);
+    }
 });
 
 test('deleting a training or changing its rating takes the limit back, also in the plan', async () => {

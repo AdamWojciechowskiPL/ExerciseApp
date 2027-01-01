@@ -12,6 +12,8 @@ BEGIN;
 -- Drugie uruchomienie zatrzyma się tutaj, więc nie nadpisze kopii.
 CREATE TABLE kopia_limity_overrides   AS SELECT * FROM user_plan_overrides;
 CREATE TABLE kopia_limity_preferences AS SELECT * FROM user_exercise_preferences;
+-- Numery limitów dodanych przez ten skrypt, żeby cofnięcie nie ruszyło nowszych ocen.
+CREATE TABLE kopia_limity_zdarzenia (event_id bigint PRIMARY KEY);
 
 DELETE FROM user_plan_overrides WHERE adjustment_type = 'micro_dose';
 DELETE FROM user_plan_overrides WHERE original_exercise_id = 'plankForearm' AND adjustment_type = 'devolution';
@@ -35,7 +37,7 @@ WITH serie AS (
     FROM wykonane GROUP BY user_id, session_id, completed_at HAVING bool_or(za_trudne)
 ), ostatni AS (
     SELECT DISTINCT ON (user_id) * FROM treningi ORDER BY user_id, completed_at DESC
-)
+), dodane AS (
 INSERT INTO user_exercise_limit_events (user_id, exercise_id, session_id, kind, unit, sets, set_value, total_value, created_at)
 SELECT user_id, 'plankForearm', session_id::text, 'hard', 'sec', serie,
        GREATEST(10, CASE WHEN najdluzsza < plan THEN najdluzsza / 5 * 5 ELSE najdluzsza END),
@@ -43,7 +45,10 @@ SELECT user_id, 'plankForearm', session_id::text, 'hard', 'sec', serie,
        completed_at
 FROM ostatni o
 -- Trening zapisany już w wersji 6.0.0 ma swoje zdarzenie.
-WHERE NOT EXISTS (SELECT 1 FROM user_exercise_limit_events e WHERE e.user_id = o.user_id AND e.exercise_id = 'plankForearm' AND e.kind IN ('hard', 'manual', 'clear'));
+WHERE NOT EXISTS (SELECT 1 FROM user_exercise_limit_events e WHERE e.user_id = o.user_id AND e.exercise_id = 'plankForearm' AND e.kind IN ('hard', 'manual', 'clear'))
+RETURNING event_id
+)
+INSERT INTO kopia_limity_zdarzenia SELECT event_id FROM dodane;
 
 COMMIT;
 
@@ -51,12 +56,17 @@ COMMIT;
 SELECT sets AS serie, set_value AS limit_serii, total_value AS limit_sumy, created_at FROM user_exercise_limit_events WHERE exercise_id = 'plankForearm';
 SELECT original_exercise_id, replacement_exercise_id, adjustment_type FROM user_plan_overrides;
 
--- Cofnięcie skryptu (w razie potrzeby odkomentować i uruchomić):
+-- Cofnięcie skryptu (w razie potrzeby odkomentować i uruchomić).
+-- Przywraca tylko to, co skrypt usunął, i usuwa tylko to, co dodał. Zamiany i oceny zapisane później zostają.
 -- BEGIN;
--- DELETE FROM user_plan_overrides;
--- INSERT INTO user_plan_overrides SELECT * FROM kopia_limity_overrides;
+-- INSERT INTO user_plan_overrides
+--     SELECT k.* FROM kopia_limity_overrides k
+--     WHERE (k.adjustment_type = 'micro_dose' OR (k.original_exercise_id = 'plankForearm' AND k.adjustment_type = 'devolution'))
+--       AND NOT EXISTS (SELECT 1 FROM user_plan_overrides o WHERE o.user_id = k.user_id AND o.original_exercise_id = k.original_exercise_id);
 -- UPDATE user_exercise_preferences p SET difficulty_rating = k.difficulty_rating
---     FROM kopia_limity_preferences k WHERE k.user_id = p.user_id AND k.exercise_id = p.exercise_id AND p.exercise_id = 'plankForearm';
--- DELETE FROM user_exercise_limit_events WHERE exercise_id = 'plankForearm' AND kind = 'hard';
--- DROP TABLE kopia_limity_overrides, kopia_limity_preferences;
+--     FROM kopia_limity_preferences k
+--     WHERE k.user_id = p.user_id AND k.exercise_id = p.exercise_id AND p.exercise_id = 'plankForearm'
+--       AND k.difficulty_rating = 1 AND p.difficulty_rating = 0 AND p.updated_at IS NOT DISTINCT FROM k.updated_at;
+-- DELETE FROM user_exercise_limit_events WHERE event_id IN (SELECT event_id FROM kopia_limity_zdarzenia);
+-- DROP TABLE kopia_limity_overrides, kopia_limity_preferences, kopia_limity_zdarzenia;
 -- COMMIT;

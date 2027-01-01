@@ -59,8 +59,8 @@ function buildReplacement(oldEx, newEx, section, { userData, ctx, phaseContext }
     const rx = prescribeForExercise(newEx, section, userData, ctx, {}, 'fresh', userData.target_session_duration_min, 1, phaseContext, {}, 1);
     const entry = { ...newEx, ...rx };
     const hasOwnDose = OWN_DOSE_STYLES.includes(newEx.conditioning_style) || !isLimitable(entry) || !isLimitable(oldEx);
-    if (hasOwnDose) return entry;
-    return withLimits({ ...entry, ...replaceDose(oldEx, newEx, Number(userData.secondsPerRep) || undefined) }, limits);
+    const dose = hasOwnDose ? {} : replaceDose(oldEx, newEx, Number(userData.secondsPerRep) || undefined);
+    return withLimits({ ...entry, ...dose }, limits);
 }
 
 /**

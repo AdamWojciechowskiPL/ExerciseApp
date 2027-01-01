@@ -11,6 +11,7 @@ const DoseLimitsCore = (() => {
     const FLOOR_MAX_AGE_DAYS = 30;
     const MIN_MEASURED_SECONDS = 5;     // krótszy pomiar to przypadkowe kliknięcie
     const MAX_USEFUL_SETS = 5;
+    const DEFAULT_MAX = { sec: Infinity, reps: 25 }; // gdy baza nie podaje maksimum; jak w generatorze
     const MAX_ROUNDS_PER_SIDE = 2;      // zamiennik na stronę za ćwiczenie obustronne; jak w generatorze
     const MINIMUM = { sec: 10, reps: 3 };
     const SHORT_SET = { sec: 15, reps: 3 };
@@ -72,7 +73,8 @@ const DoseLimitsCore = (() => {
 
     function liftToFloor(n, value, floor) {
         const lifted = Math.max(value, floor.set);
-        return { n: Math.max(n, Math.ceil(floor.total / lifted - EPSILON)), value: lifted };
+        const neededSets = Math.ceil(floor.total / lifted - EPSILON);
+        return { n: Math.max(n, Math.min(neededSets, MAX_USEFUL_SETS)), value: lifted };
     }
 
     /** Sufit po podniesieniu: zawsze dopuszcza co najmniej jeden krok więcej niż n × value. */
@@ -178,7 +180,7 @@ const DoseLimitsCore = (() => {
         let after = before;
 
         if (isFloorActive(floor, floorContext)) {
-            const max = Number(dose.unit === 'sec' ? field(ex, 'maxDuration', 'max_recommended_duration') : field(ex, 'maxReps', 'max_recommended_reps')) || Infinity;
+            const max = Number(dose.unit === 'sec' ? field(ex, 'maxDuration', 'max_recommended_duration') : field(ex, 'maxReps', 'max_recommended_reps')) || DEFAULT_MAX[dose.unit];
             after = liftToFloor(after.n, after.value, { ...floor, set: Math.min(floor.set, max) });
         }
         const lifted = after;
@@ -233,6 +235,7 @@ const DoseLimitsCore = (() => {
 
     // --- Wykonany trening ---
 
+    const sumOf = (values) => values.reduce((sum, value) => sum + value, 0);
     const sideOf = (log) => (/\((Lewa|Prawa)\)/i.exec(log.name || '')?.[1] || 'both').toLowerCase();
 
     /** To samo ćwiczenie w dwóch częściach treningu: numer serii zaczyna się od nowa. */
@@ -260,17 +263,18 @@ const DoseLimitsCore = (() => {
         logs.forEach((log) => {
             const side = sideOf(log);
             if (!sides.has(side)) sides.set(side, []);
-            if (log.status !== 'completed') return;
-            const seconds = Number(log.duration) || 0;
-            const isTimed = dose.unit === 'sec' && seconds >= MIN_MEASURED_SECONDS;
-            sides.get(side).push(isTimed ? Math.min(seconds, dose.value) : dose.value);
+            if (log.status === 'completed') sides.get(side).push(dose.unit === 'sec' ? Number(log.duration) || 0 : 0);
         });
-        const sumOf = (values) => values.reduce((sum, value) => sum + value, 0);
         // Strona pominięta w całości nie mówi nic o wytrzymałości, więc liczy się druga.
-        const performed = [...sides.values()].filter((values) => values.length > 0).sort((a, b) => sumOf(a) - sumOf(b))[0] || [];
+        const weakerSide = (toValue) => [...sides.values()].filter((seconds) => seconds.length > 0)
+            .map((seconds) => seconds.map(toValue)).sort((a, b) => sumOf(a) - sumOf(b))[0] || [];
+        const measuredFrom = (minimum) => (seconds) => (seconds >= minimum ? Math.min(seconds, dose.value) : dose.value);
         return {
-            unit: dose.unit, value: dose.value, n: planned, performed,
-            isComplete: [...sides.values()].every((values) => values.length >= planned),
+            unit: dose.unit, value: dose.value, n: planned,
+            performed: weakerSide(measuredFrom(MIN_MEASURED_SECONDS)),
+            // Przypadkowe kliknięcie nie obniża sufitu, ale nie jest też dowodem, że seria się udała.
+            proven: weakerSide(measuredFrom(1)),
+            isComplete: [...sides.values()].every((seconds) => seconds.length >= planned),
             wasCapped: logs.some((log) => log.limitedByCeiling === true)
         };
     }
@@ -282,8 +286,19 @@ const DoseLimitsCore = (() => {
     }
 
     function isSuccessfulUnder(performance, ceiling) {
-        return Boolean(ceiling) && performance.isComplete && fitsUnder(performance.n, performance.value, ceiling)
-            && (performance.wasCapped || performance.n * performance.value >= SUCCESS_SHARE * ceiling.total);
+        const planned = performance.n * performance.value;
+        return Boolean(ceiling) && performance.isComplete && sumOf(performance.proven) >= SUCCESS_SHARE * planned && fitsUnder(performance.n, performance.value, ceiling)
+            && (performance.wasCapped || planned >= SUCCESS_SHARE * ceiling.total);
+    }
+
+    /** Dawka potwierdzona oceną „za łatwe”: z planu, a przy wyraźnie skróconych seriach ta wykonana. Null, gdy nie ma czego potwierdzić. */
+    function provenDose({ unit, value, n, proven }) {
+        const sets = Math.min(n, proven.length);
+        const total = sumOf(proven);
+        if (total >= SUCCESS_SHARE * proven.length * value) return { sets, value };
+        const average = total / proven.length;
+        const shorter = roundDown(average, stepFor(unit, average));
+        return shorter >= MINIMUM[unit] ? { sets, value: shorter } : null;
     }
 
     return {
@@ -291,7 +306,7 @@ const DoseLimitsCore = (() => {
         parseDose, formatDose, roundsOf, setsFromRounds, isLimitable, stepFor,
         fitUnderCeiling, liftToFloor, raiseCeiling, ceilingAfterHard, fitsUnder,
         foldEvents, hasLimits, isFloorActive, applyLimits, convertDose, replaceDose, exceedsCeiling,
-        describePerformance, isSuccessfulUnder
+        describePerformance, isSuccessfulUnder, provenDose
     };
 })();
 

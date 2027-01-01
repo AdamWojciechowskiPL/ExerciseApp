@@ -83,3 +83,20 @@ test('each set in the training knows that the ceiling shortened its dose', async
     const work = generateFlatExercises(day).filter((item) => item.isWork);
     assert.ok(work.length === 4 && work.every((item) => item.limitedByCeiling === true));
 });
+
+test('an answer names the training and the unit of its question', async () => {
+    await load('state.js');
+    const { default: dataStore } = await load('dataStore.js');
+    const originalFetch = globalThis.fetch;
+    let sent = null;
+    globalThis.fetch = async (_url, options) => {
+        sent = JSON.parse(options.body);
+        return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    try {
+        await dataStore.answerProposal({ type: 'raise', exerciseId: 'a', sessionId: '7', unit: 'sec', name: 'A' }, true);
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+    assert.deepEqual(sent, { exerciseId: 'a', type: 'raise', sessionId: '7', unit: 'sec', accept: true });
+});

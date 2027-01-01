@@ -1,6 +1,6 @@
 {
   "name": "aplikacja-treningowa",
-  "version": "6.2.0",
+  "version": "6.2.1",
   "description": "Aplikacja do śledzenia planów treningowych.",
   "main": "app.js",
   "private": true,

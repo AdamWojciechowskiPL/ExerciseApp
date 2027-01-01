@@ -55,8 +55,8 @@ export const preferencesStore = {
     },
 
     /** Odpowiedź na pytanie po treningu: type 'raise' | 'devolution' | 'evolution'. */
-    async answerProposal({ exerciseId, type }, accept) {
-        const response = await callAPI('adaptation-decision', { method: 'POST', body: { exerciseId, type, accept } });
+    async answerProposal({ exerciseId, type, sessionId, unit }, accept) {
+        const response = await callAPI('adaptation-decision', { method: 'POST', body: { exerciseId, type, sessionId, unit, accept } });
         applyServerUpdate(response);
         if (response?.override) state.overrides[response.override.originalId] = response.override.replacementId;
     }

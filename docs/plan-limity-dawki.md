@@ -39,11 +39,11 @@ Dla każdego ćwiczenia: **seria** (sekundy albo powtórzenia w jednej serii) i 
 
 ### 3.3. Dolna granica po ocenie „za łatwe”
 
-- Seria i suma równe dawce ocenionej jako łatwa.
+- Seria i suma równe dawce ocenionej jako łatwa. Gdy zmierzony czas nie sięga 90% planu, liczy się dawka wykonana (średnia seria), a nie zaplanowana.
 - Działa tylko w fazie treningowej, w której padła ocena, w dni zwykłe i mocne. Dni lekkie (fala poniżej 0,9) pozostają lekkie.
 - Nie działa w odciążeniu, w rehabilitacji, przy bólu (status żółty lub czerwony) ani przy ograniczeniach zdrowotnych.
 - Wygasa, gdy ćwiczenia nie było w treningach przez 30 dni.
-- Nie może przekroczyć maksimum ćwiczenia z bazy.
+- Nie może przekroczyć maksimum ćwiczenia z bazy (bez niego: 25 powtórzeń) ani podnieść liczby serii ponad 5.
 - Ustępuje czasowi treningu dopiero wtedy, gdy nie ma już z czego skracać innych ćwiczeń.
 - Gdy nowy sufit spada poniżej dolnej granicy, granica znika. Wygrywa nowsza ocena.
 - Każda ocena „za łatwe” sprawdza też sufit i w razie potrzeby podnosi go o krok według 3.5, od razu i bez pytania.
@@ -72,7 +72,7 @@ Dolna granica: najpierw wydłużenie serii do jej wartości, potem dodawanie ser
 
 Poprzednia wersja reguły była wadliwa. W symulacji 170 dawek „za łatwe” w 94 przypadkach nie ruszało sufitu, a w 12 podniesienie nie zwiększało dawki. Po poprawce oba liczniki wynoszą 0 i żadna dawka nie przekracza sufitu.
 
-**Pytanie po 2 udanych treningach.** Udany trening: wszystkie zaplanowane serie wykonane, sufit faktycznie przyciął dawkę albo suma sięga 90% sufitu, bez „za trudne” i bez bólu powyżej 5/10. Odmowa zeruje licznik. Plank wraca wtedy 3×45 → 3×50 → 3×55 → 3×60 po 6 takich treningach.
+**Pytanie po 2 udanych treningach.** Udany trening: wszystkie zaplanowane serie wykonane, zmierzony czas sięga co najmniej 90% zaplanowanej sumy (powtórzeń nie mierzymy), sufit faktycznie przyciął dawkę albo suma sięga 90% sufitu, bez „za trudne” i bez bólu powyżej 5/10. Odmowa zeruje licznik. Plank wraca wtedy 3×45 → 3×50 → 3×55 → 3×60 po 6 takich treningach.
 
 Sufit, który przestaje cokolwiek ograniczać (sięga maksimum z bazy i 5 serii), znika.
 
@@ -81,6 +81,7 @@ Sufit, który przestaje cokolwiek ograniczać (sięga maksimum z bazy i 5 serii)
 - **Degradacja:** pytanie, gdy dawka mieszcząca się w suficie znów dostała „za trudne”. „Zostaję” obniża sufit według 3.2. Następna taka ocena wywołuje pytanie ponownie.
 - **Awans:** pytanie po dwóch ocenach „za łatwe” z rzędu, przy zielonym statusie bólu.
 - Brak odpowiedzi oznacza „zostaję”.
+- Odpowiedź wskazuje trening i jednostkę z pytania. Gdy po nim doszła nowsza ocena, serwer ją odrzuca (409).
 - Aplikacja nie pyta, gdy zamiennika nie ma albo odpada przez sprzęt, reguły kliniczne, fazę lub czarną listę.
 - Dawka zamiennika w obecnym planie: dawka starego ćwiczenia, przycięta do maksimum i limitów zamiennika (np. plank na kolanach ma w bazie maksimum 30 s).
 - Gdy zamiennik jest już w danym dniu, stare ćwiczenie znika bez dublowania.
@@ -105,7 +106,7 @@ Wpis `micro_dose` przestaje istnieć całkowicie.
 
 Nowa tabela `user_exercise_limit_events`: użytkownik, ćwiczenie, sesja (może być pusta), rodzaj (`hard`, `easy`, `success`, `raise`, `raise_declined`, `promotion_declined`, `manual`, `clear`, `clear_ceiling`, `clear_floor`), jednostka, liczba serii, seria, suma, faza, data.
 
-Obowiązujący limit wynika z odtworzenia zdarzeń po kolei. Dzięki temu usunięcie sesji albo zmiana oceny w historii cofa limit bez dodatkowych kopii. Zmiana oceny w starej sesji zachowuje jej datę, więc nie przebija nowszych ocen. Ponowne wysłanie tego samego treningu po błędzie sieci (ta sama godzina rozpoczęcia) nie tworzy zdarzeń drugi raz.
+Obowiązujący limit wynika z odtworzenia zdarzeń po kolei. Dzięki temu usunięcie sesji albo zmiana oceny w historii cofa limit bez dodatkowych kopii. Zmiana oceny w starej sesji zachowuje jej datę, więc nie przebija nowszych ocen. Ponowne wysłanie tego samego treningu po błędzie sieci (ta sama godzina rozpoczęcia) niczego nie zapisuje ani nie nalicza drugi raz: serwer oddaje zapisany trening i aktualny stan. Oceny zmienione między próbami trzeba poprawić w Historii.
 
 Dzień planu dostaje pole z rodzajem dnia (lekki, zwykły, mocny), a ćwiczenie informację, że sufit przyciął dawkę. Dziś rodzaj dnia jest tylko w tytule.
 

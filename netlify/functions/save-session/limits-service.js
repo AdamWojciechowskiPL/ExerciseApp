@@ -34,8 +34,8 @@ function describeEvent(logs, limits, { isPainfulToday }) {
         return { ...build('hard', performance.n, ceiling.set, ceiling.total), isWithinCeiling: isWithin(performance, limits[unit].ceiling) };
     }
     if (logs.some(isExplicitlyEasy)) {
-        const sets = Math.min(performance.n, performed.length);
-        return build('easy', sets, value, sets * value);
+        const dose = core.provenDose(performance);
+        return dose && build('easy', dose.sets, dose.value, dose.sets * dose.value);
     }
     if (!isPainfulToday && core.isSuccessfulUnder(performance, limits[unit].ceiling)) {
         return build('success', performance.n, value, performance.n * value);
@@ -68,10 +68,10 @@ async function applySessionToLimits(client, userId, { sessionId, completedAt, se
     const exercises = new Map((await loadExerciseMaximums(client, ids)).map((ex) => [String(ex.id), ex]));
     const allEvents = await loadLimitEvents(client, userId, ids);
     let clinicalState = null;
-    const proposeVariant = async (exercise, type) => {
+    const proposeVariant = async (exercise, type, unit) => {
         clinicalState ||= await loadClinicalState(client, userId, settings);
         const variant = await findVariant(client, clinicalState, exercise.id, type);
-        if (variant) result.proposals.push({ type, exerciseId: exercise.id, name: exercise.name, replacementId: variant.id, replacementName: variant.name });
+        if (variant) result.proposals.push({ type, sessionId, unit, exerciseId: exercise.id, name: exercise.name, replacementId: variant.id, replacementName: variant.name });
     };
 
     for (const [id, logs] of groups) {
@@ -88,17 +88,17 @@ async function applySessionToLimits(client, userId, { sessionId, completedAt, se
 
         if (event.kind === 'success') {
             if (limit.successes >= core.SUCCESSES_TO_RAISE) {
-                result.proposals.push({ type: 'raise', exerciseId: id, name: exercise.name, unit: event.unit, ceiling: describeLimit(limit.ceiling) });
+                result.proposals.push({ type: 'raise', sessionId, exerciseId: id, name: exercise.name, unit: event.unit, ceiling: describeLimit(limit.ceiling) });
             }
             continue;
         }
 
         result.limitChanges.push({ kind: event.kind, exerciseId: id, name: exercise.name, unit: event.unit, ceiling: describeLimit(limit.ceiling), floor: describeLimit(limit.floor) });
         if (applyLimitsToPlan(settings.dynamicPlanData, id, limits, completedAt)) result.isPlanChanged = true;
-        if (event.kind === 'hard' && event.isWithinCeiling) await proposeVariant(exercise, 'devolution');
+        if (event.kind === 'hard' && event.isWithinCeiling) await proposeVariant(exercise, 'devolution', event.unit);
         const lastRating = events.filter((item) => ['hard', 'easy', 'clear'].includes(item.kind)).pop();
         if (event.kind === 'easy' && lastRating?.kind === 'easy' && progressContext.painStatus === 'green'
-            && wasEasyLastTime(id, progressContext.previousSessions, limit.promotionDeclinedAt)) await proposeVariant(exercise, 'evolution');
+            && wasEasyLastTime(id, progressContext.previousSessions, limit.promotionDeclinedAt)) await proposeVariant(exercise, 'evolution', event.unit);
     }
     return result;
 }

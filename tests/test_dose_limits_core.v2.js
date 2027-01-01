@@ -144,10 +144,49 @@ test('a dose is carried over to a replacement within its own maximum', () => {
 
 test('a training counts as successful only near the ceiling', () => {
     const ceiling = { set: 60, total: 140 };
-    const done = (n, value, extra = {}) => ({ unit: 'sec', n, value, performed: Array(n).fill(value), isComplete: true, wasCapped: false, ...extra });
+    const done = (n, value, extra = {}) => ({ unit: 'sec', n, value, proven: Array(n).fill(value), isComplete: true, wasCapped: false, ...extra });
     assert.equal(core.isSuccessfulUnder(done(3, 45), ceiling), true);
     assert.equal(core.isSuccessfulUnder(done(2, 30), ceiling), false);
     assert.equal(core.isSuccessfulUnder(done(2, 60, { wasCapped: true }), ceiling), true);
     assert.equal(core.isSuccessfulUnder(done(3, 45, { isComplete: false }), ceiling), false);
     assert.equal(core.isSuccessfulUnder(done(3, 45), null), false);
+});
+
+const timed = (durations, { target = '45 s', ...extra } = {}) => core.describePerformance(durations.map((duration, i) => ({
+    name: 'Plank', status: 'completed', currentSet: i + 1, totalSets: durations.length, reps_or_time: target, duration, ...extra
+})));
+
+test('shortened sets are not a success, a second or two of difference is', () => {
+    const isSuccess = (durations, extra) => core.isSuccessfulUnder(timed(durations, { limitedByCeiling: true, ...extra }), { set: 60, total: 140 });
+    assert.equal(isSuccess([45, 44, 43]), true);
+    assert.equal(isSuccess([0, 0, 0]), true, 'brak pomiaru: wierzymy planowi');
+    assert.equal(isSuccess([41, 41, 41]), true);
+    assert.equal(isSuccess([40, 40, 40]), false);
+    assert.equal(isSuccess([10, 10, 10]), false);
+    assert.equal(isSuccess([3, 3, 3]), false, 'przypadkowe kliknięcie to nie wykonana seria');
+    assert.equal(core.isSuccessfulUnder(timed([5, 5, 5], { target: '10' }), { set: 10, total: 30 }), true, 'powtórzeń nie mierzymy');
+
+    const sides = (left, right) => core.describePerformance([['Lewa', left], ['Prawa', right]].map(([name, duration]) => (
+        { name: `Side Plank (${name})`, status: 'completed', currentSet: 1, totalSets: 1, reps_or_time: '45 s', duration })));
+    assert.equal(core.isSuccessfulUnder(sides(45, 20), { set: 45, total: 45 }), false, 'decyduje słabsza strona');
+    assert.equal(core.isSuccessfulUnder(sides(45, 45), { set: 45, total: 45 }), true);
+});
+
+test('an easy rating proves only the dose that was performed', () => {
+    assert.deepEqual(core.provenDose(timed([45, 45, 43])), { sets: 3, value: 45 });
+    assert.deepEqual(core.provenDose(timed([20, 22, 20])), { sets: 3, value: 20 });
+    assert.equal(core.provenDose(timed([3, 3, 3])), null);
+    assert.deepEqual(core.provenDose(timed([30, 30], { target: '12' })), { sets: 2, value: 12 });
+});
+
+test('the floor never exceeds five sets or the exercise maximum', () => {
+    const lift = (ex, unit, set, total) => {
+        const limits = { sec: {}, reps: {} };
+        limits[unit] = { floor: { set, total, phase: 'capacity', at: new Date().toISOString() } };
+        return doseOf(core.applyLimits(ex, limits, { phaseId: 'capacity' }));
+    };
+    assert.deepEqual(lift(plan(3, '20 s', { maxDuration: 25 }), 'sec', 60, 300), ['5', '25 s']);
+    assert.deepEqual(lift(plan(3, '10'), 'reps', 50, 150), ['5', '25']);
+    assert.deepEqual(lift(plan(4, '10/str.', { is_unilateral: true, maxReps: 12 }), 'reps', 20, 200), ['10', '12/str.'], 'pięć serii na stronę');
+    assert.deepEqual(lift(plan(6, '10', { maxReps: 12 }), 'reps', 12, 120), ['6', '12'], 'serii z planu nie ubywa');
 });

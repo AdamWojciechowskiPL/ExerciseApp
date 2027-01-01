@@ -21,11 +21,12 @@ UPDATE user_exercise_preferences SET difficulty_rating = 0 WHERE exercise_id = '
 
 WITH serie AS (
     SELECT s.user_id, s.session_id, s.completed_at,
-           (regexp_match(l->>'reps_or_time', '^\s*(\d+)\s*s'))[1]::int AS plan,
-           round(COALESCE((l->>'duration')::numeric, 0))::int AS czas,
+           (regexp_match(l->>'reps_or_time', '^\s*(\d{1,5})\s*s'))[1]::int AS plan,
+           -- Stare treningi mają czas zapisany też jako „-” albo wcale; to brak pomiaru.
+           CASE WHEN l->>'duration' ~ '^\d{1,6}(\.\d+)?$' THEN round((l->>'duration')::numeric)::int ELSE 0 END AS czas,
            (l->>'difficultyDeviation' = 'hard' OR (l->>'rating' = 'hard' AND l->>'inferred' IS DISTINCT FROM 'true')) AS za_trudne
     FROM training_sessions s
-    CROSS JOIN LATERAL jsonb_array_elements(s.session_data->'sessionLog') AS l
+    CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.session_data->'sessionLog') = 'array' THEN s.session_data->'sessionLog' ELSE '[]' END) AS l
     WHERE l->>'exerciseId' = 'plankForearm' AND l->>'status' = 'completed'
 ), wykonane AS (
     -- Czas poniżej 5 s to przypadkowe kliknięcie; wtedy liczy się dawka z planu.

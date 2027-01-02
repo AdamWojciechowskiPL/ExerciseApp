@@ -24,7 +24,7 @@ export const renderHelpScreen = () => {
 
                 <div class="logic-block">
                     <h4>🛡️ Pytania o ból</h4>
-                    <p>Pytamy o ból w skali 0–10 po treningu. Gdy ból rośnie, plan staje się lżejszy. Jeśli szkodzi Ci konkretne ćwiczenie, wybierz „Nigdy” w podsumowaniu albo „Nie pokazuj więcej” w Atlasie. Przy bólu 8/10 i większym nie zaczynaj treningu.</p>
+                    <p>Pytamy o ból w skali 0–10 po treningu. Gdy ból rośnie, plan staje się lżejszy. Jeśli szkodzi Ci konkretne ćwiczenie, wybierz „Nigdy” w podsumowaniu albo „Ukryj u mnie” w Atlasie (pod „⋯”). Przy bólu 8/10 i większym nie zaczynaj treningu.</p>
                 </div>
 
                 <div class="logic-block">

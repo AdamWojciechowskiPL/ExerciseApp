@@ -433,7 +433,7 @@ export function renderTunerModal(exerciseId, onUpdate) {
     });
 }
 
-const PHASE_LABELS = {
+export const PHASE_LABELS = {
     'control': 'Kontrola i stabilizacja',
     'mobility': 'Mobilność',
     'capacity': 'Wytrzymałość',

@@ -1,15 +1,4 @@
 /* --- EDYCJA ĆWICZEŃ (ekran właściciela) --- */
-.add-exercise-btn {
-    width: 100%;
-    margin-bottom: 10px;
-    font-weight: 600;
-}
-
-.btn-edit {
-    color: var(--primary-color);
-    border-color: var(--primary-color);
-}
-
 .editor-header {
     display: flex;
     align-items: center;

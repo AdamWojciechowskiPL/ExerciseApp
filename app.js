@@ -165,13 +165,6 @@ function initAppLogic() {
         });
     }
 
-    const searchInput = document.getElementById('library-search-input');
-    if (searchInput) {
-        searchInput.addEventListener('input', (e) => {
-            renderLibraryScreen(e.target.value);
-        });
-    }
-
     if (screens.training) {
         screens.training.addEventListener('click', (e) => {
             const target = e.target;

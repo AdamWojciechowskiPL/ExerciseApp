@@ -222,7 +222,9 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 │           ├── dashboard.js    # Ekran główny
 │           ├── training.js     # Widok treningu
 │           ├── history.js      # Historia sesji
-│           ├── library.js      # Biblioteka ćwiczeń
+│           ├── library.js      # Atlas ćwiczeń: ekran i zdarzenia
+│           ├── libraryFilters.js # Atlas: partie ciała, zakładki, filtry
+│           ├── libraryCard.js  # Atlas: wiersz i karta ćwiczenia
 │           ├── exerciseEditor.js # Dodawanie, edycja i usuwanie ćwiczeń (właściciel)
 │           ├── settings.js     # Ustawienia
 │           ├── summary.js      # Podsumowanie treningu
@@ -236,6 +238,7 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 │       ├── training.css        # Style trybu treningowego
 │       ├── progress-bar.css    # Pasek postępu: tryb focus i telewizor
 │       ├── modules.css         # Style ekranów modułowych
+│       ├── atlas.css           # Atlas ćwiczeń
 │       ├── editor.css          # Formularz ćwiczenia
 │       └── responsive.css      # Media queries
 │

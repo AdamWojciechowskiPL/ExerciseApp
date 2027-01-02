@@ -123,9 +123,10 @@ async function updateExercise({ client, userId, settings }, { id, version, exerc
     return { body: { id, limits, isRemovedFromPlan: isNowExcluded && isPlanChanged }, isPlanChanged };
 }
 
-async function deleteExercise({ client, userId, settings }, { id, name }) {
+async function deleteExercise({ client, userId, settings }, { id, name, version }) {
     const row = await loadRow(client, id, { isLocked: true });
     if (!row) return NOT_FOUND;
+    if (row.version !== (version ?? null)) return CONFLICT;
     if (String(name || '').trim() !== row.name.trim()) return { status: 400, body: { error: 'Wpisana nazwa nie zgadza się z nazwą ćwiczenia.' } };
 
     const clinicalState = await loadClinicalState(client, userId, settings);

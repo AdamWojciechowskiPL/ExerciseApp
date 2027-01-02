@@ -420,7 +420,7 @@ async function save(event, acceptWarnings = false) {
 }
 
 function openDeleteDialog() {
-    const { id, savedName, planDays, sessionCount } = form;
+    const { id, version, savedName, planDays, sessionCount } = form;
     const predecessors = predecessorsOf(id).length;
     const effects = [
         planDays > 0 ? `Dni planu z tym ćwiczeniem: ${planDays}. Wejdzie zamiennik, a gdy go nie ma, ćwiczenie zniknie.` : 'Nie ma go w ułożonym planie.',
@@ -434,7 +434,7 @@ function openDeleteDialog() {
     const confirmButton = button('Usuń trwale', 'nav-btn danger-btn', async () => {
         confirmButton.disabled = true;
         try {
-            await withLoader(() => dataStore.deleteExercise(id, savedName));
+            await withLoader(() => dataStore.deleteExercise({ id, name: savedName, version }));
         } catch (error) {
             console.error('Exercise deletion failed:', error);
             errorBox.textContent = error.status ? describeFailure(error) : 'Brak połączenia. Sprawdź, czy ćwiczenie zniknęło z Atlasu, zanim spróbujesz ponownie.';

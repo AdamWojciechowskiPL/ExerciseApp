@@ -34,7 +34,7 @@ function setUp({ settings = settingsWith(defaultPlan()), userId = OWNER, ownerId
 const get = (id) => H.call('manage-exercise', null, 'GET', { id });
 const create = (exercise, extra) => H.call('manage-exercise', { exercise, ...extra }, 'POST');
 const update = (id, exercise, extra) => H.call('manage-exercise', { id, version: VERSION, exercise, ...extra }, 'PUT');
-const remove = (id, name = H.byId[id].name) => H.call('manage-exercise', { id, name }, 'DELETE');
+const remove = (id, name = H.byId[id].name, version = stored(id)?.updated_at) => H.call('manage-exercise', { id, name, version }, 'DELETE');
 const stored = (id) => H.db.exercises.find((ex) => ex.id === id);
 const planEntry = (id, dayIndex = 1) => H.db.settings.dynamicPlanData.days[dayIndex].main.find((ex) => ex.id === id);
 
@@ -155,6 +155,25 @@ test('only drawing elements without scripts or outside links pass as an animatio
     for (const svg of unsafe) assert.ok(findSvgProblem(svg), svg.slice(0, 60));
 });
 
+test('an animation cannot restyle the app, hide an address behind an encoding or break the XML', () => {
+    const inSvg = (content) => `<svg viewBox="0 0 10 10">${content}</svg>`;
+    const unsafe = [
+        '<style>body{display:none}</style>', '<g style="position:fixed"/>', '<g class="hidden"/>', '<set attributeName="class" to="hidden"/>',
+        '<path fill="&#117;rl(https://x.pl/a)"/>', '<path fill="&#x75;rl(//x.pl/a)"/>', '<path fill="u\\72l(a.svg)"/>', '<path fill="url(a.svg#b)"/>', '<path fill="image-set(\'a\' 1x)"/>',
+        '<use href="#a"><set attributeName="hre&#102;" to="a.svg#b"/></use>', '<use href="&#104;ttps://x.pl"/>', '<g &#111;nclick="x"/>',
+        '<g><path></svg>', '<g><path></g></path>', '<path d=M0/>', '<path d="a" d="b"/>', '<path d="a"fill="b"/>', '<g xlink:href="#a"/>', '<Path/>',
+        '<title>&nbsp;</title>', '<title>a & b</title>', '<title>&#0;</title>', '<desc><title>a</title></desc>', '<!--><script>1</script>-->', '<![CDATA[a]]>', '<g id="a"/><g id="a"/>'
+    ].map(inSvg);
+    for (const svg of [...unsafe, `${inSvg('')}${inSvg('')}`, `${inSvg('')}tekst`, `a${inSvg('')}`]) assert.ok(findSvgProblem(svg), svg);
+
+    const safe = [
+        '<title>Ćwiczenie &quot;A&quot; &amp; B &#62; C</title>', '<g fill="url( \'#a\' )" transform="rotate(10 5 5) translate(1,2)"/>',
+        '<path d="M0 0 L5 5"><animate attributeName="d" values="M0 0;M1 1" keyTimes="0;1" dur="3s" repeatCount="indefinite"/></path>'
+    ].map(inSvg);
+    safe.push('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><path id="a"/><use xlink:href="#a"/></svg>');
+    for (const svg of safe) assert.equal(findSvgProblem(svg), null, svg);
+});
+
 test('a new exercise gets a readable id that never reuses someone else\'s history', async () => {
     assert.equal(buildExerciseId('Łydki: wspięcie (ścisłe)'), 'lydkiWspiecieScisle');
     setUp({ sessions: [{ completed_at: dayOf(-3), session_data: { sessionLog: [{ exerciseId: 'sidePlankReach2' }] } }] });
@@ -272,6 +291,20 @@ test('deleting needs the exact name, unlinks progressions, cleans every user and
     for (const table of ['user_exercise_limit_events', 'user_exercise_preferences', 'user_exercise_stats', 'user_plan_overrides', 'user_exercise_blacklist']) {
         assert.ok(H.db.writes.some(({ q, params }) => q.startsWith(`DELETE FROM ${table} `) && params.length === 1 && params[0] === id), table);
     }
+});
+
+test('an exercise changed in the meantime is not deleted', async () => {
+    setUp();
+    const { version } = (await get(PLANK)).body;
+    assert.equal((await update(PLANK, { description: 'Zmiana z drugiej karty.' })).status, 200);
+    H.db.writes = [];
+    for (const stale of [version, null]) {
+        const { status, body } = await remove(PLANK, H.byId[PLANK].name, stale);
+        assert.deepEqual([status, body.code], [409, 'conflict']);
+    }
+    assert.ok(stored(PLANK));
+    assert.ok(!H.db.writes.some(({ q }) => q.startsWith('DELETE')));
+    assert.equal((await remove(PLANK)).status, 200);
 });
 
 test('a table that still uses the exercise stops the deletion and is named', async () => {

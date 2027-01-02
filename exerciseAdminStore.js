@@ -23,8 +23,8 @@ export const exerciseAdminStore = {
         return response;
     },
 
-    async deleteExercise(id, name) {
-        const response = await callAPI('manage-exercise', { method: 'DELETE', body: { id, name } });
+    async deleteExercise({ id, name, version }) {
+        const response = await callAPI('manage-exercise', { method: 'DELETE', body: { id, name, version } });
         state.blacklist = state.blacklist.filter((blockedId) => blockedId !== id);
         state.overrides = Object.fromEntries(Object.entries(state.overrides || {}).filter((pair) => !pair.includes(id)));
         delete state.userPreferences[id];

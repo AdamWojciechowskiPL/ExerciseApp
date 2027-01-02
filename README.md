@@ -42,7 +42,7 @@ Jeżeli plan nie odświeżył się po zgłoszonym bólu, treningi są wstrzymane
 * `settings.pain_answers_at`: data ostatniej ankiety o bólu według serwera. Zielone sesje sprzed tej daty nie znoszą zgłoszonych ograniczeń.
 * `save-settings` przyjmuje z przeglądarki tylko preferencje, dni treningowe i ręczne zmiany w bieżącym planie. Ankietę zmienia wyłącznie `generate-plan`.
 * `screening_version: 2` w ankiecie oznacza komplet nowych pytań. Starsze konta działają na dotychczasowych odpowiedziach do ponownej ankiety.
-* Zmiany danych ćwiczeń: `db/`. Projekt reguł dla ukrytych rozpoznań: `docs/reguly-rozpoznan-projekt.md`.
+* Zmiany danych ćwiczeń: w Atlasie (patrz „Zarządzanie bazą ćwiczeń”), a zbiorcze skryptami z `db/`. Projekt reguł dla ukrytych rozpoznań: `docs/reguly-rozpoznan-projekt.md`.
 
 ---
 
@@ -203,6 +203,7 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 │   ├── clinicalEngine.js       # Adapter FE do shared/clinical-core
 │   ├── protocolGenerator.js    # Generator Bio-Protocol Hub (booster/flow/calm...)
 │   ├── workoutMixer.js         # Ręczna wymiana ćwiczeń
+│   ├── exerciseAdminStore.js   # Zmiany w bazie ćwiczeń (właściciel)
 │   ├── doseLimits.js           # Limity dawki po stronie telefonu
 │   ├── timer.js                # Timer, pacing audio i liczniki
 │   ├── tts.js                  # Text-to-Speech
@@ -221,7 +222,10 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 │           ├── dashboard.js    # Ekran główny
 │           ├── training.js     # Widok treningu
 │           ├── history.js      # Historia sesji
-│           ├── library.js      # Biblioteka ćwiczeń
+│           ├── library.js      # Atlas ćwiczeń: ekran i zdarzenia
+│           ├── libraryFilters.js # Atlas: partie ciała, zakładki, filtry
+│           ├── libraryCard.js  # Atlas: wiersz i karta ćwiczenia
+│           ├── exerciseEditor.js # Dodawanie, edycja i usuwanie ćwiczeń (właściciel)
 │           ├── settings.js     # Ustawienia
 │           ├── summary.js      # Podsumowanie treningu
 │           └── help.js         # Pomoc i instrukcje
@@ -234,6 +238,8 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 │       ├── training.css        # Style trybu treningowego
 │       ├── progress-bar.css    # Pasek postępu: tryb focus i telewizor
 │       ├── modules.css         # Style ekranów modułowych
+│       ├── atlas.css           # Atlas ćwiczeń
+│       ├── editor.css          # Formularz ćwiczenia
 │       └── responsive.css      # Media queries
 │
 ├── SHARED (FE/BE):
@@ -242,6 +248,8 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 │       │   ├── contracts.js    # Kontrakty reguł klinicznych
 │       │   └── index.js        # Wspólny rdzeń clinical rules (✅ legacy-free)
 │       ├── dose-limits-core.js          # Reguły limitów dawki
+│       ├── exercise-dictionary.js       # Pola ćwiczenia, dozwolone wartości i polskie nazwy
+│       ├── garmin-catalog.json          # Kategorie i ćwiczenia Garmina (z @garmin/fitsdk)
 │       ├── wizard-canonical-values.js   # Słowniki kanoniczne wizarda (JS)
 │       ├── wizard-canonical-values.json # Słowniki kanoniczne wizarda (JSON źródłowy)
 │       ├── exercise-difficulty-rating.mjs # Kontrakt i normalizacja difficulty rating
@@ -256,6 +264,10 @@ Projekt posiada zestaw testów regresyjnych w katalogu `/tests`:
 │       ├── _clinical-rule-engine.js # Adapter BE do shared/clinical-core
 │       ├── adaptation-decision.js   # Odpowiedzi na pytania po treningu
 │       ├── exercise-limits.js       # Zmiana limitów z katalogu
+│       ├── manage-exercise.js       # Odczyt, dodanie, zmiana i usunięcie ćwiczenia (właściciel)
+│       ├── _owner.js                # Kto jest właścicielem aplikacji
+│       ├── _exercise-record.js      # Walidacja ćwiczenia i progresji
+│       ├── _exercise-svg.js         # Walidacja animacji
 │       ├── _dose-limits.js          # Zdarzenia i limity dawki
 │       ├── _plan-patch.js           # Poprawki w ułożonym planie
 │       ├── _exercise-variants.js    # Dozwolone zamienniki ćwiczeń
@@ -419,6 +431,21 @@ Zdarzenia, z których wynikają limity dawki (`db/2026-12-limity-a-tabela.sql`).
 *   `unit` (`sec`/`reps`), `sets`, `set_value` (jedna seria), `total_value` (suma), `phase`.
 ---
 
+## ✏️ Zarządzanie bazą ćwiczeń
+
+Właściciel dodaje, zmienia i usuwa ćwiczenia w Atlasie. Właścicielem jest konto z `GARMIN_OWNER_USER_ID`; pozostałe zmienne Garmina nie są potrzebne. Bez tej zmiennej (także w Deploy Preview) edycja jest wyłączona.
+
+* `manage-exercise.js` przy każdym żądaniu sprawdza token Auth0 i właściciela. Ukrycie przycisków nie jest zabezpieczeniem.
+* Pola, dozwolone wartości i polskie nazwy: `shared/exercise-dictionary.js`. Puste pole kliniczne zatrzymuje zapis i nigdy nie dostaje wartości domyślnej. Aplikacja sprawdza kompletność, nie poprawność medyczną.
+* Progresja: pętla albo nieistniejące ćwiczenie zatrzymuje zapis; różnica poziomu spoza 0–1 i skok z małego na duże obciążenie wymagają potwierdzenia.
+* Potwierdzenia wymagają też dwie możliwe sprzeczności: „Obciąża stopę: nie” przy pozycji stojącej albo wstrząsach oraz „Dobre przy nietolerancji” przy ruchu kręgosłupa innym niż neutralny.
+* Zmiana trafia od razu do ułożonego planu właściciela. Inne konta mają starą wersję do wygenerowania następnego planu. Gdy po zmianie ćwiczenie przestaje być dozwolone, w planie zastępuje je zamiennik.
+* Zmiana i usunięcie wymagają wersji rekordu, którą wczytał formularz. Gdy ćwiczenie zmieniono w międzyczasie, serwer odmawia (409).
+* Animacje aplikacja i telewizor pokazują wyłącznie jako obrazy (`createAnimationImage` w `utils.js`), nigdy jako kod w stronie, więc ich skrypty, style i adresy zewnętrzne nie działają. Dodatkowo nowa animacja musi być poprawnym XML z samych elementów rysunkowych. `style`, `class`, `<style>` i adresy zewnętrzne (także zakodowane) są zabronione (`_exercise-svg.js`). Animacje już zapisane w bazie są sprawdzane dopiero przy zmianie.
+* Zapisy danych ćwiczenia (trening, ocena, limit, zamiana) blokują jego wiersz (`FOR KEY SHARE`) do końca transakcji, bo tabele limitów, ocen i zamian nie mają klucza obcego. Usunięcie czeka na trwający zapis, a zapis na trwające usunięcie.
+* **Usunięcie jest trwałe**: znikają też limity, oceny, statystyki, zamiany i wpisy na czarnej liście wszystkich użytkowników, a progresje zostają rozpięte. Baza kasuje też wiersze nieużywanej tabeli `day_exercises` (`ON DELETE CASCADE`). Historia treningów zostaje. Id usuniętego ćwiczenia, które jest w historii, nie zostanie użyte ponownie. Przywrócić je można tylko z kopii: **przed każdym usuwaniem** uruchom `db/2027-01-kopia-przed-usuwaniem.sql` (sama tabela `exercises` nie wystarcza), a potem w razie potrzeby `db/2027-01-przywrocenie-cwiczenia.sql`.
+* Ćwiczenia łączące dwa kierunki ruchu kręgosłupa są wpisane z nazwy w `shared/clinical-core/index.js`; nowe ćwiczenie tego typu wymaga zmiany w kodzie.
+
 ## ⌚ Integracja z Garmin Connect
 
 Zakończony trening trafia do Garmin Connect przez mikroserwis [garmin-uploader-api](https://github.com/AdamWojciechowskiPL/-garmin-uploader-api) na Railway, który korzysta z jednego konta Garmin. Dlatego wysyłać może tylko właściciel aplikacji.
@@ -447,7 +474,7 @@ Na Railway: Serverless włączony, jedna replika, wolumen na tokeny, bez monitor
 
 ### Co trafia do Garmin
 
-* **Plik FIT** (sport „training”, podtyp „strength training”): nazwa, początek, czas całkowity i netto oraz wykonane serie (powtórzenia, czas, godzina). Odpowiednik z katalogu Garmina bierze się z kolumn `exercises.garmin_category` i `garmin_exercise` (lista: `db/garmin-mapowanie-cwiczen.csv`, skrypt: `db/2026-12-garmin-mapowanie.sql`); bez wpisu seria jest „nieznana”. Nowe ćwiczenie wymaga uzupełnienia obu kolumn. Godziny serii zapisują się od wersji 5.8.0. Garmin odrzuca serie bez godzin, więc dla starszych treningów godziny są szacowane: serie rozkładane są po kolei na czas treningu.
+* **Plik FIT** (sport „training”, podtyp „strength training”): nazwa, początek, czas całkowity i netto oraz wykonane serie (powtórzenia, czas, godzina). Odpowiednik z katalogu Garmina bierze się z kolumn `exercises.garmin_category` i `garmin_exercise` (lista: `db/garmin-mapowanie-cwiczen.csv`, skrypt: `db/2026-12-garmin-mapowanie.sql`); bez wpisu seria jest „nieznana”. Dla nowego ćwiczenia ustawia się je w Atlasie, w sekcji „Wideo, animacja, Garmin”. Godziny serii zapisują się od wersji 5.8.0. Garmin odrzuca serie bez godzin, więc dla starszych treningów godziny są szacowane: serie rozkładane są po kolei na czas treningu.
 * **Opis aktywności:** pełne nazwy ćwiczeń z seriami. Mikroserwis ustawia go razem z nazwą po przyjęciu pliku; starsza wersja mikroserwisu pomija oba pola, a aplikacja pokazuje „Wysłano (…) bez opisu”.
 * Nazwy protokołów (zawierają części ciała) są zastępowane przez „Trening ExerciseApp”. Nie ma GPS, tętna, kalorii, ocen, bólu ani notatek. Nazwy ćwiczeń mogą jednak wskazywać na dolegliwości.
 

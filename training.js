@@ -2,7 +2,7 @@ import { state } from './state.js';
 import { focus, screens, initializeFocusElements } from './dom.js';
 import { speak } from './tts.js';
 import { startTimer, stopTimer, startStopwatch, stopStopwatch, updateTimerDisplay, updateStopwatchDisplay } from './timer.js';
-import { formatForTTS, processSVG } from './utils.js';
+import { createAnimationImage, formatForTTS, processSVG } from './utils.js';
 import { navigateTo } from './ui.js';
 import { renderSummaryScreen } from './ui/screens/summary.js';
 import { getAffinityBadge } from './ui/templates.js';
@@ -134,10 +134,9 @@ function showVisualCard(exercise, stepIndex, preferAnimation) {
             showAnimation(false);
             return;
         }
-        const cleanSvg = processSVG(rawSvg);
-        animContainer.innerHTML = cleanSvg;
+        animContainer.replaceChildren(createAnimationImage(rawSvg));
         if (state.flatExercises[stepIndex].isWork) {
-            exercise.animationSvg = cleanSvg;
+            exercise.animationSvg = processSVG(rawSvg);
             syncStateToChromecast();
         }
     });

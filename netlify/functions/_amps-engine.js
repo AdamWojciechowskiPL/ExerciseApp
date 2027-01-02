@@ -1,6 +1,8 @@
 // netlify/functions/_amps-engine.js
 'use strict';
 
+const { keepExistingExercises } = require('./_stats-helper.js');
+
 const SCORE_LIKE_INCREMENT = 15;
 const SCORE_DISLIKE_DECREMENT = 30;
 const SCORE_MAX = 100;
@@ -163,7 +165,10 @@ async function updatePreferences(client, userId, ratings = [], difficultyRatings
         difficultyMap.set(exId, normalized);
     });
 
+    const existing = new Set(await keepExistingExercises(client, [...new Set([...scoreDeltas.keys(), ...difficultyMap.keys()])]));
+
     for (const [exerciseId, delta] of scoreDeltas.entries()) {
+        if (!existing.has(exerciseId)) continue;
         const sql = `
             INSERT INTO user_exercise_preferences (user_id, exercise_id, affinity_score, updated_at)
             VALUES ($1, $2, $3::INTEGER, CURRENT_TIMESTAMP)
@@ -175,6 +180,7 @@ async function updatePreferences(client, userId, ratings = [], difficultyRatings
     }
 
     for (const [exerciseId, difficultyRating] of difficultyMap.entries()) {
+        if (!existing.has(exerciseId)) continue;
         const sql = `
             INSERT INTO user_exercise_preferences (user_id, exercise_id, difficulty_rating, updated_at)
             VALUES ($1, $2, $3::INTEGER, CURRENT_TIMESTAMP)

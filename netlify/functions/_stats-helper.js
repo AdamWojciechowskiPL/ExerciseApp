@@ -35,8 +35,34 @@ function getMedian(values) {
     return (values[half - 1] + values[half]) / 2.0;
 }
 
-async function calculateAndUpsertPace(client, userId, exerciseIdsToUpdate) {
-    if (!exerciseIdsToUpdate || exerciseIdsToUpdate.length === 0) return;
+/**
+ * Ćwiczenie mogło zniknąć z bazy po treningu; jego statystyk i ocen nie ma już gdzie zapisać.
+ * Blokada trwa do końca transakcji i zatrzymuje usunięcie ćwiczenia (manage-exercise.js), więc między
+ * sprawdzeniem a zapisem nie zniknie. Brać przed pierwszym zapisem; stała kolejność zapobiega zakleszczeniu.
+ */
+async function keepExistingExercises(client, exerciseIds) {
+    if (exerciseIds.length === 0) return [];
+    const res = await client.query('SELECT id FROM exercises WHERE id = ANY($1) ORDER BY id FOR KEY SHARE', [exerciseIds]);
+    const existing = new Set(res.rows.map((row) => String(row.id)));
+    return exerciseIds.filter((id) => existing.has(String(id)));
+}
+
+/** Otwiera własną transakcję, żeby blokada ćwiczeń trwała do zapisu. Wywoływać poza inną transakcją i zaczekać na koniec. */
+async function calculateAndUpsertPace(client, userId, exerciseIds) {
+    await client.query('BEGIN');
+    try {
+        await upsertPace(client, userId, exerciseIds || []);
+        await client.query('COMMIT');
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    }
+}
+
+async function upsertPace(client, userId, exerciseIds) {
+    // Stała kolejność: dwa równoczesne przeliczenia nie zakleszczą się na tych samych wierszach.
+    const exerciseIdsToUpdate = (await keepExistingExercises(client, exerciseIds)).sort();
+    if (exerciseIdsToUpdate.length === 0) return;
     const query = `SELECT session_data FROM training_sessions WHERE user_id = $1 ORDER BY completed_at DESC LIMIT 50`;
     const result = await client.query(query, [userId]);
     const samplesMap = {};
@@ -127,4 +153,4 @@ async function applyEntropy(client, userId) {
     }
 }
 
-module.exports = { calculateResilience, calculateAndUpsertPace, applyEntropy };
+module.exports = { keepExistingExercises, calculateResilience, calculateAndUpsertPace, applyEntropy };

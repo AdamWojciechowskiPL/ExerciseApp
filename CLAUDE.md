@@ -19,6 +19,8 @@ Prywatna PWA treningowo-rehabilitacyjna (pacjent = właściciel). Vanilla JS (ES
 | Stan i komunikacja z API | `state.js`, `dataStore.js`, `*Store.js`, `apiClient.js` |
 | Ekrany | `ui/screens/`, wspólne: `ui/`, style: `css/` |
 | Przebieg treningu | `training.js`, `training/`, `timer.js`, `sessionRecovery.js` |
+| Atlas ćwiczeń | `ui/screens/library.js`, `libraryFilters.js` (grupy, filtry), `libraryCard.js` (wiersz, karta), `css/atlas.css` |
+| Edycja bazy ćwiczeń (właściciel) | `ui/screens/exerciseEditor.js`, `exerciseAdminStore.js`, `netlify/functions/manage-exercise.js`, `_exercise-record.js`, `_owner.js`, pola: `shared/exercise-dictionary.js` |
 | Generator planu | `netlify/functions/generate-plan.js`, `generate-plan/` |
 | Zapis sesji | `netlify/functions/save-session.js`, `save-session/` |
 | Reguły kliniczne | `netlify/functions/_*.js`, `shared/clinical-core/`, `clinicalEngine.js`, `safetyGate.js` |
@@ -30,6 +32,7 @@ Prywatna PWA treningowo-rehabilitacyjna (pacjent = właściciel). Vanilla JS (ES
 ## Sprawdzenie zmian
 
 - `npm ci --ignore-scripts`, potem `npm run test:ci` (testy, lint, smoke). Loguj do pliku jak wyżej.
+- Testy równoczesnych transakcji (`tests/test_concurrent_deletion.postgres.v2.js`) kasują schemat `public`, więc wymagają osobnej, lokalnej bazy o nazwie `exerciseapp_test` w `TEST_POSTGRES_URL`; bez niej są pomijane. W GitHub Actions działają zawsze.
 - ESLint sprawdza `no-unused-vars` i `no-undef` w całym repo. Nie wykryje nieużywanych eksportów, klas CSS ani złej liczby argumentów, więc po usuwaniu kodu sprawdź odwołania `grep`-em.
 - Klasy CSS i klucze `dom.js` bywają składane dynamicznie (np. `shield-score ${status}`, `screens[nazwa]`), więc brak trafienia w `grep` nie dowodzi, że są martwe.
 

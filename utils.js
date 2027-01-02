@@ -2,45 +2,36 @@
 import { state } from './state.js';
 
 // --- SVG SANITIZER ---
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
+/**
+ * Kod SVG jako poprawny XML z viewBox albo '', gdy nie ma w nim rysunku. Obraz wymaga poprawnego XML,
+ * a starsze wpisy w bazie mogą go nie spełniać; czyta je parser HTML, tak jak dotąd strona.
+ */
 export const processSVG = (svgString) => {
     if (!svgString) return '';
-    if (!svgString.includes('<svg')) return svgString;
+    const parser = new DOMParser();
+    const root = parser.parseFromString(svgString, 'image/svg+xml').documentElement;
+    const isValid = root.namespaceURI === SVG_NAMESPACE && root.localName === 'svg' && !root.querySelector('parsererror');
+    const svg = isValid ? root : parser.parseFromString(svgString, 'text/html').querySelector('svg');
+    if (!svg) return '';
 
-    try {
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(svgString, "image/svg+xml");
-        const svg = doc.querySelector('svg');
-
-        if (!svg) return svgString;
-
-        if (!svg.hasAttribute('viewBox')) {
-            const w = svg.getAttribute('width');
-            const h = svg.getAttribute('height');
-            if (w && h) {
-                const cleanW = parseFloat(w.replace('px', ''));
-                const cleanH = parseFloat(h.replace('px', ''));
-                if (!isNaN(cleanW) && !isNaN(cleanH)) {
-                    svg.setAttribute('viewBox', `0 0 ${cleanW} ${cleanH}`);
-                }
-            }
-        }
-
-        svg.removeAttribute('width');
-        svg.removeAttribute('height');
-        svg.style.width = '100%';
-        svg.style.height = '100%';
-        svg.style.display = 'block';
-
-        if (!svg.hasAttribute('preserveAspectRatio')) {
-            svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-        }
-
-        return new XMLSerializer().serializeToString(svg);
-    } catch (e) {
-        console.error("[Utils] SVG Process Error:", e);
-        return svgString;
-    }
+    const [width, height] = ['width', 'height'].map((name) => parseFloat(svg.getAttribute(name)));
+    if (!svg.hasAttribute('viewBox') && width > 0 && height > 0) svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.removeAttribute('width');
+    svg.removeAttribute('height');
+    return new XMLSerializer().serializeToString(svg);
 };
+
+/** Animacja zawsze jako obraz, nigdy jako część strony: jej skrypty, style i adresy zewnętrzne wtedy nie działają. */
+export function createAnimationImage(svgString, alt = '') {
+    const image = document.createElement('img');
+    image.className = 'animation-image';
+    image.alt = alt;
+    image.draggable = false;
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(processSVG(svgString))}`;
+    return image;
+}
 
 export const extractYoutubeId = (url) => {
     if (!url) return null;

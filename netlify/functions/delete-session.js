@@ -109,8 +109,8 @@ exports.handler = async (event) => {
 
       await client.query('COMMIT');
 
-      // 4. PRZELICZ STATYSTYKI TEMPA (Fire & Forget, poza transakcją)
-      // (Nie musimy czekać na to, żeby zwrócić sukces userowi)
+      // 4. PRZELICZ STATYSTYKI TEMPA (osobna transakcja)
+      // Czekamy, bo połączenie wraca potem do puli. Trening jest już usunięty, więc błąd przeliczenia tego nie zmienia.
       if (session.session_data?.sessionLog) {
           const idsToRecalc = new Set();
           session.session_data.sessionLog.forEach(l => {
@@ -119,7 +119,7 @@ exports.handler = async (event) => {
               }
           });
           if (idsToRecalc.size > 0) {
-              calculateAndUpsertPace(client, userId, Array.from(idsToRecalc))
+              await calculateAndUpsertPace(client, userId, Array.from(idsToRecalc))
                   .catch(err => console.error("Stats recalc failed:", err));
           }
       }

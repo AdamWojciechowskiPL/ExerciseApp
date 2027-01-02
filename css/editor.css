@@ -1,0 +1,296 @@
+/* --- EDYCJA ĆWICZEŃ (ekran właściciela) --- */
+.editor-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 1rem;
+}
+
+.editor-header .nav-btn {
+    flex-shrink: 0;
+}
+
+.editor-header h2 {
+    margin: 0;
+    font-size: 1.2rem;
+    line-height: 1.3;
+}
+
+.editor-hint {
+    margin: 0 0 0.5rem;
+    font-size: 0.82rem;
+    line-height: 1.4;
+    color: var(--muted-text-color);
+    overflow-wrap: anywhere;
+}
+
+.editor-section {
+    margin-bottom: 10px;
+    background: var(--card-background);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+}
+
+.editor-section > summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 0 14px;
+    font-weight: 700;
+    color: var(--primary-color);
+    cursor: pointer;
+    list-style: none;
+}
+
+.editor-section > summary::-webkit-details-marker {
+    display: none;
+}
+
+.editor-section > summary > span:first-child::before {
+    content: '▶';
+    display: inline-block;
+    width: 1.4em;
+    font-size: 0.75rem;
+}
+
+.editor-section[open] > summary > span:first-child::before {
+    content: '▼';
+}
+
+.section-status {
+    flex-shrink: 0;
+    font-size: 0.85rem;
+    color: var(--success-color);
+}
+
+.section-status.incomplete {
+    color: var(--danger-color);
+}
+
+.editor-section-body {
+    padding: 4px 14px 2px;
+}
+
+.editor-subsection {
+    margin-bottom: 1.1rem;
+}
+
+.editor-subsection > summary {
+    padding: 8px 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.editor-field {
+    margin-bottom: 1.1rem;
+}
+
+.editor-field[hidden] {
+    display: none;
+}
+
+.editor-label {
+    display: block;
+    margin-bottom: 0.35rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.editor-field input,
+.editor-field select,
+.editor-field textarea,
+.editor-delete-dialog input {
+    width: 100%;
+    margin: 0;
+    padding: 0.7rem;
+    color: var(--text-color);
+    background-color: var(--card-background);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    font-family: inherit;
+    font-size: 1rem;
+}
+
+.editor-field textarea {
+    resize: vertical;
+    line-height: 1.45;
+}
+
+.has-error input,
+.has-error select,
+.has-error textarea,
+.has-error .segments {
+    border-color: var(--danger-color);
+}
+
+.field-error {
+    margin: 0.3rem 0 0;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--danger-color);
+}
+
+.field-error:empty {
+    display: none;
+}
+
+.segments {
+    display: flex;
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+}
+
+.segments + div {
+    margin-top: 8px;
+}
+
+.segment {
+    flex: 1;
+    min-height: 44px;
+    padding: 4px 6px;
+    background: var(--card-background);
+    color: var(--text-color);
+    border: none;
+    font-family: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+.segment + .segment {
+    border-left: 1px solid var(--border-color);
+}
+
+.segment[aria-pressed="true"] {
+    background: var(--primary-color);
+    color: var(--light-text-color);
+    font-weight: 700;
+}
+
+.editor-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.editor-chip {
+    min-height: 38px;
+}
+
+.editor-chips select {
+    width: auto;
+    min-width: 130px;
+    padding: 0.5rem;
+    font-size: 0.9rem;
+}
+
+.interval-parts {
+    display: flex;
+    gap: 12px;
+}
+
+.interval-part {
+    flex: 1;
+    font-size: 0.85rem;
+}
+
+.editor-animation {
+    display: block;
+    width: 180px;
+    height: 180px;
+    margin-bottom: 10px;
+    object-fit: contain;
+    background: #fff;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+}
+
+.editor-animation ~ textarea,
+.editor-field .editor-chips ~ textarea {
+    margin-top: 10px;
+    font-family: monospace;
+    font-size: 0.8rem;
+}
+
+.editor-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    background: var(--background-color);
+    border-top: 1px solid var(--border-color);
+}
+
+.editor-actions .nav-btn,
+.editor-actions .action-btn {
+    flex: 1;
+    width: auto;
+    min-height: 46px;
+    margin: 0;
+}
+
+.editor-actions .action-btn {
+    flex: 2;
+}
+
+.editor-todo {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--danger-color);
+}
+
+.editor-todo:empty {
+    display: none;
+}
+
+.editor-delete {
+    display: block;
+    min-height: 44px;
+    margin: 1.5rem auto 0;
+}
+
+.editor-delete-dialog {
+    overflow-y: auto;
+}
+
+.editor-delete-dialog p {
+    margin: 0 0 0.6rem;
+}
+
+.editor-delete-dialog ul {
+    margin: 0 0 1rem;
+    padding-left: 1.2rem;
+    font-size: 0.9rem;
+}
+
+.editor-dialog-buttons {
+    display: flex;
+    gap: 10px;
+}
+
+.editor-dialog-buttons .nav-btn {
+    flex: 1;
+    min-height: 46px;
+}
+
+.editor-dialog-buttons .nav-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+    /* Nad stałą dolną nawigacją. */
+    .editor-actions {
+        bottom: calc(50px + env(safe-area-inset-bottom));
+    }
+}

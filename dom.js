@@ -4,6 +4,7 @@ export const screens = {
     history: document.getElementById('history-screen'),
     dayDetails: document.getElementById('day-details-screen'),
     library: document.getElementById('library-screen'),
+    exerciseEditor: document.getElementById('exercise-editor-screen'),
     settings: document.getElementById('settings-screen'),
     preTraining: document.getElementById('pre-training-screen'),
     training: document.getElementById('training-screen'),

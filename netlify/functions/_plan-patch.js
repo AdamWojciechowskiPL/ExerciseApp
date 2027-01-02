@@ -27,11 +27,16 @@ const floorContextOf = (plan, day, lastDoneAt) => ({
     lastDoneAt
 });
 
+/** Dni treningowe od dzisiaj, w których jest to ćwiczenie. */
+const planDaysWith = (plan, exerciseId) => (plan?.days || [])
+    .filter((day) => day.type !== 'rest' && day.date >= today() && exercisesOf(day).some((ex) => idOf(ex) === String(exerciseId)));
+
+const countPlanDays = (plan, exerciseId) => planDaysWith(plan, exerciseId).length;
+
 /** change(ex, day, section) zwraca ćwiczenie (to samo albo nowe) lub null, gdy ma zniknąć. Wynik: czy coś się zmieniło. */
 function updateExercise(plan, exerciseId, change) {
     let isChanged = false;
-    for (const day of plan?.days || []) {
-        if (day.type === 'rest' || day.date < today() || !exercisesOf(day).some((ex) => idOf(ex) === String(exerciseId))) continue;
+    for (const day of planDaysWith(plan, exerciseId)) {
         const secondsBefore = estimateSessionDurationSeconds(day, plan.meta, {});
         let isDayChanged = false;
         for (const section of SECTIONS) {
@@ -76,4 +81,18 @@ function replaceInPlan(plan, exerciseId, candidates, clinicalState, limitsById =
     });
 }
 
-module.exports = { applyLimitsToPlan, replaceInPlan };
+// Zmiana tych pól zmienia dawkę albo sposób prowadzenia ćwiczenia, a nie tylko jego opis.
+const DOSE_FIELDS = [
+    'max_recommended_duration', 'max_recommended_reps', 'is_unilateral', 'category_id', 'conditioning_style',
+    'recommended_interval_sec', 'metabolic_intensity', 'default_tempo', 'tempos'
+];
+
+/** Przenosi do planu zmiany z bazy ćwiczeń. before i after: znormalizowane ćwiczenie przed edycją i po niej. */
+function refreshInPlan(plan, before, after, clinicalState, limits) {
+    const isDoseChanged = DOSE_FIELDS.some((field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]));
+    return updateExercise(plan, after.id, (ex, day, section) => (isDoseChanged
+        ? buildReplacement({ ...ex, ...ex.plannedDose }, after, section, clinicalState, limits)
+        : { ...ex, ...after }));
+}
+
+module.exports = { applyLimitsToPlan, countPlanDays, refreshInPlan, replaceInPlan };

@@ -141,6 +141,7 @@ exports.handler = async (event) => {
         painReliefZones: normalizedZones,
 
         hasAnimation: !!ex.animation_svg && ex.animation_svg.length > 10,
+        updatedAt: ex.updated_at || null,
 
         defaultTempo: ex.default_tempo || null,
         tempoControl: ex.tempo_control || null,

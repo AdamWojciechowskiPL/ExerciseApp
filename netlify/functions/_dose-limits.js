@@ -22,6 +22,7 @@ async function loadLimitEvents(client, userId, exerciseIds = null) {
     return res?.rows || [];
 }
 
+// Tabela zdarzeń nie ma klucza obcego, więc wywołujący musi wcześniej zablokować ćwiczenie (loadExercise, keepExistingExercises).
 async function insertLimitEvent(client, userId, event) {
     await client.query(`
         INSERT INTO user_exercise_limit_events (user_id, exercise_id, session_id, kind, unit, sets, set_value, total_value, phase, created_at)
@@ -62,7 +63,8 @@ async function loadLimitsFor(client, userId, exercise) {
     return foldFor(await loadLimitEvents(client, userId, [exercise.id]), exercise);
 }
 
-const loadExercise = async (client, id) => (await client.query('SELECT * FROM exercises WHERE id = $1', [id])).rows[0] || null;
+/** Do zapisu danych ćwiczenia: blokada do końca transakcji nie pozwala go w tym czasie usunąć. */
+const loadExercise = async (client, id) => (await client.query('SELECT * FROM exercises WHERE id = $1 FOR KEY SHARE', [id])).rows[0] || null;
 
 async function loadExerciseMaximums(client, ids) {
     if (ids.length === 0) return [];

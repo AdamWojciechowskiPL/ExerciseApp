@@ -35,8 +35,17 @@ function getMedian(values) {
     return (values[half - 1] + values[half]) / 2.0;
 }
 
-async function calculateAndUpsertPace(client, userId, exerciseIdsToUpdate) {
-    if (!exerciseIdsToUpdate || exerciseIdsToUpdate.length === 0) return;
+/** Ćwiczenie mogło zniknąć z bazy po treningu; jego statystyk i ocen nie ma już gdzie zapisać. */
+async function keepExistingExercises(client, exerciseIds) {
+    if (exerciseIds.length === 0) return [];
+    const res = await client.query('SELECT id FROM exercises WHERE id = ANY($1)', [exerciseIds]);
+    const existing = new Set(res.rows.map((row) => String(row.id)));
+    return exerciseIds.filter((id) => existing.has(String(id)));
+}
+
+async function calculateAndUpsertPace(client, userId, exerciseIds) {
+    const exerciseIdsToUpdate = await keepExistingExercises(client, exerciseIds || []);
+    if (exerciseIdsToUpdate.length === 0) return;
     const query = `SELECT session_data FROM training_sessions WHERE user_id = $1 ORDER BY completed_at DESC LIMIT 50`;
     const result = await client.query(query, [userId]);
     const samplesMap = {};
@@ -127,4 +136,4 @@ async function applyEntropy(client, userId) {
     }
 }
 
-module.exports = { calculateResilience, calculateAndUpsertPace, applyEntropy };
+module.exports = { keepExistingExercises, calculateResilience, calculateAndUpsertPace, applyEntropy };

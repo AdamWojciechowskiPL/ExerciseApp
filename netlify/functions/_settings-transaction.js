@@ -17,9 +17,10 @@ const loadLastDoneAt = async (client, userId, exerciseId) => {
  * Wykonuje zmianę w transakcji z zablokowanymi ustawieniami użytkownika.
  * work({ client, userId, settings }) zwraca { status?, body, isPlanChanged }; status od 400 wycofuje transakcję.
  * Zmieniony plan trafia do odpowiedzi, żeby telefon podmienił swoją kopię.
+ * knownUser.userId: użytkownik sprawdzony już przez wywołującego.
  */
-async function runWithSettings(event, work) {
-    const userId = await getUserIdFromEvent(event);
+async function runWithSettings(event, work, knownUser = {}) {
+    const userId = knownUser.userId || await getUserIdFromEvent(event);
     const client = await pool.connect();
     try {
         await client.query('BEGIN');

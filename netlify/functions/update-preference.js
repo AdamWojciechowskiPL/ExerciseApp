@@ -1,5 +1,6 @@
 // netlify/functions/update-preference.js
 const { pool, getUserIdFromEvent } = require('./_auth-helper.js');
+const { keepExistingExercises } = require('./_stats-helper.js');
 
 const SCORE_LIKE_INCREMENT = 15;
 const SCORE_DISLIKE_DECREMENT = 30;
@@ -66,6 +67,9 @@ exports.handler = async (event) => {
 
     const client = await pool.connect();
     try {
+        if ((await keepExistingExercises(client, [exerciseId])).length === 0) {
+            return { statusCode: 404, body: JSON.stringify({ error: 'Exercise not found' }) };
+        }
         const result = await client.query(sql, params);
         const newPref = result.rows[0];
         return {

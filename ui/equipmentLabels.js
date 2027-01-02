@@ -1,29 +1,9 @@
 // ExerciseApp/ui/equipmentLabels.js
 // Baza przechowuje nazwy sprzętu po angielsku; użytkownik widzi polskie.
-const EQUIPMENT_LABELS = {
-    'exercise mat': 'Mata',
-    chair: 'Krzesło',
-    wall: 'Ściana',
-    step: 'Stopień / podest',
-    'resistance band': 'Guma oporowa',
-    dumbbells: 'Hantle',
-    kettlebells: 'Kettlebell',
-    barbell: 'Sztanga',
-    'mini band': 'Mini band (krótka guma)',
-    'ab wheel': 'Kółko do brzucha',
-    bed: 'Łóżko',
-    'foam roller': 'Wałek (roller)',
-    'cable machine': 'Wyciąg',
-    'pull-up bar': 'Drążek',
-    dowel: 'Kij',
-    towel: 'Ręcznik',
-    bench: 'Ławka',
-    pillow: 'Poduszka',
-    desk: 'Biurko',
-    'landmine attachment': 'Uchwyt landmine',
-    table: 'Stół',
-    'wobble board': 'Deska balansowa'
-};
+import '../shared/exercise-dictionary.js';
+
+const EQUIPMENT_LABELS = Object.fromEntries(Object.entries(globalThis.__ExerciseDictionary.OPTIONS.equipment)
+    .map(([name, label]) => [name.toLowerCase(), label]));
 const ALIASES = { mata: 'exercise mat', mat: 'exercise mat' };
 const NO_EQUIPMENT = new Set(['', 'none', 'brak', 'brak sprzętu', 'masa własna', 'bodyweight']);
 

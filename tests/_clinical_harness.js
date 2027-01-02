@@ -9,17 +9,21 @@ const ROOT = path.resolve(__dirname, '..');
 const EXERCISES = require(process.env.EXERCISES_FIXTURE || './fixtures/exercises.json');
 const byId = Object.fromEntries(EXERCISES.map((ex) => [ex.id, ex]));
 
-const db = { settings: undefined, sessions: [], overrides: [], limitEvents: [], blacklist: [], writes: [] };
+// Zalogowany użytkownik; puste userId oznacza brak ważnego tokenu.
+const auth = { userId: 'test-user', options: undefined };
+const db = { exercises: EXERCISES, settings: undefined, sessions: [], overrides: [], limitEvents: [], blacklist: [], writes: [] };
 const EVENT_COLUMNS = ['user_id', 'exercise_id', 'session_id', 'kind', 'unit', 'sets', 'set_value', 'total_value', 'phase', 'created_at'];
 const has = (list, id) => list.map(String).includes(String(id));
 
-function resetDb({ settings, sessions = [], overrides = [], limitEvents = [], blacklist = [] } = {}) {
+function resetDb({ exercises = EXERCISES, settings, sessions = [], overrides = [], limitEvents = [], blacklist = [] } = {}) {
+    db.exercises = exercises;
     db.settings = settings;
     db.sessions = sessions;
     db.overrides = overrides;
     db.limitEvents = limitEvents;
     db.blacklist = blacklist;
     db.writes = [];
+    db.deleteError = null;
     db.beforeWrite = null; // zdarzenie z innego urządzenia tuż przed transakcją
 }
 
@@ -86,14 +90,37 @@ const client = {
             if (row) row.session_data = JSON.parse(params[0]);
             return { rows: [], rowCount: row ? 1 : 0 };
         }
-        if (/FROM exercises;?$/.test(q)) return { rows: EXERCISES };
-        if (q.includes('FROM exercises WHERE id = ANY')) return { rows: EXERCISES.filter((ex) => has(params[0], ex.id)) };
-        if (q.includes('FROM exercises WHERE next_progression_id =')) return { rows: EXERCISES.filter((ex) => ex.next_progression_id === params[0]) };
-        if (q.includes('FROM exercises WHERE category_id =')) return { rows: EXERCISES.filter((ex) => ex.category_id === params[0]) };
-        if (q.includes('(SELECT next_progression_id')) return { rows: EXERCISES.filter((ex) => ex.id === byId[params[0]]?.next_progression_id) };
+        if (q.startsWith('INSERT INTO exercises')) {
+            db.exercises = [...db.exercises, { ...JSON.parse(params[0]), updated_at: 'v1' }];
+            return { rows: [], rowCount: 1 };
+        }
+        if (q.startsWith('UPDATE exercises e SET')) {
+            db.exercises = db.exercises.map((ex) => (ex.id === params[1] ? { ...ex, ...JSON.parse(params[0]), updated_at: `${ex.updated_at}+` } : ex));
+            return { rows: [], rowCount: 1 };
+        }
+        if (q.startsWith('UPDATE exercises SET next_progression_id = NULL')) {
+            db.exercises = db.exercises.map((ex) => (ex.next_progression_id === params[0] ? { ...ex, next_progression_id: null } : ex));
+            return { rows: [], rowCount: 1 };
+        }
+        if (q.startsWith('DELETE FROM exercises')) {
+            if (db.deleteError) throw db.deleteError;
+            db.exercises = db.exercises.filter((ex) => ex.id !== params[0]);
+            return { rows: [], rowCount: 1 };
+        }
+        if (q.includes("session_data->'sessionLog' @>") && !q.includes('MAX(')) {
+            const [{ exerciseId }] = JSON.parse(params.at(-1));
+            const count = db.sessions.filter((s) => (s.session_data.sessionLog || []).some((log) => log.exerciseId === exerciseId)).length;
+            return { rows: count > 0 || q.includes('count(*)') ? [{ count }] : [] };
+        }
+        if (/FROM exercises;?$/.test(q)) return { rows: db.exercises };
+        if (q.includes('FROM exercises WHERE id <>')) return { rows: db.exercises.filter((ex) => ex.id !== params[0]) };
+        if (q.includes('FROM exercises WHERE id = ANY')) return { rows: db.exercises.filter((ex) => has(params[0], ex.id)) };
+        if (q.includes('FROM exercises WHERE next_progression_id =')) return { rows: db.exercises.filter((ex) => ex.next_progression_id === params[0]) };
+        if (q.includes('FROM exercises WHERE category_id =')) return { rows: db.exercises.filter((ex) => ex.category_id === params[0]) };
+        if (q.includes('(SELECT next_progression_id')) return { rows: db.exercises.filter((ex) => ex.id === db.exercises.find((source) => source.id === params[0])?.next_progression_id) };
         if (q.includes('FROM exercises WHERE id =')) {
-            const ex = byId[params[0]];
-            return { rows: ex ? [ex] : [] };
+            const ex = db.exercises.find((item) => item.id === params[0]);
+            return { rows: ex ? [{ ...ex, version: ex.updated_at ?? null }] : [] };
         }
         if (q.includes("session_data->'feedback' as feedback")) {
             const limit = Number(q.match(/LIMIT (\d+)/)?.[1] || 3);
@@ -119,7 +146,12 @@ const client = {
 const originalLoad = Module._load;
 Module._load = function load(request, ...rest) {
     if (request.includes('_auth-helper')) {
-        return { pool: { connect: async () => client }, getUserIdFromEvent: async () => 'test-user' };
+        const getUserIdFromEvent = async (_event, options) => {
+            auth.options = options;
+            if (!auth.userId) throw new Error('Unauthorized');
+            return auth.userId;
+        };
+        return { pool: { connect: async () => client }, getUserIdFromEvent };
     }
     if (request === '@neondatabase/serverless') {
         class Pool {
@@ -191,4 +223,4 @@ function wizard(overrides = {}) {
 const planExercises = (plan) => plan.days.flatMap((day) => ['warmup', 'main', 'cooldown']
     .flatMap((section) => (day[section] || []).map((ex) => ({ ...ex, section }))));
 
-module.exports = { NO_EXERTIONAL_SYMPTOMS, wizard, planExercises, EXERCISES, byId, db, resetDb, app, fn, call };
+module.exports = { auth, NO_EXERTIONAL_SYMPTOMS, wizard, planExercises, EXERCISES, byId, db, resetDb, app, fn, call };

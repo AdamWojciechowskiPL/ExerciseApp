@@ -19,6 +19,7 @@ Prywatna PWA treningowo-rehabilitacyjna (pacjent = właściciel). Vanilla JS (ES
 | Stan i komunikacja z API | `state.js`, `dataStore.js`, `*Store.js`, `apiClient.js` |
 | Ekrany | `ui/screens/`, wspólne: `ui/`, style: `css/` |
 | Przebieg treningu | `training.js`, `training/`, `timer.js`, `sessionRecovery.js` |
+| Edycja bazy ćwiczeń (właściciel) | `ui/screens/exerciseEditor.js`, `exerciseAdminStore.js`, `netlify/functions/manage-exercise.js`, `_exercise-record.js`, `_owner.js`, pola: `shared/exercise-dictionary.js` |
 | Generator planu | `netlify/functions/generate-plan.js`, `generate-plan/` |
 | Zapis sesji | `netlify/functions/save-session.js`, `save-session/` |
 | Reguły kliniczne | `netlify/functions/_*.js`, `shared/clinical-core/`, `clinicalEngine.js`, `safetyGate.js` |

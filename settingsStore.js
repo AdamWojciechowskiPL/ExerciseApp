@@ -31,7 +31,9 @@ export const settingsStore = {
         }
 
         try {
-            const result = await callAPI('get-exercise-animation', { params: { id: exerciseId } });
+            // Odpowiedź jest buforowana przez dobę, więc nowa animacja musi mieć nowy adres.
+            const version = state.exerciseLibrary[exerciseId]?.updatedAt;
+            const result = await callAPI('get-exercise-animation', { params: { id: exerciseId, ...(version && { v: version }) } });
             if (result && result.svg) {
                 state.animationCache.set(exerciseId, result.svg);
                 return result.svg;
@@ -67,6 +69,7 @@ export const settingsStore = {
             }
 
             if (data.garmin) state.garmin = data.garmin;
+            state.isOwner = data.isOwner === true;
             state.userPreferences = data.userPreferences || {};
             state.blacklist = data.blacklist || [];
             state.overrides = data.overrides || {};

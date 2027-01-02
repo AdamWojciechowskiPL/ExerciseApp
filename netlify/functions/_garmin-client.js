@@ -3,6 +3,8 @@
 // Wynik: 'sent' (Garmin ma aktywność), 'error' (na pewno nie przyjął), 'unknown' (mógł przyjąć).
 'use strict';
 
+const { getOwnerId, isOwner } = require('./_owner.js');
+
 // Netlify przerywa funkcję po 60 s: budzenie (20 s) + upload z opisem (35 s) + zapas na bazę.
 const WAKE_BUDGET_MS = 20000;
 const HEALTH_TIMEOUT_MS = 8000;
@@ -15,10 +17,9 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function getConfig(env = process.env) {
     const baseUrl = String(env.GARMIN_UPLOADER_URL || '').trim().replace(/\/+$/, '');
     const apiKey = String(env.GARMIN_UPLOADER_API_KEY || '').trim();
-    const ownerId = String(env.GARMIN_OWNER_USER_ID || '').trim();
     // Tylko HTTPS: klucz API nie może iść otwartym tekstem.
-    if (!baseUrl.startsWith('https://') || !apiKey || !ownerId) return null;
-    return { baseUrl, apiKey, ownerId };
+    if (!baseUrl.startsWith('https://') || !apiKey || !getOwnerId(env)) return null;
+    return { baseUrl, apiKey };
 }
 
 // Do logów funkcji: tylko nazwy zmiennych, nigdy wartości.
@@ -33,12 +34,11 @@ function configProblems(env) {
 
 // 'ready' | 'not_configured' | 'forbidden'. Nie odpytuje Railway.
 function getAvailability(userId, env = process.env) {
-    const config = getConfig(env);
-    if (!config) {
+    if (!getConfig(env)) {
         console.warn(`[garmin] Brak konfiguracji: ${configProblems(env)}`);
         return 'not_configured';
     }
-    return userId === config.ownerId ? 'ready' : 'forbidden';
+    return isOwner(userId, env) ? 'ready' : 'forbidden';
 }
 
 async function wakeService(baseUrl, { fetchImpl, sleep, now }) {

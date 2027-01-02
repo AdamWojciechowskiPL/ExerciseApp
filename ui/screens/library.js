@@ -6,13 +6,11 @@ import { renderTunerModal, renderPreviewModal } from '../modals.js';
 import dataStore from '../../dataStore.js';
 import { extractYoutubeId } from '../../utils.js';
 import { describeDose, hasDoseLimits, listDoseLimits } from '../../doseLimits.js';
+import '../../shared/exercise-dictionary.js';
 import { formatEquipmentList, getEquipmentLabel, getUniqueEquipment } from '../equipmentLabels.js';
 
 // --- SŁOWNIKI ---
-const LABELS = {
-    positions: { 'supine': 'Leżenie na plecach', 'prone': 'Leżenie na brzuchu', 'side_lying': 'Leżenie bokiem', 'quadruped': 'Klęk podparty', 'kneeling': 'Klęk obunóż', 'half_kneeling': 'Klęk jednonóż', 'sitting': 'Siedząc', 'standing': 'Stojąc' },
-    planes: { 'sagittal': 'Strzałkowa', 'frontal': 'Czołowa', 'transverse': 'Poprzeczna', 'multi': 'Wielopłaszcz.', 'flexion': 'Zgięcie', 'extension': 'Wyprost', 'rotation': 'Rotacja' }
-};
+const { position: POSITION_LABELS, primary_plane: PLANE_LABELS } = globalThis.__ExerciseDictionary.OPTIONS;
 
 const REJECTION_CONFIG = {
     'missing_equipment': { label: 'BRAK SPRZĘTU', icon: '🛠️', cssClass: 'reject-equip' },
@@ -105,6 +103,7 @@ export const renderLibraryScreen = async (searchTerm = '') => {
                     </div>
                 </div>
 
+                ${state.isOwner ? '<button type="button" id="add-exercise-btn" class="nav-btn add-exercise-btn">＋ Dodaj ćwiczenie</button>' : ''}
                 <div class="filters-row">${filtersHTML}</div>
                 <div id="results-count-bar" class="results-bar"></div>
             </div>
@@ -264,6 +263,7 @@ function createRowHTML(ex) {
     const undoVariantBtn = overrides[ex.id] ? `<button data-action="undo-variant" data-id="${ex.id}" class="mini-action-btn">↩️ Cofnij zamianę</button>` : '';
     const videoId = extractYoutubeId(ex.youtube_url);
     const videoBtn = videoId ? `<button data-action="video" data-url="https://youtu.be/${videoId}" class="mini-action-btn btn-video">🎬 Wideo</button>` : '';
+    const editBtn = state.isOwner ? `<button data-action="edit" data-id="${ex.id}" class="mini-action-btn btn-edit">✏️ Edytuj</button>` : '';
     const previewBtn = ex.hasAnimation ? `<button data-action="preview" data-id="${ex.id}" class="mini-action-btn btn-preview">👁️ Podgląd</button>` : '';
 
     const equipTags = getUniqueEquipment([ex])
@@ -279,7 +279,7 @@ function createRowHTML(ex) {
     <div class="${rowClass}" data-id="${ex.id}">
         <div class="ex-row-header">
             <!-- IKONA POZYCJI (Zastąpiła emoji kategorii) -->
-            <div class="ex-col-icon" title="Pozycja: ${LABELS.positions[posRaw] || posRaw}">
+            <div class="ex-col-icon" title="Pozycja: ${POSITION_LABELS[posRaw] || posRaw}">
                 <svg width="28" height="28" style="color:var(--primary-color);">
                     <use href="#${posIconId}"/>
                 </svg>
@@ -320,15 +320,15 @@ function createRowHTML(ex) {
         ${isExpanded ? `
         <div class="ex-row-details">
             <div class="details-grid">
-                <div class="detail-block"><span class="detail-label">Pozycja</span><div class="detail-val">${LABELS.positions[ex.position] || ex.position}</div></div>
-                <div class="detail-block"><span class="detail-label">Płaszczyzna</span><div class="detail-val">${LABELS.planes[ex.primaryPlane] || ex.primaryPlane}</div></div>
+                <div class="detail-block"><span class="detail-label">Pozycja</span><div class="detail-val">${POSITION_LABELS[ex.position] || ex.position}</div></div>
+                <div class="detail-block"><span class="detail-label">Płaszczyzna</span><div class="detail-val">${PLANE_LABELS[ex.primaryPlane] || ex.primaryPlane}</div></div>
                 <div class="detail-block"><span class="detail-label">Tempo</span><div class="detail-val tempo-text">${ex.defaultTempo || 'Standard'}</div></div>
             </div>
             ${equipTags ? `<div class="meta-line"><span class="meta-label">Sprzęt:</span> <div style="display:flex; flex-wrap:wrap; gap:4px;">${equipTags}</div></div>` : ''}
             <p class="ex-desc">${ex.description || 'Brak opisu.'}</p>
             <div class="ex-actions-footer">
                 <div class="left-actions">${previewBtn}${videoBtn}</div>
-                <div class="right-actions">${undoVariantBtn}${restoreBtn}<button data-action="tune" data-id="${ex.id}" class="mini-action-btn btn-tune">🎛️ Limity i ocena</button></div>
+                <div class="right-actions">${undoVariantBtn}${restoreBtn}<button data-action="tune" data-id="${ex.id}" class="mini-action-btn btn-tune">🎛️ Limity i ocena</button>${editBtn}</div>
             </div>
         </div>` : ''}
     </div>`;
@@ -362,7 +362,31 @@ async function changeRow(button, id, { question, save }) {
     }
 }
 
+/** Formularz ładuje się dopiero na żądanie, bo używa go tylko właściciel. */
+async function openEditor(id = null) {
+    showLoader();
+    try {
+        const { openExerciseEditor } = await import('./exerciseEditor.js');
+        await openExerciseEditor(id, { onClose: showAfterEditing });
+    } catch (error) {
+        console.error('Exercise editor failed to open:', error);
+        alert('Nie udało się wczytać ćwiczenia. Sprawdź połączenie i spróbuj ponownie.');
+    } finally {
+        hideLoader();
+    }
+}
+
+async function showAfterEditing(id) {
+    const isInLibrary = Boolean(state.exerciseLibrary[id]);
+    if (isInLibrary) atlasState.expandedRows.add(id);
+    // Nowe albo zmienione ćwiczenie może nie pasować do poprzedniego wyszukiwania.
+    if (isInLibrary && !getFilteredExercises().some((ex) => ex.id === id)) Object.assign(atlasState, { search: '', activeFilter: 'all' });
+    await renderLibraryScreen();
+    if (isInLibrary) document.querySelector(`.ex-row[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' });
+}
+
 function attachEvents(container) {
+    container.querySelector('#add-exercise-btn')?.addEventListener('click', () => openEditor());
     const searchInput = container.querySelector('#atlas-search');
     const clearBtn = container.querySelector('#clear-search-btn');
     const listContainer = container.querySelector('#atlas-list');
@@ -385,6 +409,7 @@ function attachEvents(container) {
                 e.stopPropagation();
                 const action = btn.dataset.action;
                 const id = btn.dataset.id;
+                if (action === 'edit') await openEditor(id);
                 if (action === 'tune') renderTunerModal(id, () => renderLibraryScreen());
                 if (action === 'preview') {
                     showLoader();

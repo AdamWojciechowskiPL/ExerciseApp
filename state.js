@@ -39,6 +39,7 @@ export const state = {
     blacklist: [],
     isHistoryLoaded: false,
     garmin: { status: 'not_configured' },
+    isOwner: false,
 
     currentTrainingDate: null,
     currentTrainingDayId: null,

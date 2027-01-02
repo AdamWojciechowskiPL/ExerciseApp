@@ -26,14 +26,17 @@ async function loadClinicalState(client, userId, settings) {
     return { userData, ctx, painStatus: pain.painStatus, phaseContext: { phaseId, config: getPhaseConfig(phaseId) } };
 }
 
-/** Znormalizowane ćwiczenie albo null, gdy teraz nie wolno go użyć. */
-function toAllowedVariant(row, { userData, ctx, phaseContext }) {
-    if (!row) return null;
+/** Czy reguły kliniczne, sprzęt i czarna lista pozwalają zostawić ćwiczenie w ułożonym planie. Faza nie ma tu znaczenia. */
+function isClinicallyAllowed(row, { userData, ctx }) {
     const exercise = normalizeExerciseRow(row, userData.exercise_experience);
-    const isAllowed = validateExerciseRecord(exercise).valid
-        && checkExerciseAvailability(exercise, ctx).allowed
-        && calculatePhaseFit(exercise, phaseContext) > 0;
-    return isAllowed ? exercise : null;
+    return validateExerciseRecord(exercise).valid && checkExerciseAvailability(exercise, ctx).allowed;
+}
+
+/** Znormalizowane ćwiczenie albo null, gdy teraz nie wolno go użyć. */
+function toAllowedVariant(row, clinicalState) {
+    if (!row || !isClinicallyAllowed(row, clinicalState)) return null;
+    const exercise = normalizeExerciseRow(row, clinicalState.userData.exercise_experience);
+    return calculatePhaseFit(exercise, clinicalState.phaseContext) > 0 ? exercise : null;
 }
 
 async function findVariant(client, clinicalState, exerciseId, type) {
@@ -67,4 +70,4 @@ async function saveVariantOverride(client, userId, exerciseId, replacementId, ty
     `, [userId, exerciseId, replacementId, type]);
 }
 
-module.exports = { activePhaseId, loadClinicalState, findVariant, findSubstitutes, saveVariantOverride };
+module.exports = { activePhaseId, isClinicallyAllowed, loadClinicalState, findVariant, findSubstitutes, saveVariantOverride };

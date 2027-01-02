@@ -3,6 +3,7 @@ const { pool, getUserIdFromEvent } = require('./_auth-helper.js');
 const { applyEntropy } = require('./_stats-helper.js');
 const { loadAllLimits } = require('./_dose-limits.js');
 const { getAvailability } = require('./_garmin-client.js');
+const { isOwner } = require('./_owner.js');
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'GET') return { statusCode: 405, body: 'Method Not Allowed' };
@@ -94,7 +95,8 @@ exports.handler = async (event) => {
         blacklist: blacklist,
         overrides: overrides,
         exerciseLimits,
-        garmin: { status: getAvailability(userId) }
+        garmin: { status: getAvailability(userId) },
+        isOwner: isOwner(userId)
       };
 
       return {

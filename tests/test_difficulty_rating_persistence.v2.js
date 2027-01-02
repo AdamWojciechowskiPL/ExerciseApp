@@ -45,7 +45,8 @@ test('updatePreferences persists affinity and difficulty_rating independently', 
   const client = {
     query: async (sql, params) => {
       calls.push({ sql, params });
-      return { rows: [], rowCount: 1 };
+      const isLookup = sql.startsWith('SELECT id FROM exercises');
+      return { rows: isLookup ? params[0].map((id) => ({ id })) : [], rowCount: 1 };
     },
   };
 

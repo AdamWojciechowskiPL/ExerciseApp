@@ -26,7 +26,12 @@ import { renderSessionRecoveryModal } from './ui/modals.js';
 import { shouldSynchronizePlan } from './utils.js';
 import { PENDING_PLAN_REFRESH_KEY } from './clinicalContext.js';
 
-function checkUnsavedSummaryNavigation() {
+function checkUnsavedNavigation() {
+    const editorScreen = document.getElementById('exercise-editor-screen');
+    if (editorScreen?.classList.contains('active') && editorScreen.dataset.unsaved === 'true') {
+        return confirm('Masz niezapisane zmiany ćwiczenia. Wyjść bez zapisu?');
+    }
+
     const summaryScreen = document.getElementById('summary-screen');
     if (summaryScreen && summaryScreen.classList.contains('active')) {
         const confirmed = confirm('Twoja sesja nie została zapisana. Czy na pewno chcesz wyjść? Dane tego treningu zostaną bezpowrotnie utracone.');
@@ -91,7 +96,7 @@ function initAppLogic() {
     const brandContainer = document.querySelector('.brand-container');
     if (brandContainer) {
         brandContainer.addEventListener('click', () => {
-            if (!checkUnsavedSummaryNavigation()) return;
+            if (!checkUnsavedNavigation()) return;
             navigateTo('main');
             renderMainScreen();
         });
@@ -99,24 +104,24 @@ function initAppLogic() {
 
     if (mainNav) {
         mainNav.querySelector('#nav-main').addEventListener('click', () => {
-            if (!checkUnsavedSummaryNavigation()) return;
+            if (!checkUnsavedNavigation()) return;
             navigateTo('main');
             renderMainScreen();
         });
         mainNav.querySelector('#nav-history').addEventListener('click', () => {
-            if (!checkUnsavedSummaryNavigation()) return;
+            if (!checkUnsavedNavigation()) return;
             renderHistoryScreen();
         });
         mainNav.querySelector('#nav-library').addEventListener('click', () => {
-            if (!checkUnsavedSummaryNavigation()) return;
+            if (!checkUnsavedNavigation()) return;
             renderLibraryScreen();
         });
         mainNav.querySelector('#nav-settings').addEventListener('click', () => {
-            if (!checkUnsavedSummaryNavigation()) return;
+            if (!checkUnsavedNavigation()) return;
             renderSettingsScreen();
         });
         mainNav.querySelector('#nav-help').addEventListener('click', () => {
-            if (!checkUnsavedSummaryNavigation()) return;
+            if (!checkUnsavedNavigation()) return;
             renderHelpScreen();
         });
     }
@@ -125,7 +130,7 @@ function initAppLogic() {
     if (bottomNav) {
         bottomNav.addEventListener('click', (e) => {
             const button = e.target.closest('.bottom-nav-btn');
-            if (!button || !checkUnsavedSummaryNavigation()) return;
+            if (!button || !checkUnsavedNavigation()) return;
 
             const screen = button.dataset.screen;
             bottomNav.querySelectorAll('.bottom-nav-btn').forEach((btn) => btn.classList.remove('active'));

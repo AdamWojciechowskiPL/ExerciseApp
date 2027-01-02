@@ -4,6 +4,7 @@ const { updatePhaseStateAfterSession, checkDetraining } = require('../_phase-man
 const { enrichSessionLog, applyPreferences } = require('./adaptation-service.js');
 const { applySessionToLimits } = require('./limits-service.js');
 const { loadAllLimits } = require('../_dose-limits.js');
+const { keepExistingExercises } = require('../_stats-helper.js');
 const { calculateUserStats } = require('./stats-service.js');
 const { analyzePainResponse, isExplicitlyHard, PAIN_CONFIG } = require('../_pain-monitoring.js');
 
@@ -69,6 +70,9 @@ async function executeSaveSessionTransaction(client, userId, payload) {
             await client.query('COMMIT');
             return savedSession;
         }
+
+        const savedLists = [session_data.sessionLog, exerciseRatings, exerciseDifficultyRatings].filter(Array.isArray).flat();
+        await keepExistingExercises(client, [...new Set(savedLists.map((item) => String(item?.exerciseId || item?.id || '')).filter(Boolean))]);
 
         const progressContext = await loadProgressContext(client, userId, session_data, settings.pain_answers_at);
         let phaseTransition = null;

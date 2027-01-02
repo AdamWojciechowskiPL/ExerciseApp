@@ -99,6 +99,7 @@ test('save-session forwards exerciseDifficultyRatings to preferences update and 
   });
 
   const statsPath = stubModule('_stats-helper.js', {
+    keepExistingExercises: async (_client, ids) => ids,
     calculateResilience: () => 0,
     calculateAndUpsertPace: async () => {},
   });
@@ -158,6 +159,7 @@ test('save-session rejects invalid affinity contract payload', async (t) => {
   });
 
   const statsPath = stubModule('_stats-helper.js', {
+    keepExistingExercises: async (_client, ids) => ids,
     calculateResilience: () => 0,
     calculateAndUpsertPace: async () => {},
   });
@@ -214,6 +216,7 @@ test('save-session rejects invalid difficulty contract payload', async (t) => {
   });
 
   const statsPath = stubModule('_stats-helper.js', {
+    keepExistingExercises: async (_client, ids) => ids,
     calculateResilience: () => 0,
     calculateAndUpsertPace: async () => {},
   });
@@ -280,6 +283,7 @@ test('save-session keeps backward compatibility when exerciseDifficultyRatings i
   });
 
   const statsPath = stubModule('_stats-helper.js', {
+    keepExistingExercises: async (_client, ids) => ids,
     calculateResilience: () => 0,
     calculateAndUpsertPace: async () => {},
   });

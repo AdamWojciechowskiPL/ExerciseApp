@@ -304,7 +304,10 @@ function updateTrainingUI(data) {
         const newSvg = data.animationSvg;
         if (newSvg) {
             if (newSvg !== lastRenderedSvg) {
-                UI.training.animationContainer.innerHTML = newSvg;
+                // Obraz zamiast kodu w stronie: skrypty, style i adresy z pliku nie działają.
+                const image = new Image();
+                image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(newSvg)}`;
+                UI.training.animationContainer.replaceChildren(image);
                 UI.training.animationContainer.classList.remove('hidden');
                 lastRenderedSvg = newSvg;
             }

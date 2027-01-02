@@ -67,10 +67,13 @@ exports.handler = async (event) => {
 
     const client = await pool.connect();
     try {
+        await client.query('BEGIN');
         if ((await keepExistingExercises(client, [exerciseId])).length === 0) {
+            await client.query('ROLLBACK');
             return { statusCode: 404, body: JSON.stringify({ error: 'Exercise not found' }) };
         }
         const result = await client.query(sql, params);
+        await client.query('COMMIT');
         const newPref = result.rows[0];
         return {
             statusCode: 200,
@@ -79,6 +82,9 @@ exports.handler = async (event) => {
                 newScore: Math.round(newPref.affinity_score)
             })
         };
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
     } finally {
         client.release();
     }

@@ -3,6 +3,7 @@
 const core = require('../../../shared/dose-limits-core.js');
 const { isExplicitlyEasy, isExplicitlyHard } = require('../_pain-monitoring.js');
 const { insertLimitEvent, loadLimitEvents, loadExerciseMaximums, foldFor } = require('../_dose-limits.js');
+const { keepExistingExercises } = require('../_stats-helper.js');
 const { applyLimitsToPlan } = require('../_plan-patch.js');
 const { findVariant, loadClinicalState } = require('../_exercise-variants.js');
 
@@ -105,6 +106,7 @@ async function applySessionToLimits(client, userId, { sessionId, completedAt, se
 
 /** Zmiana oceny w historii: zdarzenia tej sesji liczymy od nowa, z datą treningu. Zwraca nowe limity ćwiczenia. */
 async function rebuildSessionEvents(client, userId, { sessionId, completedAt, sessionLog, exerciseId, phaseId, isPainfulToday }) {
+    await keepExistingExercises(client, [exerciseId]);
     await client.query('DELETE FROM user_exercise_limit_events WHERE user_id = $1 AND session_id = $2 AND exercise_id = $3', [userId, String(sessionId), exerciseId]);
     const [exercise] = await loadExerciseMaximums(client, [exerciseId]);
     const logs = groupByExercise(sessionLog).get(String(exerciseId));

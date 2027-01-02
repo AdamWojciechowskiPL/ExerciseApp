@@ -4,7 +4,7 @@ import { containers } from '../../dom.js';
 import { navigateTo, showLoader, hideLoader } from '../core.js';
 import { renderTunerModal, renderPreviewModal } from '../modals.js';
 import dataStore from '../../dataStore.js';
-import { processSVG } from '../../utils.js';
+import { createAnimationImage } from '../../utils.js';
 import { renderExerciseRow } from './libraryCard.js';
 import { SCOPES, SORT_OPTIONS, countFilters, emptyFilters, findExercises, getArea, groupExercises, listFilterGroups } from './libraryFilters.js';
 
@@ -120,7 +120,7 @@ async function showAnimation(list) {
     const svg = await dataStore.fetchExerciseAnimation(atlas.openId);
     // W czasie pobierania lista mogła zostać narysowana od nowa; wtedy ramka jest już poza stroną.
     if (!frame.isConnected) return;
-    if (svg) frame.innerHTML = processSVG(svg);
+    if (svg) frame.replaceChildren(createAnimationImage(svg));
     else {
         frame.textContent = 'Nie udało się wczytać animacji.';
         frame.disabled = true;

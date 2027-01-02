@@ -35,10 +35,14 @@ function getMedian(values) {
     return (values[half - 1] + values[half]) / 2.0;
 }
 
-/** Ćwiczenie mogło zniknąć z bazy po treningu; jego statystyk i ocen nie ma już gdzie zapisać. */
+/**
+ * Ćwiczenie mogło zniknąć z bazy po treningu; jego statystyk i ocen nie ma już gdzie zapisać.
+ * Blokada trwa do końca transakcji i zatrzymuje usunięcie ćwiczenia (manage-exercise.js), więc między
+ * sprawdzeniem a zapisem nie zniknie. Brać przed pierwszym zapisem; stała kolejność zapobiega zakleszczeniu.
+ */
 async function keepExistingExercises(client, exerciseIds) {
     if (exerciseIds.length === 0) return [];
-    const res = await client.query('SELECT id FROM exercises WHERE id = ANY($1)', [exerciseIds]);
+    const res = await client.query('SELECT id FROM exercises WHERE id = ANY($1) ORDER BY id FOR KEY SHARE', [exerciseIds]);
     const existing = new Set(res.rows.map((row) => String(row.id)));
     return exerciseIds.filter((id) => existing.has(String(id)));
 }

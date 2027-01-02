@@ -1,7 +1,7 @@
 // ExerciseApp/ui/modals.js
 import { state } from '../state.js';
 import dataStore from '../dataStore.js';
-import { processSVG } from '../utils.js';
+import { createAnimationImage } from '../utils.js';
 import { workoutMixer } from '../workoutMixer.js';
 import { formatEquipmentList } from './equipmentLabels.js';
 import { MINIMUM_DOSE, describeDose, limitUnitOf, listDoseLimits } from '../doseLimits.js';
@@ -139,15 +139,15 @@ export function renderSwapModal(currentExercise, onConfirm) {
 
 export function renderPreviewModal(svgContent, title) {
     const overlay = document.createElement('div'); overlay.className = 'modal-overlay';
-    const cleanSvg = processSVG(svgContent);
 
     overlay.innerHTML = `
         <div class="swap-modal" style="align-items: center; text-align: center;">
             <h3>${title}</h3>
-            <div class="preview-svg-container">${cleanSvg}</div>
+            <div class="preview-svg-container"></div>
             <button id="close-preview" class="nav-btn modal-full-btn">Zamknij</button>
         </div>
     `;
+    overlay.querySelector('.preview-svg-container').append(createAnimationImage(svgContent, title));
     document.body.appendChild(overlay);
     attachBackdropClose(overlay);
 

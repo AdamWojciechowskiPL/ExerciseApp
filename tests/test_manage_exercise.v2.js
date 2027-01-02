@@ -162,14 +162,17 @@ test('an animation cannot restyle the app, hide an address behind an encoding or
         '<path fill="&#117;rl(https://x.pl/a)"/>', '<path fill="&#x75;rl(//x.pl/a)"/>', '<path fill="u\\72l(a.svg)"/>', '<path fill="url(a.svg#b)"/>', '<path fill="image-set(\'a\' 1x)"/>',
         '<use href="#a"><set attributeName="hre&#102;" to="a.svg#b"/></use>', '<use href="&#104;ttps://x.pl"/>', '<g &#111;nclick="x"/>',
         '<g><path></svg>', '<g><path></g></path>', '<path d=M0/>', '<path d="a" d="b"/>', '<path d="a"fill="b"/>', '<g xlink:href="#a"/>', '<Path/>',
-        '<title>&nbsp;</title>', '<title>a & b</title>', '<title>&#0;</title>', '<desc><title>a</title></desc>', '<!--><script>1</script>-->', '<![CDATA[a]]>', '<g id="a"/><g id="a"/>'
+        '<title>&nbsp;</title>', '<title>a & b</title>', '<title>&#0;</title>', '<desc><title>a</title></desc>', '<!--><script>1</script>-->', '<![CDATA[a]]>', '<g id="a"/><g id="a"/>',
+        '<set ATTRIBUTENAME="href" to="a.svg"/>', '<set attributename="class" to="hidden"/>',
+        '<g xmlns:a="u" a:b="1"/>', '<g xmlns:xml="u"/>', '<g xmlns:xmlns="u"/>', '<g xmlns:xlink="u"/>', '<g xmlns="http://www.w3.org/1999/xhtml"/>'
     ].map(inSvg);
-    for (const svg of [...unsafe, `${inSvg('')}${inSvg('')}`, `${inSvg('')}tekst`, `a${inSvg('')}`]) assert.ok(findSvgProblem(svg), svg);
+    for (const svg of [...unsafe, `${inSvg('')}${inSvg('')}`, `${inSvg('')}tekst`, `a${inSvg('')}`, `\u00a0${inSvg('')}`, `<?xml bzdura?>${inSvg('')}`, `<?xml version="1.0" encoding="utf-16"?>${inSvg('')}`]) assert.ok(findSvgProblem(svg), svg);
 
     const safe = [
         '<title>Ćwiczenie &quot;A&quot; &amp; B &#62; C</title>', '<g fill="url( \'#a\' )" transform="rotate(10 5 5) translate(1,2)"/>',
         '<path d="M0 0 L5 5"><animate attributeName="d" values="M0 0;M1 1" keyTimes="0;1" dur="3s" repeatCount="indefinite"/></path>'
     ].map(inSvg);
+    safe.push(`<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n${inSvg('')}`);
     safe.push('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><path id="a"/><use xlink:href="#a"/></svg>');
     for (const svg of safe) assert.equal(findSvgProblem(svg), null, svg);
 });

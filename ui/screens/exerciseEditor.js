@@ -4,6 +4,7 @@ import { state } from '../../state.js';
 import { screens } from '../../dom.js';
 import { navigateTo, showLoader, hideLoader } from '../core.js';
 import dataStore from '../../dataStore.js';
+import { createAnimationImage } from '../../utils.js';
 import '../../shared/exercise-dictionary.js';
 
 const { FIELDS, OPTIONS, SECTIONS, findMissing, isEmpty } = globalThis.__ExerciseDictionary;
@@ -223,10 +224,10 @@ function progressionControl() {
 
 const predecessorsOf = (id) => Object.entries(state.exerciseLibrary).filter(([, exercise]) => id && exercise.nextProgressionId === id).map(([, { name }]) => name);
 
-/** Podgląd jako obraz: w ten sposób kod z pliku nie wykona żadnego skryptu. */
 function buildPreview(svg) {
-    const source = /<svg[^>]*\sxmlns=/i.test(svg) ? svg : svg.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
-    return el('img', { className: 'editor-animation', alt: 'Podgląd animacji', src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}` });
+    const image = createAnimationImage(svg, 'Podgląd animacji');
+    image.className = 'editor-animation';
+    return image;
 }
 
 function animationControl() {

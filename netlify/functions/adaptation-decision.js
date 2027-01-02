@@ -10,6 +10,7 @@
 const core = require('../../shared/dose-limits-core.js');
 const { runWithSettings, loadLastDoneAt, respond } = require('./_settings-transaction.js');
 const { loadLimitEvents, insertLimitEvent, loadAllLimits, loadExercise, foldFor } = require('./_dose-limits.js');
+const { keepExistingExercises } = require('./_stats-helper.js');
 const { applyLimitsToPlan, replaceInPlan } = require('./_plan-patch.js');
 const { activePhaseId, loadClinicalState, findVariant, saveVariantOverride } = require('./_exercise-variants.js');
 
@@ -74,7 +75,7 @@ async function decideVariant({ client, userId, settings }, exercise, events, que
     const clinicalState = await loadClinicalState(client, userId, settings);
     if (type === 'evolution' && clinicalState.painStatus !== 'green') return notCurrent;
     const variant = await findVariant(client, clinicalState, exercise.id, type);
-    if (!variant) return notCurrent;
+    if (!variant || (await keepExistingExercises(client, [variant.id])).length === 0) return notCurrent;
     await saveVariantOverride(client, userId, exercise.id, variant.id, type);
     await closeQuestion();
     const isPlanChanged = replaceInPlan(settings.dynamicPlanData, exercise.id, [variant], clinicalState, await loadAllLimits(client, userId));

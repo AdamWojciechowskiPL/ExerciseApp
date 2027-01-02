@@ -16,6 +16,7 @@ jobs:
         image: postgres:17
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: exerciseapp_test
         ports:
           - 5432:5432
         options: >-
@@ -38,4 +39,4 @@ jobs:
       - name: Run test + smoke suite
         run: npm run test:ci
         env:
-          TEST_POSTGRES_URL: postgres://postgres@localhost:5432/postgres
+          TEST_POSTGRES_URL: postgres://postgres@localhost:5432/exerciseapp_test

@@ -32,7 +32,7 @@ Prywatna PWA treningowo-rehabilitacyjna (pacjent = właściciel). Vanilla JS (ES
 ## Sprawdzenie zmian
 
 - `npm ci --ignore-scripts`, potem `npm run test:ci` (testy, lint, smoke). Loguj do pliku jak wyżej.
-- Testy równoczesnych transakcji (`tests/test_concurrent_deletion.postgres.v2.js`) wymagają pustej, lokalnej bazy w `TEST_POSTGRES_URL`; bez niej są pomijane. W GitHub Actions działają zawsze.
+- Testy równoczesnych transakcji (`tests/test_concurrent_deletion.postgres.v2.js`) kasują schemat `public`, więc wymagają osobnej, lokalnej bazy o nazwie `exerciseapp_test` w `TEST_POSTGRES_URL`; bez niej są pomijane. W GitHub Actions działają zawsze.
 - ESLint sprawdza `no-unused-vars` i `no-undef` w całym repo. Nie wykryje nieużywanych eksportów, klas CSS ani złej liczby argumentów, więc po usuwaniu kodu sprawdź odwołania `grep`-em.
 - Klasy CSS i klucze `dom.js` bywają składane dynamicznie (np. `shield-score ${status}`, `screens[nazwa]`), więc brak trafienia w `grep` nie dowodzi, że są martwe.
 

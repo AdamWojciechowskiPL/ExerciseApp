@@ -47,8 +47,21 @@ async function keepExistingExercises(client, exerciseIds) {
     return exerciseIds.filter((id) => existing.has(String(id)));
 }
 
+/** Otwiera własną transakcję, żeby blokada ćwiczeń trwała do zapisu. Wywoływać poza inną transakcją i zaczekać na koniec. */
 async function calculateAndUpsertPace(client, userId, exerciseIds) {
-    const exerciseIdsToUpdate = await keepExistingExercises(client, exerciseIds || []);
+    await client.query('BEGIN');
+    try {
+        await upsertPace(client, userId, exerciseIds || []);
+        await client.query('COMMIT');
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    }
+}
+
+async function upsertPace(client, userId, exerciseIds) {
+    // Stała kolejność: dwa równoczesne przeliczenia nie zakleszczą się na tych samych wierszach.
+    const exerciseIdsToUpdate = (await keepExistingExercises(client, exerciseIds)).sort();
     if (exerciseIdsToUpdate.length === 0) return;
     const query = `SELECT session_data FROM training_sessions WHERE user_id = $1 ORDER BY completed_at DESC LIMIT 50`;
     const result = await client.query(query, [userId]);

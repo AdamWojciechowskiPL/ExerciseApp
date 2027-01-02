@@ -1,7 +1,8 @@
 'use strict';
 
 // Usunięcie ćwiczenia równocześnie z zapisami innego użytkownika, na prawdziwym PostgreSQL (zaślepka nie zna blokad).
-// Uruchomienie: TEST_POSTGRES_URL=postgres://... npm test. Test kasuje schemat public, więc adres musi wskazywać pustą, lokalną bazę.
+// Uruchomienie: TEST_POSTGRES_URL=postgres://postgres@localhost:5432/exerciseapp_test npm test
+// Test kasuje schemat public, dlatego działa wyłącznie na lokalnej bazie o tej nazwie.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,7 +10,12 @@ const path = require('node:path');
 const Module = require('node:module');
 
 const URL_TO_TEST = process.env.TEST_POSTGRES_URL;
-const isLocal = URL_TO_TEST && ['localhost', '127.0.0.1'].includes(new URL(URL_TO_TEST).hostname);
+const TEST_DATABASE = 'exerciseapp_test';
+// Parametry adresu (np. ?host=) mogłyby przekierować połączenie gdzie indziej.
+function isDedicatedDatabase(address) {
+    const { hostname, pathname, search } = new URL(address);
+    return ['localhost', '127.0.0.1'].includes(hostname) && pathname === `/${TEST_DATABASE}` && !search;
+}
 const ROOT = path.join(__dirname, '..');
 const EXERCISE = 'plankForearm';
 const OWNER = 'owner';
@@ -39,8 +45,15 @@ const ORPHANS = `
     UNION ALL SELECT 'zamiany' FROM user_plan_overrides t WHERE (SELECT count(*) FROM exercises e WHERE e.id IN (t.original_exercise_id, t.replacement_exercise_id)) < 2
 `;
 
+test('tests that drop a schema accept only the dedicated local database', () => {
+    assert.ok(isDedicatedDatabase('postgres://postgres@localhost:5432/exerciseapp_test'));
+    for (const address of ['localhost:5432/postgres', 'localhost:5432/', 'localhost/exerciseapp', 'db.neon.tech/exerciseapp_test', 'localhost/exerciseapp_test?host=db.neon.tech']) {
+        assert.ok(!isDedicatedDatabase(`postgres://postgres@${address}`), address);
+    }
+});
+
 test('deleting an exercise during other writes, on PostgreSQL', { skip: !URL_TO_TEST && 'brak TEST_POSTGRES_URL' }, async (t) => {
-    assert.ok(isLocal, 'TEST_POSTGRES_URL musi wskazywać lokalną bazę');
+    assert.ok(isDedicatedDatabase(URL_TO_TEST), `TEST_POSTGRES_URL musi wskazywać lokalną bazę ${TEST_DATABASE}`);
     const { Pool } = require('pg');
     const exercises = require('./fixtures/exercises.json');
     const pool = new Pool({ connectionString: URL_TO_TEST });
@@ -74,8 +87,8 @@ test('deleting an exercise during other writes, on PostgreSQL', { skip: !URL_TO_
         return originalLoad.call(this, request, ...rest);
     };
     process.env.GARMIN_OWNER_USER_ID = OWNER;
-    const call = async (name, user, body, httpMethod = 'POST') => {
-        const response = await require(path.join(ROOT, 'netlify/functions', `${name}.js`)).handler({ httpMethod, user, headers: {}, body: JSON.stringify(body) });
+    const call = async (name, user, body, httpMethod = 'POST', queryStringParameters = {}) => {
+        const response = await require(path.join(ROOT, 'netlify/functions', `${name}.js`)).handler({ httpMethod, user, queryStringParameters, headers: {}, body: JSON.stringify(body) });
         return { status: response.statusCode, body: JSON.parse(response.body) };
     };
     t.after(async () => { Module._load = originalLoad; await pool.end(); });
@@ -83,6 +96,7 @@ test('deleting an exercise during other writes, on PostgreSQL', { skip: !URL_TO_
     const predecessor = exercises.find((ex) => ex.next_progression_id);
     const startedAt = '2026-12-30T10:00:00.000Z';
     const sessionLog = [{ exerciseId: EXERCISE, name: 'Plank', status: 'completed', currentSet: 1, totalSets: 1, reps_or_time: '30 s', duration: 30, rating: 'hard' }];
+    const paceLog = [{ ...sessionLog[0], reps_or_time: '10', rating: undefined }];
     const setUp = async () => {
         gate = null;
         await pool.query(SCHEMA);
@@ -91,6 +105,9 @@ test('deleting an exercise during other writes, on PostgreSQL', { skip: !URL_TO_
         await pool.query(`INSERT INTO exercises (${columns}) SELECT ${columns} FROM jsonb_populate_recordset(NULL::exercises, $1::jsonb)`, [JSON.stringify(exercises)]);
         await pool.query(`INSERT INTO user_settings VALUES ($1, $3), ($2, $3)`, [OWNER, GUEST, SETTINGS]);
         await pool.query('INSERT INTO training_sessions (session_id, user_id, started_at, completed_at, session_data) VALUES (1000, $1, $2, $2, $3)', [GUEST, startedAt, JSON.stringify({ sessionLog })]);
+        for (const id of [2000, 2001]) {
+            await pool.query('INSERT INTO training_sessions (session_id, user_id, started_at, completed_at, session_data) VALUES ($1, $2, $3, $3, $4)', [id, GUEST, startedAt, JSON.stringify({ sessionLog: paceLog })]);
+        }
         // Zapisane wcześniej wiersze: usuwanie musi na nie czekać tak samo jak na nowe.
         await pool.query('INSERT INTO user_exercise_preferences VALUES ($1, $2, 0, 0, now())', [GUEST, EXERCISE]);
         await pool.query(`INSERT INTO user_exercise_limit_events (user_id, exercise_id, session_id, kind, unit, sets, set_value, total_value) VALUES ($1, $2, '1000', 'hard', 'sec', 1, 20, 20)`, [GUEST, EXERCISE]);
@@ -102,10 +119,13 @@ test('deleting an exercise during other writes, on PostgreSQL', { skip: !URL_TO_
     const isSettled = (promise) => Promise.race([promise.then(() => true), wait(WAIT_MS).then(() => false)]);
     const now = new Date().toISOString();
 
+    const training = (log) => ({
+        planId: 'p', startedAt: new Date(Date.now() - 3600000).toISOString(), completedAt: now, sessionLog: log,
+        feedback: { type: 'pain_monitoring', schema_version: 1, during: { max_nprs: 1 } }
+    });
     const WRITES = {
         'zapis treningu': () => call('save-session', GUEST, {
-            planId: 'p', startedAt: new Date(Date.now() - 3600000).toISOString(), completedAt: now, sessionLog,
-            feedback: { type: 'pain_monitoring', schema_version: 1, during: { max_nprs: 1 } },
+            ...training(sessionLog),
             exerciseRatings: [{ exerciseId: EXERCISE, action: 'like' }], exerciseDifficultyRatings: [{ exerciseId: EXERCISE, difficultyRating: 1 }]
         }),
         'zmiana oceny w historii': () => call('update-exercise-log', GUEST, { sessionId: 1000, exerciseId: EXERCISE, rating: 'hard' }),
@@ -146,6 +166,57 @@ test('deleting an exercise during other writes, on PostgreSQL', { skip: !URL_TO_
             assert.deepEqual((await pool.query(ORPHANS)).rows, []);
         });
     }
+
+    const PACE_WRITES = {
+        'tempo po zapisie treningu': () => call('save-session', GUEST, training(paceLog)),
+        'tempo po usunięciu treningu': () => call('delete-session', GUEST, null, 'DELETE', { sessionId: 2001 }),
+        'przeliczenie tempa': () => call('recalculate-stats', GUEST, {})
+    };
+    const countStats = async () => (await pool.query('SELECT 1 FROM user_exercise_stats WHERE user_id = $1 AND exercise_id = $2', [GUEST, EXERCISE])).rowCount;
+    for (const [name, write] of Object.entries(PACE_WRITES)) {
+        await t.test(`${name}: odpowiedź i usunięcie ćwiczenia czekają na zapis tempa`, async () => {
+            await setUp();
+            const paused = closeGate(/^INSERT INTO user_exercise_stats/);
+            const writing = write();
+            await paused.isReached;
+            const removing = remove(EXERCISE);
+            const wasSettled = [await isSettled(removing), await isSettled(writing)];
+            paused.open();
+            const [written, removed] = await Promise.all([writing, removing]);
+            assert.deepEqual(wasSettled, [false, false]);
+            assert.ok(written.status < 300, JSON.stringify(written));
+            assert.equal(removed.status, 200, JSON.stringify(removed));
+            assert.equal(await countStats(), 0);
+        });
+
+        await t.test(`${name}: działa także po równoczesnym usunięciu ćwiczenia`, async () => {
+            await setUp();
+            const paused = closeGate(/^DELETE FROM exercises /);
+            const removing = remove(EXERCISE);
+            await paused.isReached;
+            const writing = write();
+            const wasSettled = await isSettled(writing);
+            paused.open();
+            const [written, removed] = await Promise.all([writing, removing]);
+            assert.equal(wasSettled, false, 'zapis nie zaczekał');
+            assert.ok(written.status < 300, JSON.stringify(written));
+            assert.equal(removed.status, 200, JSON.stringify(removed));
+            assert.equal(await countStats(), 0);
+        });
+    }
+
+    await t.test('tempo jest zapisane, zanim przyjdzie odpowiedź, a jego błąd nie cofa usunięcia treningu', async () => {
+        await setUp();
+        assert.equal((await PACE_WRITES['tempo po usunięciu treningu']()).status, 200);
+        assert.equal(await countStats(), 1);
+
+        await setUp();
+        await pool.query('ALTER TABLE user_exercise_stats ADD CHECK (sample_size < 0)');
+        assert.equal((await PACE_WRITES['tempo po usunięciu treningu']()).status, 200);
+        assert.equal((await pool.query('SELECT 1 FROM training_sessions WHERE session_id = 2001')).rowCount, 0);
+        // Połączenie wróciło do puli bez niedokończonej transakcji.
+        assert.equal((await pool.query(`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND state LIKE 'idle in transaction%'`)).rowCount, 0);
+    });
 
     await t.test('zamiana na łatwiejszy wariant, który właśnie jest usuwany', async () => {
         await setUp();

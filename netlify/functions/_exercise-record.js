@@ -17,14 +17,21 @@ const TEMPO_ERRORS = {
     iso_contains_seconds: 'Opis izometrii nie może zawierać czasu w sekundach.',
     missing_space_after_colon: 'Po dwukropku wstaw spację.'
 };
+// Silnik odczytuje trzecią fazę jako jedną cyfrę. Tempo 0-0-0 jest dozwolone: mają je ćwiczenia oddechowe.
+const TEMPO_PHASES = /^(\d+)-(\d+)-(\d+|x):/i;
+const MAX_TEMPO_PHASE = 9;
 const TEMPO_FORMAT = 'Zapisz tempo jako „3-1-3: opis” albo „Izometria: opis”.';
 
 const findOption = (key, value) => Object.keys(OPTIONS[key]).find((option) => option.toLowerCase() === String(value).trim().toLowerCase()) ?? value;
 
+const cleanText = (value, key) => (key === 'description' ? value : value.replace(/\s*[\r\n]+\s*/g, ' ')).trim() || null;
+const hasControlCharacters = (value) => /\p{Cc}/u.test(value.replace(/[\n\r\t]/g, ''));
+
 const CLEANERS = {
-    text: (value) => String(value).trim() || null,
-    svg: (value) => String(value).trim() || null,
-    reference: (value) => String(value).trim() || null,
+    // Inny typ niż tekst zostaje bez zmian, żeby odrzuciła go walidacja.
+    text: (value, key) => (typeof value === 'string' ? cleanText(value, key) : value),
+    svg: (value) => (typeof value === 'string' ? value.trim() || null : value),
+    reference: (value) => (typeof value === 'string' ? value.trim() || null : value),
     choice: (value, key) => findOption(key, value),
     list: (value, key) => [...new Set((Array.isArray(value) ? value : String(value).split(',')).map((item) => findOption(key, item)))],
     // Kolejność kluczy jak w jsonb, żeby zapis bez zmian nie wyglądał na zmianę.
@@ -49,9 +56,11 @@ const isIntegerIn = (value, { min, max }) => Number.isInteger(value) && value >=
 
 const CHECKS = {
     text: (value, key, { max }) => {
+        if (typeof value !== 'string' || hasControlCharacters(value)) return 'Tekst zawiera niedozwolone znaki.';
         if (value.length > max) return `Tekst jest za długi (najwyżej ${max} znaków).`;
         return /[<>]/.test(value) ? 'Znaki < i > są niedozwolone.' : null;
     },
+    svg: (value) => (typeof value !== 'string' || hasControlCharacters(value) ? 'To nie jest poprawny kod SVG.' : null),
     choice: (value, key) => (Object.hasOwn(OPTIONS[key], value) ? null : 'Wybierz wartość z listy.'),
     boolean: (value) => (typeof value === 'boolean' ? null : 'Wybierz wartość.'),
     list: (value, key) => {
@@ -67,7 +76,9 @@ const CHECKS = {
 
 function findTempoError(value) {
     const { ok, reason } = validateTempoString(value);
-    return ok ? null : TEMPO_ERRORS[reason] || TEMPO_FORMAT;
+    if (!ok) return TEMPO_ERRORS[reason] || TEMPO_FORMAT;
+    const phases = value.match(TEMPO_PHASES)?.slice(1) ?? []; // izometria nie ma faz
+    return phases.some((phase) => Number(phase) > MAX_TEMPO_PHASE) ? `Jedna faza tempa może trwać najwyżej ${MAX_TEMPO_PHASE} sekund.` : null;
 }
 
 /** [{ field, message }]. Animację sprawdza tylko wtedy, gdy została zmieniona. */
@@ -80,6 +91,7 @@ function findRecordErrors(record, { isAnimationChanged = false } = {}) {
     }
     for (const key of TEMPO_FIELDS) if (!isEmpty(record[key])) add(key, findTempoError(record[key]));
 
+    if (!isEmpty(record.name) && !/\p{L}/u.test(record.name)) add('name', 'Nazwa musi zawierać litery.');
     if (!isEmpty(record.max_recommended_reps) && !isEmpty(record.max_recommended_duration)) {
         add('max_recommended_reps', 'Podaj tylko jedno maksimum: powtórzenia albo czas.');
     }
@@ -127,6 +139,11 @@ function checkProgression(id, record, others) {
     return { errors: [], warnings };
 }
 
+const normalizeName = (name) => String(name).trim().replace(/\s+/g, ' ').toLowerCase();
+/** Usuwanie i wybór progresji odbywają się po nazwie, więc nie może się powtarzać. */
+const findNameError = (record, others) => (others.some(({ name }) => normalizeName(name) === normalizeName(record.name))
+    ? { field: 'name', message: 'Ćwiczenie o tej nazwie już istnieje.' } : null);
+
 const POLISH_L = { ł: 'l', Ł: 'L' };
 
 /** „Side Plank Reach” → sidePlankReach. */
@@ -136,4 +153,4 @@ function buildExerciseId(name) {
     return /^[a-z]/.test(id) ? id : `exercise${id}`;
 }
 
-module.exports = { COLUMNS, buildRecord, findRecordErrors, checkProgression, buildExerciseId };
+module.exports = { COLUMNS, buildRecord, findRecordErrors, checkProgression, findNameError, buildExerciseId };

@@ -109,6 +109,29 @@ test('invalid values are refused with the field they belong to', () => {
     };
     for (const [field, change] of Object.entries(cases)) assert.deepEqual(errorFields({ ...NEW, ...change }), [field]);
     assert.deepEqual(errorFields({ ...NEW, garmin_exercise: 3 }), ['garmin_exercise'], 'ćwiczenie Garmina bez kategorii');
+    for (const name of ['...', 5, { a: 1 }, 'Plank\u0000']) assert.deepEqual(errorFields({ ...NEW, name }), ['name'], String(name));
+    for (const tempo of ['99-1-1: wolno', '3-1-12: wolno']) assert.deepEqual(errorFields({ ...NEW, default_tempo: tempo }), ['default_tempo'], tempo);
+    assert.deepEqual(errorFields({ ...NEW, default_tempo: '0-0-0: Oddychaj spokojnie.' }), []);
+});
+
+test('no field accepts a value of a wrong type', () => {
+    for (const field of Object.keys(dictionary.FIELDS)) {
+        const extra = { recommended_interval_sec: { conditioning_style: 'interval' }, garmin_exercise: { garmin_category: 5 } }[field];
+        const record = buildRecord({ ...NEW, ...extra, [field]: { a: 1 } });
+        const errors = [...findRecordErrors(record, { isAnimationChanged: true }), ...checkProgression('new', record, CATALOG).errors];
+        assert.ok(errors.some((error) => error.field === field), field);
+    }
+});
+
+test('a name must be unique, but an untouched one is not checked again', async () => {
+    setUp();
+    const taken = await create({ ...NEW, name: ` ${H.byId[PLANK].name.toUpperCase()} ` });
+    assert.deepEqual([taken.status, taken.body.errors[0].field], [422, 'name']);
+    assert.equal((await update('birdDog', { name: H.byId[PLANK].name })).status, 422);
+    assert.equal((await update('birdDog', { name: 'Bird Dog 2' })).status, 200);
+    setUp();
+    H.db.exercises.find((ex) => ex.id === 'birdDog').name = H.byId[PLANK].name;
+    assert.equal((await update('birdDog', { description: 'Nowy opis.' })).status, 200);
 });
 
 test('equipment and intervals are stored the way the rest of the app expects them', () => {
@@ -135,7 +158,7 @@ test('only drawing elements without scripts or outside links pass as an animatio
 test('a new exercise gets a readable id that never reuses someone else\'s history', async () => {
     assert.equal(buildExerciseId('Łydki: wspięcie (ścisłe)'), 'lydkiWspiecieScisle');
     setUp({ sessions: [{ completed_at: dayOf(-3), session_data: { sessionLog: [{ exerciseId: 'sidePlankReach2' }] } }] });
-    assert.deepEqual([(await create(NEW)).body.id, (await create(NEW)).body.id], ['sidePlankReach', 'sidePlankReach3']);
+    assert.deepEqual([(await create(NEW)).body.id, (await create({ ...NEW, name: 'Side Plank: Reach' })).body.id], ['sidePlankReach', 'sidePlankReach3']);
     assert.equal(stored('sidePlankReach').intended_pain_response, 'painfree');
     const bad = await create({ ...NEW, position: null });
     assert.deepEqual([bad.status, bad.body.errors.map((e) => e.field)], [422, ['position']]);

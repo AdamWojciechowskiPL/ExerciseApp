@@ -68,9 +68,18 @@ const isNew = () => form.id === null;
 const snapshot = (record) => JSON.stringify(record);
 const hasChanges = () => snapshot(form.record) !== form.original;
 
+const isBadNumber = (value) => !isEmpty(value) && !Number.isInteger(value);
+
+function findBadNumbers(record) {
+    return Object.entries(FIELDS)
+        .filter(([key, { type }]) => (type === 'integer' && isBadNumber(record[key])) || (type === 'interval' && Object.values(record[key] ?? {}).some(isBadNumber)))
+        .map(([field]) => ({ field, message: 'Podaj liczbę całkowitą.' }));
+}
+
 function currentErrors() {
     const missing = findMissing(form.record);
     if (form.isProgressionUnknown) missing.push({ field: 'next_progression_id', message: 'Wybierz ćwiczenie z listy.' });
+    missing.push(...findBadNumbers(form.record));
     return [...missing, ...form.serverErrors.filter((error) => !missing.some(({ field }) => field === error.field))];
 }
 
@@ -111,9 +120,15 @@ function textControl(key, { isLong = false } = {}) {
     return input;
 }
 
+/** Przeglądarka oddaje błędny wpis (np. „9-”) jako pusty tekst; NaN odróżnia go od pola pustego. */
+function readNumber(input) {
+    if (input.validity.badInput) return NaN;
+    return input.value === '' ? null : Number(input.value);
+}
+
 function numberControl(value, { min, max }, onChange) {
     const input = el('input', { type: 'number', inputMode: 'numeric', min: String(min), max: String(max), value: value ?? '' });
-    input.addEventListener('input', () => onChange(input.value === '' ? null : Number(input.value)));
+    input.addEventListener('input', () => onChange(readNumber(input)));
     return input;
 }
 

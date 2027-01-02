@@ -6,7 +6,7 @@
 const { getUserIdFromEvent } = require('./_auth-helper.js');
 const { runWithSettings, respond } = require('./_settings-transaction.js');
 const { isOwner } = require('./_owner.js');
-const { COLUMNS, buildRecord, findRecordErrors, checkProgression, buildExerciseId } = require('./_exercise-record.js');
+const { COLUMNS, buildRecord, findRecordErrors, checkProgression, findNameError, buildExerciseId } = require('./_exercise-record.js');
 const { loadAllLimits } = require('./_dose-limits.js');
 const { findSubstitutes, isClinicallyAllowed, loadClinicalState } = require('./_exercise-variants.js');
 const { countPlanDays, refreshInPlan, replaceInPlan } = require('./_plan-patch.js');
@@ -60,9 +60,17 @@ async function findFreeId(client, name) {
 
 const refuse = (body) => ({ status: 422, body });
 
-/** Odmowa zapisu albo null. Ostrzeżenia zatrzymują zapis, dopóki właściciel ich nie potwierdzi. */
-async function findProgressionRefusal(client, id, record, acceptWarnings) {
-    const { errors, warnings } = checkProgression(id, record, await loadOthers(client, id));
+/** Odmowa zapisu albo null. Ostrzeżenia zatrzymują zapis, dopóki właściciel ich nie potwierdzi. row: wiersz sprzed edycji. */
+async function findCatalogRefusal(client, id, record, acceptWarnings, row = null) {
+    const isChanged = (key) => !row || record[key] !== (row[key] ?? null);
+    const isProgressionChanged = PROGRESSION_FIELDS.some(isChanged);
+    if (!isProgressionChanged && !isChanged('name')) return null;
+
+    const others = await loadOthers(client, id);
+    const nameError = isChanged('name') && findNameError(record, others);
+    if (nameError) return refuse({ errors: [nameError] });
+    if (!isProgressionChanged) return null;
+    const { errors, warnings } = checkProgression(id, record, others);
     if (errors.length > 0) return refuse({ errors });
     return warnings.length > 0 && acceptWarnings !== true ? refuse({ warnings }) : null;
 }
@@ -73,7 +81,7 @@ async function createExercise({ client }, { exercise, acceptWarnings }) {
     if (errors.length > 0) return refuse({ errors });
 
     const id = await findFreeId(client, record.name);
-    const refusal = await findProgressionRefusal(client, id, record, acceptWarnings);
+    const refusal = await findCatalogRefusal(client, id, record, acceptWarnings);
     if (refusal) return refusal;
 
     // jsonb_populate_record dopasowuje typy kolumn (text[] albo jsonb), więc nie trzeba ich tu znać.
@@ -95,8 +103,7 @@ async function updateExercise({ client, userId, settings }, { id, version, exerc
     // Formularz wysyła animację tylko wtedy, gdy ją zmieniono.
     const errors = findRecordErrors(record, { isAnimationChanged: Object.hasOwn(exercise, 'animation_svg') });
     if (errors.length > 0) return refuse({ errors });
-    const isProgressionChanged = PROGRESSION_FIELDS.some((key) => record[key] !== (row[key] ?? null));
-    const refusal = isProgressionChanged && await findProgressionRefusal(client, id, record, acceptWarnings);
+    const refusal = await findCatalogRefusal(client, id, record, acceptWarnings, row);
     if (refusal) return refusal;
 
     await client.query(

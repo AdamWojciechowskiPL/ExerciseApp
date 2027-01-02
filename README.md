@@ -435,6 +435,7 @@ Właściciel dodaje, zmienia i usuwa ćwiczenia w Atlasie. Właścicielem jest k
 * `manage-exercise.js` przy każdym żądaniu sprawdza token Auth0 i właściciela. Ukrycie przycisków nie jest zabezpieczeniem.
 * Pola, dozwolone wartości i polskie nazwy: `shared/exercise-dictionary.js`. Puste pole kliniczne zatrzymuje zapis i nigdy nie dostaje wartości domyślnej. Aplikacja sprawdza kompletność, nie poprawność medyczną.
 * Progresja: pętla albo nieistniejące ćwiczenie zatrzymuje zapis; różnica poziomu spoza 0–1 i skok z małego na duże obciążenie wymagają potwierdzenia.
+* Potwierdzenia wymagają też dwie możliwe sprzeczności: „Obciąża stopę: nie” przy pozycji stojącej albo wstrząsach oraz „Dobre przy nietolerancji” przy ruchu kręgosłupa innym niż neutralny.
 * Zmiana trafia od razu do ułożonego planu właściciela. Inne konta mają starą wersję do wygenerowania następnego planu. Gdy po zmianie ćwiczenie przestaje być dozwolone, w planie zastępuje je zamiennik.
 * **Usunięcie jest trwałe**: znikają też limity, oceny, statystyki, zamiany i wpisy na czarnej liście wszystkich użytkowników, a progresje zostają rozpięte. Baza kasuje też wiersze nieużywanej tabeli `day_exercises` (`ON DELETE CASCADE`). Historia treningów zostaje. Id usuniętego ćwiczenia, które jest w historii, nie zostanie użyte ponownie. Przywrócić je można tylko z kopii w Neon.
 * Ćwiczenia łączące dwa kierunki ruchu kręgosłupa są wpisane z nazwy w `shared/clinical-core/index.js`; nowe ćwiczenie tego typu wymaga zmiany w kodzie.

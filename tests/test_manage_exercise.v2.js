@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const H = require('./_clinical_harness.js');
-const { buildRecord, findRecordErrors, checkProgression, buildExerciseId } = H.fn('_exercise-record.js');
+const { buildRecord, findRecordErrors, checkProgression, findClinicalWarnings, buildExerciseId } = H.fn('_exercise-record.js');
 const { findSvgProblem } = H.fn('_exercise-svg.js');
 const dictionary = H.app('shared/exercise-dictionary.js');
 const { KNOWN_POSITIONS } = H.app('shared/clinical-core/index.js');
@@ -178,6 +178,21 @@ test('progressions: missing target, self-reference and loops are refused; a jump
     assert.match(refused.body.warnings[0], /poziom trudności 1 → 4/);
     assert.equal(stored('sidePlankReach'), undefined);
     assert.equal((await create(jump, { acceptWarnings: true })).status, 201);
+});
+
+test('contradicting clinical fields need confirmation, but only when they were just changed', async () => {
+    const suspicious = CATALOG.filter((ex) => findClinicalWarnings(buildRecord({}, ex)).length > 0).map((ex) => ex.id);
+    assert.deepEqual(suspicious, ['hangingLegRaise'], 'zwis: pozycja stojąca bez obciążenia stopy');
+
+    setUp();
+    const cases = [{ position: 'standing' }, { impact_level: 'medium' }, { spine_motion_profile: 'lumbar_rotation_loaded', tolerance_tags: ['ok_for_flexion_intolerant'] }];
+    for (const change of cases) {
+        const refused = await create({ ...NEW, ...change });
+        assert.deepEqual([refused.status, refused.body.warnings?.length], [422, 1], JSON.stringify(change));
+    }
+    assert.equal(stored('sidePlankReach'), undefined);
+    assert.equal((await create({ ...NEW, ...cases[0] }, { acceptWarnings: true })).status, 201);
+    assert.equal((await update('hangingLegRaise', { description: 'Nowy opis.' })).status, 200);
 });
 
 test('changing a description updates the plan from today on and leaves doses alone', async () => {

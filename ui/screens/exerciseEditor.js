@@ -409,7 +409,7 @@ async function save(event, acceptWarnings = false) {
             return showFirstError();
         }
         if (error.body?.warnings) {
-            const question = `${error.body.warnings.join('\n')}\n\nAplikacja zaproponuje tę zamianę automatycznie. Zapisać mimo to?`;
+            const question = `${error.body.warnings.join('\n\n')}\n\nZapisać mimo to?`;
             return confirm(question) ? save(event, true) : undefined;
         }
         console.error('Exercise save failed:', error);

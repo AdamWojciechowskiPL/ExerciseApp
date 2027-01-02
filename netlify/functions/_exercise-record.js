@@ -111,7 +111,7 @@ function describeStep(from, to) {
     for (const [key, label] of Object.entries(LOAD_LABELS)) {
         if (from[key] === 'low' && to[key] === 'high') problems.push(`skok z małego na duże obciążenie ${label}`);
     }
-    return problems.length > 0 ? `${from.name} → ${to.name}: ${problems.join(', ')}.` : null;
+    return problems.length > 0 ? `${from.name} → ${to.name}: ${problems.join(', ')}. Aplikacja zaproponuje tę zamianę automatycznie.` : null;
 }
 
 /**
@@ -139,6 +139,18 @@ function checkProgression(id, record, others) {
     return { errors: [], warnings };
 }
 
+/** Możliwe sprzeczności między polami klinicznymi. Nie są błędem (np. zwis na drążku), więc zapis wymaga tylko potwierdzenia. */
+function findClinicalWarnings(record) {
+    const warnings = [];
+    if (record.is_foot_loading === false && (record.position === 'standing' || record.impact_level !== 'low')) {
+        warnings.push('„Obciąża stopę: nie” przy pozycji stojącej albo wstrząsach. Filtr przy urazie stopy może przepuścić to ćwiczenie.');
+    }
+    if (record.tolerance_tags.length > 0 && record.spine_motion_profile !== 'neutral') {
+        warnings.push('„Dobre przy nietolerancji” przy ruchu kręgosłupa innym niż neutralny. Ćwiczenie może trafić do osoby, której ten ruch szkodzi.');
+    }
+    return warnings;
+}
+
 const normalizeName = (name) => String(name).trim().replace(/\s+/g, ' ').toLowerCase();
 /** Usuwanie i wybór progresji odbywają się po nazwie, więc nie może się powtarzać. */
 const findNameError = (record, others) => (others.some(({ name }) => normalizeName(name) === normalizeName(record.name))
@@ -153,4 +165,4 @@ function buildExerciseId(name) {
     return /^[a-z]/.test(id) ? id : `exercise${id}`;
 }
 
-module.exports = { COLUMNS, buildRecord, findRecordErrors, checkProgression, findNameError, buildExerciseId };
+module.exports = { COLUMNS, buildRecord, findRecordErrors, checkProgression, findClinicalWarnings, findNameError, buildExerciseId };

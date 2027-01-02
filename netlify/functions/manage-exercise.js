@@ -6,13 +6,14 @@
 const { getUserIdFromEvent } = require('./_auth-helper.js');
 const { runWithSettings, respond } = require('./_settings-transaction.js');
 const { isOwner } = require('./_owner.js');
-const { COLUMNS, buildRecord, findRecordErrors, checkProgression, findNameError, buildExerciseId } = require('./_exercise-record.js');
+const { COLUMNS, buildRecord, findRecordErrors, checkProgression, findClinicalWarnings, findNameError, buildExerciseId } = require('./_exercise-record.js');
 const { loadAllLimits } = require('./_dose-limits.js');
 const { findSubstitutes, isClinicallyAllowed, loadClinicalState } = require('./_exercise-variants.js');
 const { countPlanDays, refreshInPlan, replaceInPlan } = require('./_plan-patch.js');
 const { normalizeExerciseRow } = require('./generate-plan/engine.js');
 
 const PROGRESSION_FIELDS = ['next_progression_id', 'difficulty_level', 'spine_load_level', 'knee_load_level', 'shoulder_load_level'];
+const CLINICAL_FIELDS = ['position', 'impact_level', 'is_foot_loading', 'spine_motion_profile', 'tolerance_tags'];
 const FOREIGN_KEY_VIOLATION = '23503';
 const UNIQUE_VIOLATION = '23505';
 const MAX_ID_SUFFIX = 99;
@@ -62,16 +63,14 @@ const refuse = (body) => ({ status: 422, body });
 
 /** Odmowa zapisu albo null. Ostrzeżenia zatrzymują zapis, dopóki właściciel ich nie potwierdzi. row: wiersz sprzed edycji. */
 async function findCatalogRefusal(client, id, record, acceptWarnings, row = null) {
-    const isChanged = (key) => !row || record[key] !== (row[key] ?? null);
-    const isProgressionChanged = PROGRESSION_FIELDS.some(isChanged);
-    if (!isProgressionChanged && !isChanged('name')) return null;
-
+    const before = row && buildRecord({}, row);
+    const isChanged = (key) => !before || JSON.stringify(record[key]) !== JSON.stringify(before[key]);
     const others = await loadOthers(client, id);
     const nameError = isChanged('name') && findNameError(record, others);
     if (nameError) return refuse({ errors: [nameError] });
-    if (!isProgressionChanged) return null;
-    const { errors, warnings } = checkProgression(id, record, others);
-    if (errors.length > 0) return refuse({ errors });
+    const progression = PROGRESSION_FIELDS.some(isChanged) ? checkProgression(id, record, others) : { errors: [], warnings: [] };
+    if (progression.errors.length > 0) return refuse({ errors: progression.errors });
+    const warnings = [...(CLINICAL_FIELDS.some(isChanged) ? findClinicalWarnings(record) : []), ...progression.warnings];
     return warnings.length > 0 && acceptWarnings !== true ? refuse({ warnings }) : null;
 }
 
